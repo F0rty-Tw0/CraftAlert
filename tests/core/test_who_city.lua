@@ -68,6 +68,7 @@ local function setup(flavor, opts)
     hook(...)
   end)
   env.leads = {}
+  env.order = {} -- lead ids, oldest first, as the real list stores them
   package.loaded["Model.Leads"] = {
     SetWho = function(id, state, zone)
       table.insert(env.setWho, { id, state, zone })
@@ -75,10 +76,11 @@ local function setup(flavor, opts)
       lead.whoState, lead.whoZone = state, zone
       return true
     end,
+    -- Newest first, like Model/Leads.lua.
     List = function()
       local list = {}
-      for _, lead in pairs(env.leads) do
-        table.insert(list, lead)
+      for i = #env.order, 1, -1 do
+        table.insert(list, env.leads[env.order[i]])
       end
       return list
     end,
@@ -93,6 +95,7 @@ end
 local function newLead(env, id, customer)
   local lead = { id = id, customer = customer }
   env.leads[id] = lead
+  table.insert(env.order, id)
   return lead
 end
 
@@ -298,6 +301,7 @@ local function testAdoptIgnores()
   _G["C_FriendList"].SendWho('n-"Ann"')
   _G["C_FriendList"].SendWho("n-x")
   _G["C_FriendList"].SendWho("Bob")
+  _G["C_FriendList"].SendWho('n-"Bob" 60')
   Assert.same(env.setWho, {}, "not a lead's asker")
 
   for _, state in ipairs({ "pending", "done" }) do
@@ -313,8 +317,18 @@ local function testAdoptIgnores()
   Assert.same(env.setWho, {}, "no C_Timer.NewTimer")
 end
 
--- WM's /who during our own flight ends ours (with cleanup) and takes WM's for its lead; a second
--- foreign send ends the adopted one without touching the listeners.
+-- Two leads whose askers share a short name (Bob on two realms): the newest one is adopted.
+local function testAdoptsNewest()
+  local env = setup()
+  newLead(env, 7, "Bob-Realm")
+  newLead(env, 9, "Bob-Other")
+  _G["C_FriendList"].SendWho('n-"Bob"')
+  Assert.same(env.setWho, { { 9, "pending", nil } })
+end
+
+-- A foreign by-name /who during our own flight (the player's typed one: WM's 5 s gap keeps its
+-- own out) ends ours with cleanup and is taken for its lead; a second foreign send ends the
+-- adopted one without touching the listeners.
 local function testAdoptAfterOurs()
   local env = setup()
   local bob = newLead(env, 7, "Bob-Realm")
@@ -334,6 +348,7 @@ return function()
   testAdoptsForeignQuery()
   testAdoptedTimeout()
   testAdoptIgnores()
+  testAdoptsNewest()
   testAdoptAfterOurs()
   testSends()
   testResultFound()
