@@ -12,7 +12,9 @@ local Leads = ns.Leads or require("CraftAlert.Model.Leads")
 -- from the lead row's left click, never from a timer. FriendsFrame (and Forever's Group Finder Who
 -- tab) pop the Who list on WHO_LIST_UPDATE, so their event stays unregistered while our query is
 -- in flight. The shapes follow WhisperMessenger's Transport/WhoLookup.lua; WINDOW and MIN_GAP keep
--- the two addons from flying at once (§9.4).
+-- the two addons from flying at once (§9.4). Another addon's by-name /who for a lead's asker (WM's
+-- widget click, which asks for preview.who before our onClick runs) is adopted: its answer fills
+-- the lead, and its owner keeps the Who listeners and WhoToUi.
 local WhoCity = {}
 
 WhoCity.WINDOW = 4 -- seconds a query waits for its answer (WM waits 5 after our send)
@@ -31,6 +33,7 @@ local inFlight = false
 local sendingOurs = false
 local flightId = nil
 local flightName = nil
+local adopted = false -- the flight is another addon's query: no cleanup of ours when it ends
 local timer = nil
 local lastSentAt = nil
 local previousWhoToUi = false
@@ -66,33 +69,77 @@ local function cleanup()
   _G["C_FriendList"].SetWhoToUi(whoPanelVisible() or previousWhoToUi)
 end
 
+-- → whether the flight was ours, so the caller restores the listeners and WhoToUi.
 local function endFlight(state, zone)
   inFlight = false
   if timer then
     timer:Cancel()
   end
   timer = nil
-  local id = flightId
-  flightId, flightName = nil, nil
+  local id, ours = flightId, not adopted
+  flightId, flightName, adopted = nil, nil, false
   Leads.SetWho(id, state, zone)
+  return ours
 end
 
 -- B7: no answer within WINDOW.
 local function onTimeout()
-  if not inFlight then
+  if inFlight and endFlight("failed", nil) then
+    cleanup()
+  end
+end
+
+-- A player name before "-", lowercased, for any-case matching; "" when there is none.
+local function shortKey(fullName)
+  return lower(match(fullName, "^[^-]+") or "")
+end
+
+-- B3: never asked, or asked without an answer.
+local function mayAsk(lead)
+  return lead.whoState == nil or RETRY[lead.whoState] == true
+end
+
+-- The active lead whose asker a by-name filter ('n-"Bob"') names and who may be asked, else nil.
+local function leadNamedBy(filter)
+  local name = type(filter) == "string" and match(filter, '^n%-"([^"]+)"$')
+  if not name then
+    return nil
+  end
+  local wanted = lower(name)
+  for _, lead in ipairs(Leads.List()) do
+    if type(lead.customer) == "string" and shortKey(lead.customer) == wanted and mayAsk(lead) then
+      return lead
+    end
+  end
+  return nil
+end
+
+-- Waits on another addon's query for the lead as on ours, minus the listeners and WhoToUi.
+local function adopt(lead)
+  local timers = _G["C_Timer"]
+  if not (timers and timers.NewTimer) then
     return
   end
-  endFlight("failed", nil)
-  cleanup()
+  inFlight, adopted, flightId = true, true, lead.id
+  flightName = match(lead.customer, "^[^-]+") or lead.customer
+  Leads.SetWho(flightId, "pending", nil)
+  timer = timers.NewTimer(WhoCity.WINDOW, onTimeout)
 end
 
 -- Runs after every SendWho, ours included: the server throttles them all. A foreign one ends
--- ours at once (B7), so the player's own /who behaves normally.
-local function onSendWho()
+-- ours at once (B7), so the player's own /who behaves normally, then is adopted when it names a
+-- lead's asker.
+local function onSendWho(filter)
   lastSentAt = now()
-  if inFlight and not sendingOurs then
-    endFlight("failed", nil)
+  if sendingOurs then
+    return
+  end
+  if inFlight and endFlight("failed", nil) then
     cleanup()
+  end
+  local lead = leadNamedBy(filter)
+  if lead then
+    adopt(lead)
   end
 end
 
@@ -103,7 +150,7 @@ local function findZone(shortName)
   for i = 1, api.GetNumWhoResults() do
     local info = api.GetWhoInfo(i)
     local fullName = info and info.fullName
-    if type(fullName) == "string" and lower(match(fullName, "^[^-]+") or "") == wanted then
+    if type(fullName) == "string" and shortKey(fullName) == wanted then
       return info.area
     end
   end
@@ -116,12 +163,15 @@ local function onWhoListUpdate()
     return
   end
   local zone = findZone(flightName)
+  local ours
   if type(zone) == "string" then
-    endFlight("done", zone)
+    ours = endFlight("done", zone)
   else
-    endFlight("none", nil)
+    ours = endFlight("none", nil)
   end
-  _G["C_Timer"].After(0, cleanup)
+  if ours then
+    _G["C_Timer"].After(0, cleanup)
+  end
 end
 
 -- B1: Forever and Classic only (Bootstrap, at login). Without the hook a foreign send would go
@@ -175,8 +225,7 @@ function WhoCity.TryFor(lead)
   if not hooked or lead == nil or type(lead.customer) ~= "string" then
     return false
   end
-  local state = lead.whoState
-  if state ~= nil and not RETRY[state] then
+  if not mayAsk(lead) then
     return false
   end
   if isBlocked() or isThrottled() then
