@@ -19,6 +19,7 @@ local WhoCity = {}
 
 WhoCity.WINDOW = 4 -- seconds a query waits for its answer (WM waits 5 after our send)
 WhoCity.MIN_GAP = 6 -- seconds since anyone's last SendWho (WM's window is 5)
+WhoCity.ADOPT_WINDOW = 5 -- an adopted query waits as long as WM's own (WhoLookup.WINDOW_SECONDS)
 
 local WHO_EVENT = "WHO_LIST_UPDATE"
 local WHO_LISTENERS = { "FriendsFrame", "LFGWhoListFrame" }
@@ -123,12 +124,20 @@ local function adopt(lead)
   inFlight, adopted, flightId = true, true, lead.id
   flightName = match(lead.customer, "^[^-]+") or lead.customer
   Leads.SetWho(flightId, "pending", nil)
-  timer = timers.NewTimer(WhoCity.WINDOW, onTimeout)
+  timer = timers.NewTimer(WhoCity.ADOPT_WINDOW, onTimeout)
+end
+
+local function adoptNamedBy(filter)
+  local lead = leadNamedBy(filter)
+  if lead then
+    adopt(lead)
+  end
 end
 
 -- Runs after every SendWho, ours included: the server throttles them all. A foreign one ends
 -- ours at once (B7), so the player's own /who behaves normally, then is adopted when it names a
--- lead's asker.
+-- lead's asker. The adoption runs inside the sender's call (WM's widget click), so its errors
+-- stay here, and a half-made one ends at once.
 local function onSendWho(filter)
   lastSentAt = now()
   if sendingOurs then
@@ -137,9 +146,8 @@ local function onSendWho(filter)
   if inFlight and endFlight("failed", nil) then
     cleanup()
   end
-  local lead = leadNamedBy(filter)
-  if lead then
-    adopt(lead)
+  if not pcall(adoptNamedBy, filter) and inFlight then
+    pcall(endFlight, "failed", nil)
   end
 end
 

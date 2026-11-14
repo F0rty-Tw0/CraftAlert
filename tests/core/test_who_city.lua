@@ -271,7 +271,7 @@ local function testAdoptsForeignQuery()
   _G["C_FriendList"].SendWho('n-"bob"')
   Assert.same(env.setWho, { { 7, "pending", nil } })
   Assert.equal(#env.newTimers, 1)
-  Assert.equal(env.newTimers[1].seconds, 4)
+  Assert.equal(env.newTimers[1].seconds, 5, "WM's window")
   env.results = { { fullName = "Bob-Realm", area = "Orgrimmar" } }
   Wow.fireEvent(WHO_EVENT)
   Assert.same({ lead.whoState, lead.whoZone }, { "done", "Orgrimmar" })
@@ -326,6 +326,22 @@ local function testAdoptsNewest()
   Assert.same(env.setWho, { { 9, "pending", nil } })
 end
 
+-- An error while adopting stays out of the sender's SendWho and leaves no flight behind, so a
+-- later row click may still ask.
+local function testAdoptRaises()
+  local env = setup()
+  local lead = newLead(env, 7, "Bob-Realm")
+  local fake = package.loaded["Model.Leads"]
+  local setWho = fake.SetWho
+  fake.SetWho = function()
+    error("boom")
+  end
+  Assert.equal(pcall(_G["C_FriendList"].SendWho, 'n-"Bob"'), true, "SendWho does not raise")
+  fake.SetWho = setWho
+  Wow.clock.gettime = T0 + 6
+  Assert.equal(env.WhoCity.TryFor(lead), true, "no flight left: the row click asks")
+end
+
 -- A foreign by-name /who during our own flight (the player's typed one: WM's 5 s gap keeps its
 -- own out) ends ours with cleanup and is taken for its lead; a second foreign send ends the
 -- adopted one without touching the listeners.
@@ -349,6 +365,7 @@ return function()
   testAdoptedTimeout()
   testAdoptIgnores()
   testAdoptsNewest()
+  testAdoptRaises()
   testAdoptAfterOurs()
   testSends()
   testResultFound()
