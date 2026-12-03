@@ -4,6 +4,8 @@ Player-friendly release notes for Craft Alert.
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-03
+
 - Updated for the latest World of Warcraft patch (interface 120105 → 120107).
 
 ## [1.0.5] - 2026-11-12
