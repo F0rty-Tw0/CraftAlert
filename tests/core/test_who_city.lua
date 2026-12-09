@@ -68,12 +68,21 @@ local function setup(flavor, opts)
     hook(...)
   end)
   env.leads = {}
+  env.order = {} -- lead ids, oldest first, as the real list stores them
   package.loaded["Model.Leads"] = {
     SetWho = function(id, state, zone)
       table.insert(env.setWho, { id, state, zone })
       local lead = env.leads[id]
       lead.whoState, lead.whoZone = state, zone
       return true
+    end,
+    -- Newest first, like Model/Leads.lua.
+    List = function()
+      local list = {}
+      for i = #env.order, 1, -1 do
+        table.insert(list, env.leads[env.order[i]])
+      end
+      return list
     end,
   }
   Fresh.require("Core.FlavorCompat")
@@ -86,6 +95,7 @@ end
 local function newLead(env, id, customer)
   local lead = { id = id, customer = customer }
   env.leads[id] = lead
+  table.insert(env.order, id)
   return lead
 end
 
@@ -253,7 +263,110 @@ local function testInit()
   Assert.equal(env.WhoCity.TryFor(newLead(env, 7, "Bob-Realm")), false, "no SetWhoToUi: no send")
 end
 
+-- WM's widget click sends its own /who for the asker (preview.who): WhoCity takes that answer for
+-- the lead, any case, and leaves the Who listeners and WhoToUi to WM, which owns the query.
+local function testAdoptsForeignQuery()
+  local env = setup()
+  local lead = newLead(env, 7, "Bob-Realm")
+  _G["C_FriendList"].SendWho('n-"bob"')
+  Assert.same(env.setWho, { { 7, "pending", nil } })
+  Assert.equal(#env.newTimers, 1)
+  Assert.equal(env.newTimers[1].seconds, 5, "WM's window")
+  env.results = { { fullName = "Bob-Realm", area = "Orgrimmar" } }
+  Wow.fireEvent(WHO_EVENT)
+  Assert.same({ lead.whoState, lead.whoZone }, { "done", "Orgrimmar" })
+  Assert.equal(env.newTimers[1].cancelled, true, "timer cancelled")
+  Assert.equal(Wow.pendingTimers(0), 0, "no cleanup queued")
+  Assert.same(listening(env), { true, true }, "listeners left to WM")
+  Assert.same(env.whoToUi, {}, "WhoToUi left to WM")
+  Assert.equal(env.WhoCity.TryFor(lead), false, "done: no resend")
+end
+
+-- An adopted query that gets no answer fails the lead, so a later row click may ask again.
+local function testAdoptedTimeout()
+  local env = setup()
+  local lead = newLead(env, 7, "Bob-Realm")
+  _G["C_FriendList"].SendWho('n-"Bob"')
+  env.newTimers[1].fn()
+  Assert.equal(lead.whoState, "failed")
+  Assert.same(env.whoToUi, {}, "WhoToUi left to WM")
+  Wow.clock.gettime = T0 + 6
+  Assert.equal(env.WhoCity.TryFor(lead), true, "failed: the row click asks again")
+end
+
+-- Only a by-name /who for an active lead that may be asked is taken; anything else just throttles.
+local function testAdoptIgnores()
+  local env = setup()
+  newLead(env, 7, "Bob-Realm")
+  _G["C_FriendList"].SendWho('n-"Ann"')
+  _G["C_FriendList"].SendWho("n-x")
+  _G["C_FriendList"].SendWho("Bob")
+  _G["C_FriendList"].SendWho('n-"Bob" 60')
+  Assert.same(env.setWho, {}, "not a lead's asker")
+
+  for _, state in ipairs({ "pending", "done" }) do
+    env = setup()
+    newLead(env, 7, "Bob-Realm").whoState = state
+    _G["C_FriendList"].SendWho('n-"Bob"')
+    Assert.same(env.setWho, {}, state)
+  end
+
+  env = setup("forever", { noNewTimer = true })
+  newLead(env, 7, "Bob-Realm")
+  _G["C_FriendList"].SendWho('n-"Bob"')
+  Assert.same(env.setWho, {}, "no C_Timer.NewTimer")
+end
+
+-- Two leads whose askers share a short name (Bob on two realms): the newest one is adopted.
+local function testAdoptsNewest()
+  local env = setup()
+  newLead(env, 7, "Bob-Realm")
+  newLead(env, 9, "Bob-Other")
+  _G["C_FriendList"].SendWho('n-"Bob"')
+  Assert.same(env.setWho, { { 9, "pending", nil } })
+end
+
+-- An error while adopting stays out of the sender's SendWho and leaves no flight behind, so a
+-- later row click may still ask.
+local function testAdoptRaises()
+  local env = setup()
+  local lead = newLead(env, 7, "Bob-Realm")
+  local fake = package.loaded["Model.Leads"]
+  local setWho = fake.SetWho
+  fake.SetWho = function()
+    error("boom")
+  end
+  Assert.equal(pcall(_G["C_FriendList"].SendWho, 'n-"Bob"'), true, "SendWho does not raise")
+  fake.SetWho = setWho
+  Wow.clock.gettime = T0 + 6
+  Assert.equal(env.WhoCity.TryFor(lead), true, "no flight left: the row click asks")
+end
+
+-- A foreign by-name /who during our own flight (the player's typed one: WM's 5 s gap keeps its
+-- own out) ends ours with cleanup and is taken for its lead; a second foreign send ends the
+-- adopted one without touching the listeners.
+local function testAdoptAfterOurs()
+  local env = setup()
+  local bob = newLead(env, 7, "Bob-Realm")
+  local ann = newLead(env, 8, "Ann-Realm")
+  env.WhoCity.TryFor(bob)
+  _G["C_FriendList"].SendWho('n-"Ann"')
+  Assert.equal(bob.whoState, "failed")
+  Assert.equal(ann.whoState, "pending")
+  Assert.same(listening(env), { true, true })
+  Assert.same(env.whoToUi, { true, false }, "our cleanup ran once")
+  _G["C_FriendList"].SendWho("n-x")
+  Assert.equal(ann.whoState, "failed")
+  Assert.same(env.whoToUi, { true, false }, "no cleanup for WM's query")
+end
+
 return function()
+  testAdoptsForeignQuery()
+  testAdoptedTimeout()
+  testAdoptIgnores()
+  testAdoptsNewest()
+  testAdoptRaises()
+  testAdoptAfterOurs()
   testSends()
   testResultFound()
   testResultMissing()
