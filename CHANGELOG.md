@@ -4,6 +4,14 @@ Player-friendly release notes for Craft Alert.
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-03
+
+- Updated for the latest World of Warcraft patch (interface 120105 → 120107).
+
+## [1.0.5] - 2026-11-12
+
+- Clicking a lead's alert on the Whisper Messenger button now also looks up the customer, so their level, class and zone show in the chat. Needs the latest Whisper Messenger.
+
 ## [1.0.4] - 2026-11-08
 
 - With the latest Whisper Messenger, Craft Alert now appears by name in its "Allow addon integration" list, with its own checkbox. Needs the latest Whisper Messenger.
