@@ -1,6 +1,6 @@
-## Interface: 120107, 16001
+## Interface: 120107, 16002
 ## Interface-Mainline: 120107
-## Interface-Forever: 16001
+## Interface-Forever: 16002
 ## Interface-Vanilla: 11509
 ## Interface-Classic: 11509
 ## Interface-TBC: 20506
@@ -15,7 +15,7 @@
 ## Author: F0rty_tw0
 ## Category: Chat
 ## IconTexture: Interface\AddOns\CraftAlert\Media\Icon
-## Version: v1.0.7
+## Version: v1.0.8
 ## X-Curse-Project-ID: 1773207
 ## SavedVariables: CraftAlertDB
 
