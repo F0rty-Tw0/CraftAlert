@@ -4,6 +4,8 @@ Player-friendly release notes for Craft Alert.
 
 ## [Unreleased]
 
+- Fixed: on WoW: Forever, the game listed Craft Alert as incompatible after the last update.
+
 ## [1.0.8] - 2026-12-16
 
 - Updated for the latest World of Warcraft patch (interface 16001 → 16002).
