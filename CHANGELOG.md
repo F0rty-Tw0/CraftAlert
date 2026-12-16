@@ -4,6 +4,8 @@ Player-friendly release notes for Craft Alert.
 
 ## [Unreleased]
 
+- Updated for the latest World of Warcraft patch (interface 16001 → 16002).
+
 ## [1.0.7] - 2026-12-10
 
 - On Forever and Classic, clicking a lead's alert on the Whisper Messenger button now fills in the customer's zone on the lead too, without a second click on the lead. Needs Whisper Messenger's "Look up players with /who" option on. When Whisper Messenger looked the customer up only a moment ago, it skips the lookup, so click the lead to fill in the zone.
