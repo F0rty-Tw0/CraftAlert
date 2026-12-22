@@ -15,8 +15,8 @@ local SOUND_KITS = { 8959, 3081, 5274, 12867, 8960 }
 local LEARN_BY_EVENT = 2 -- NEW_RECIPE_LEARNED (Retail, Forever: recipe ID)
 local LEARN_BY_SYSTEM_MESSAGE = 1 -- CHAT_MSG_SYSTEM matched against ERR_LEARN_RECIPE_S (Classic)
 
-local function channels(trade, services, general, lfg, guild, communities)
-  return { trade = trade, services = services, general = general, lfg = lfg, guild = guild, communities = communities }
+local function channels(trade, services, general, lfg, guild, communities, yell)
+  return { trade = trade, services = services, general = general, lfg = lfg, guild = guild, communities = communities, yell = yell }
 end
 
 local function classicFlavor(craftFrame)
@@ -24,7 +24,7 @@ local function classicFlavor(craftFrame)
     learnSignal = LEARN_BY_SYSTEM_MESSAGE,
     learnPatternGlobal = "ERR_LEARN_RECIPE_S",
     linkInLearnText = false,
-    channels = channels(true, false, true, false, true, false),
+    channels = channels(true, false, true, false, true, false, true),
     soundKits = SOUND_KITS,
     craftFrame = craftFrame,
   }
@@ -37,7 +37,7 @@ Constants.flavors = {
     learnSignal = LEARN_BY_EVENT,
     learnPatternGlobal = nil,
     linkInLearnText = false,
-    channels = channels(true, true, true, true, true, true),
+    channels = channels(true, true, true, true, true, true, true),
     soundKits = SOUND_KITS,
     craftFrame = false,
   },
@@ -45,7 +45,7 @@ Constants.flavors = {
     learnSignal = LEARN_BY_EVENT,
     learnPatternGlobal = nil,
     linkInLearnText = false,
-    channels = channels(true, true, true, false, true, true),
+    channels = channels(true, true, true, false, true, true, true),
     soundKits = SOUND_KITS,
     craftFrame = false,
   },

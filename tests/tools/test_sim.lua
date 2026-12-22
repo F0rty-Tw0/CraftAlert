@@ -62,12 +62,12 @@ local function isRegistered(event)
 end
 
 -- The lines the first step prints before its own: the index build and scan activation
--- (Trade and Services listen on Retail; on TBC only Trade exists), then `lines`.
+-- (Trade, Services and Yell listen on Retail; TBC has no Services), then `lines`.
 local function booted(lines, channels)
   local boot = {
     "index: size=4",
     "scan: active",
-    "chat: Craft Alert: Listening in " .. (channels or "Trade, Services") .. " — 4 recipes, 2 crafters",
+    "chat: Craft Alert: Listening in " .. (channels or "Trade, Services, Yell") .. " — 4 recipes, 2 crafters",
   }
   for _, line in ipairs(lines) do
     boot[#boot + 1] = line
@@ -255,7 +255,7 @@ return function()
     "sender: Customer-OtherRealm",
     "stop: paused",
     "scan: active",
-    "chat: Craft Alert: Listening in Trade, Services — 4 recipes, 2 crafters",
+    "chat: Craft Alert: Listening in Trade, Services, Yell — 4 recipes, 2 crafters",
     "sender: Customer-OtherRealm",
     "match: item group=190001 prof=164 why=lf+plate+belt",
     "toast: shown lead=1 more=0",
@@ -284,14 +284,18 @@ return function()
   -- Classic: the TradeSkill window (every Classic flavor) and Enchanting's Craft window (Era, TBC)
   -- are read into name keys; the new recipe matches by name, the greeting keeps the client's spelling.
   local classicWindow =
-    booted({ "professions: blacksmithing,enchanting", "read: prof=blacksmithing stored=3 pendingBind=1", "index: size=5" }, "Trade")
+    booted({ "professions: blacksmithing,enchanting", "read: prof=blacksmithing stored=3 pendingBind=1", "index: size=5" }, "Trade, Yell")
   for _, key in ipairs({ "era", "tbc", "wrath", "cata", "mop" }) do
     Assert.same(stepLines(Sim.Run({ "--flavor", key, "--event", "TRADE_SKILL_SHOW" })), classicWindow, key)
   end
-  local craftWindow = booted({ "professions: blacksmithing,enchanting", "read: prof=enchanting stored=2 pendingBind=0", "index: size=5" }, "Trade")
+  local craftWindow =
+    booted({ "professions: blacksmithing,enchanting", "read: prof=enchanting stored=2 pendingBind=0", "index: size=5" }, "Trade, Yell")
   Assert.same(stepLines(Sim.Run({ "--flavor", "tbc", "--event", "CRAFT_SHOW" })), craftWindow)
   Assert.same(stepLines(Sim.Run({ "--flavor", "era", "--event", "CRAFT_SHOW" })), craftWindow)
-  Assert.same(stepLines(Sim.Run({ "--flavor", "wrath", "--event", "CRAFT_SHOW" })), booted({ "professions: blacksmithing,enchanting" }, "Trade"))
+  Assert.same(
+    stepLines(Sim.Run({ "--flavor", "wrath", "--event", "CRAFT_SHOW" })),
+    booted({ "professions: blacksmithing,enchanting" }, "Trade, Yell")
+  )
   Assert.same(
     stepLines(Sim.Run({ "--flavor", "tbc", "--event", "CRAFT_SHOW", "--event", "CRAFT_CLOSE", "LF enchant boots sim agility" })),
     booted({
@@ -303,7 +307,7 @@ return function()
       "toast: shown lead=1 more=0",
       "lead: new customer=Customer-OtherRealm crafter=Crafter-OwnRealm cannotOrder=false",
       "greeting: Hi! I can craft Enchant Boots - Sim Agility.",
-    }, "Trade")
+    }, "Trade, Yell")
   )
 
   -- Classic flavors log in on the Classic fixture (name keys): Bootstrap reads the professions
@@ -311,7 +315,7 @@ return function()
   for _, key in ipairs({ "era", "tbc", "wrath", "cata", "mop" }) do
     Assert.same(
       stepLines(Sim.Run({ "--flavor", key, "--event", "PLAYER_UPDATE_RESTING" })),
-      booted({ "professions: blacksmithing,enchanting" }, "Trade"),
+      booted({ "professions: blacksmithing,enchanting" }, "Trade, Yell"),
       key
     )
     Assert.truthy(isRegistered("SKILL_LINES_CHANGED"), key)
@@ -323,7 +327,7 @@ return function()
   Assert.same(stepLines(Sim.Run({ "--flavor", "forever", "--event", "ADDON_LOADED", "Blizzard_Professions" })), markers)
   Assert.same(
     stepLines(Sim.Run({ "--flavor", "tbc", "--event", "ADDON_LOADED", "Blizzard_Professions" })),
-    booted({ "professions: blacksmithing,enchanting" }, "Trade"),
+    booted({ "professions: blacksmithing,enchanting" }, "Trade, Yell"),
     "no Retail markers on Classic"
   )
   -- On Classic, the window's update is hooked once its addon loads; the Craft window on Era and TBC only.
@@ -331,10 +335,10 @@ return function()
     return stepLines(Sim.Run({ "--flavor", flavor, "--event", "ADDON_LOADED", addon }))
   end
   local professions = "professions: blacksmithing,enchanting"
-  Assert.same(classicMarkers("tbc", "Blizzard_TradeSkillUI"), booted({ professions, "markers: installed tradeskill" }, "Trade"))
-  Assert.same(classicMarkers("tbc", "Blizzard_CraftUI"), booted({ professions, "markers: installed craft" }, "Trade"))
-  Assert.same(classicMarkers("mop", "Blizzard_TradeSkillUI"), booted({ professions, "markers: installed tradeskill" }, "Trade"))
-  Assert.same(classicMarkers("mop", "Blizzard_CraftUI"), booted({ professions }, "Trade"), "no Craft window on MoP")
+  Assert.same(classicMarkers("tbc", "Blizzard_TradeSkillUI"), booted({ professions, "markers: installed tradeskill" }, "Trade, Yell"))
+  Assert.same(classicMarkers("tbc", "Blizzard_CraftUI"), booted({ professions, "markers: installed craft" }, "Trade, Yell"))
+  Assert.same(classicMarkers("mop", "Blizzard_TradeSkillUI"), booted({ professions, "markers: installed tradeskill" }, "Trade, Yell"))
+  Assert.same(classicMarkers("mop", "Blizzard_CraftUI"), booted({ professions }, "Trade, Yell"), "no Craft window on MoP")
 
   -- A recipe read from the window keeps Blizzard's spelling, so the greeting names it as the game does.
   local greeted = {}
@@ -379,7 +383,7 @@ return function()
       "toast: shown lead=1 more=0",
       "lead: new customer=Customer-OtherRealm crafter=Crafter-OwnRealm cannotOrder=false",
       "greeting: Hi! I can craft Enchant Boots - Sim Agility.",
-    }, "Trade")
+    }, "Trade, Yell")
   )
 
   Assert.equal(Sim.Run({ "--event" })[1], "error: --event needs an event name")

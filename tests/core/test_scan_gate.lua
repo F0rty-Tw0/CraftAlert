@@ -5,6 +5,7 @@ local Fixture = require("tests.helpers.matcher_fixture")
 
 local BS = Fixture.BS
 local CHANNEL, GUILD, COMMUNITIES = "CHAT_MSG_CHANNEL", "CHAT_MSG_GUILD", "CHAT_MSG_COMMUNITIES_CHANNEL"
+local YELL = "CHAT_MSG_YELL"
 local PLAYER_RESTING = "PLAYER_UPDATE_RESTING"
 local WHISPER = "CHAT_MSG_WHISPER"
 
@@ -155,7 +156,7 @@ end
 
 return function()
   -- ChannelKey owns the event-to-channel mapping: zone channel IDs for CHAT_MSG_CHANNEL (never
-  -- the base name), one event each for guild and communities, nil for anything else.
+  -- the base name), one event each for guild, communities and yell, nil for anything else.
   local ns = setup("retail")
   local ChannelKey = ns.ScanGate.ChannelKey
   Assert.equal(ChannelKey(CHANNEL, "Trade - City", 2), "trade")
@@ -168,7 +169,9 @@ return function()
   Assert.equal(ChannelKey(CHANNEL, "LocalDefense - City", 22), nil)
   Assert.equal(ChannelKey(GUILD, nil, 0), "guild")
   Assert.equal(ChannelKey(COMMUNITIES, nil, 0), "communities")
+  Assert.equal(ChannelKey(YELL, nil, 0), "yell")
   Assert.equal(ChannelKey("CHAT_MSG_SAY", nil, 0), nil)
+  Assert.equal(ChannelKey("CHAT_MSG_MONSTER_YELL", nil, 0), nil, "an NPC's yell")
   -- A secret zone channel ID (chat lockdown) is never used as a key: the line is skipped.
   local restoreSecret = secretOnly(ns, 2)
   Assert.equal(ChannelKey(CHANNEL, "Trade - City", 2), nil, "secret zone channel ID")
@@ -178,6 +181,7 @@ return function()
   Assert.equal(ns.ScanGate.ChannelKey(CHANNEL, "Trade - City", 2), "trade")
   Assert.equal(ns.ScanGate.ChannelKey(CHANNEL, "Services", 42), nil)
   Assert.equal(ns.ScanGate.ChannelKey(COMMUNITIES, nil, 0), nil)
+  Assert.equal(ns.ScanGate.ChannelKey(YELL, nil, 0), "yell")
   ns = setup("forever")
   Assert.equal(ns.ScanGate.ChannelKey(CHANNEL, "Services", 42), "services")
   Assert.equal(ns.ScanGate.ChannelKey(CHANNEL, "LookingForGroup", 26), nil)
@@ -190,22 +194,25 @@ return function()
   Assert.same(listening(), {}, "nothing listens before the first evaluation")
   start(ns, db)
   Assert.equal(ns.ScanGate.IsActive(), true)
-  Assert.same(listening(), { CHANNEL })
+  Assert.same(listening(), { CHANNEL, YELL })
   Assert.same(ns.ScanGate.State(), {
     active = true,
     reason = nil,
-    channels = { "Trade", "Services" },
+    channels = { "Trade", "Services", "Yell" },
     recipeCount = 1,
     crafterCount = 1,
     unreadProfession = nil,
   })
 
-  -- Guild and communities have events of their own; a channel switched off drops its event.
+  -- Guild, communities and yell have events of their own; a channel switched off drops its event.
   db.settings.channels.guild = true
   db.settings.channels.communities = true
   ns.ScanGate.Evaluate()
-  Assert.same(listening(), { CHANNEL, COMMUNITIES, GUILD })
-  Assert.same(ns.ScanGate.State().channels, { "Trade", "Services", "Guild", "Communities" })
+  Assert.same(listening(), { CHANNEL, COMMUNITIES, GUILD, YELL })
+  Assert.same(ns.ScanGate.State().channels, { "Trade", "Services", "Guild", "Communities", "Yell" })
+  db.settings.channels.yell = false
+  ns.ScanGate.Evaluate()
+  Assert.same(listening(), { CHANNEL, COMMUNITIES, GUILD }, "Yell off drops its event")
   db.settings.channels.guild = false
   db.settings.channels.communities = false
   db.settings.channels.trade = false
@@ -457,7 +464,7 @@ return function()
   resting.resting = true
   Wow.fireEvent(PLAYER_RESTING)
   Assert.equal(#Wow.chat, 1)
-  Assert.equal(Wow.chat[1], "|cffffd100Craft Alert:|r Listening in Trade, Services — 1 recipe, 1 crafter")
+  Assert.equal(Wow.chat[1], "|cffffd100Craft Alert:|r Listening in Trade, Services, Yell — 1 recipe, 1 crafter")
   resting.resting = false
   Wow.fireEvent(PLAYER_RESTING)
   resting.resting = true
@@ -522,6 +529,28 @@ return function()
   ns.ScanGate.SetHandler(nil)
   ns.ScanGate.Deliver(CHANNEL, "LF plate belt", "Hal-Draenor", "", "2. Trade", "Hal-Draenor", "", 2, 2, "Trade", 0, 1, nil)
   Assert.equal(ns.Leads.Latest().customer, "Hal-Draenor", "Deliver reaches HandleChat")
+
+  -- A yell makes a lead like a Trade line, with the yeller's GUID; the player's own yell, a yell
+  -- while paused and one with Yell switched off make none.
+  local function yell(sender, guid)
+    Wow.fireEvent(YELL, "LF plate belt", sender, "", "", "", "", 0, 0, "", 0, 1, guid)
+  end
+  ns, db, resting = setup("retail")
+  start(ns, db)
+  yell("Ivy-Draenor", "Player-1-0B")
+  Assert.equal(ns.Leads.Latest().customer, "Ivy-Draenor")
+  Assert.equal(ns.Leads.Latest().channel, "yell")
+  Assert.equal(ns.Leads.Latest().guid, "Player-1-0B")
+  yell("Me-Realm", nil)
+  resting.resting = false
+  Wow.fireEvent(PLAYER_RESTING)
+  yell("Jo-Draenor", nil)
+  resting.resting = true
+  Wow.fireEvent(PLAYER_RESTING)
+  db.settings.channels.yell = false
+  ns.Index.Rebuild()
+  yell("Kim-Draenor", nil)
+  Assert.equal(#ns.Leads.List(), 1, "only Ivy's yell counts")
 
   -- Whisper events are not the scan's business.
   Assert.falsy(Wow.frames[1]:IsEventRegistered(WHISPER))

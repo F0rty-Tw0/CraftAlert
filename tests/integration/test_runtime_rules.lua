@@ -13,7 +13,7 @@ local ClassicRowsStub = require("tests.helpers.classic_rows_stub")
 local SettingsFixture = require("tests.helpers.settings_fixture")
 local Widgets = require("tests.helpers.widgets")
 
-local CHANNEL, PLAYER_RESTING = "CHAT_MSG_CHANNEL", "PLAYER_UPDATE_RESTING"
+local CHANNEL, YELL, PLAYER_RESTING = "CHAT_MSG_CHANNEL", "CHAT_MSG_YELL", "PLAYER_UPDATE_RESTING"
 -- Timer delays the plan allows (§4.3 rule 1): index coalescing 0, bind tick 1, toast auto-hide
 -- (20 s by default), lead expiry (timeout + 1 s, 601 with the default 10 min).
 local ALLOWED_DELAYS = { [0] = true, [1] = true, [20] = true, [601] = true }
@@ -372,10 +372,10 @@ local function testAddonObeysTheRules()
     Assert.equal(ns.Leads.HasActive(), false)
     Assert.same({ rawget(_G, "SLASH_CRAFTALERT1"), rawget(_G, "SLASH_CRAFTALERT2") }, { "/craftalert", "/ca" })
 
-    -- The login rebuild activated the scan: the channel event only (the trap saw the gate
+    -- The login rebuild activated the scan: the channel and yell events only (the trap saw the gate
     -- already active); whisper events wait for a lead.
     Assert.equal(ns.ScanGate.IsActive(), true)
-    Assert.same(publicChatEvents(), { CHANNEL })
+    Assert.same(publicChatEvents(), { CHANNEL, YELL })
 
     -- Leaving the city drops it again; entering brings it back.
     state.resting = false
@@ -383,14 +383,14 @@ local function testAddonObeysTheRules()
     Assert.same(publicChatEvents(), {}, "paused: no public chat event")
     state.resting = true
     Wow.fireEvent(PLAYER_RESTING)
-    Assert.same(publicChatEvents(), { CHANNEL })
+    Assert.same(publicChatEvents(), { CHANNEL, YELL })
 
     -- A request becomes a lead and its toast (whisper events on); a left-click on the toast
     -- greets: notice, then whisper.
     fireRequest("LF plate belt", "Customer-OtherRealm")
     local lead = ns.Leads.Latest()
     Assert.truthy(lead, "the request made a lead")
-    Assert.same(publicChatEvents(), { CHANNEL, "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM" })
+    Assert.same(publicChatEvents(), { CHANNEL, "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", YELL })
     local toast = G("CraftAlertToast")
     Assert.equal(toast:IsShown(), true, "Bootstrap shows the toast for a new lead")
     Wow.clock.gettime = Wow.clock.gettime + 1
@@ -422,7 +422,7 @@ local function testAddonObeysTheRules()
     Wow.clock.gettime = Wow.clock.gettime + 1
     G("CraftAlert_DismissLatest")()
     Assert.equal(ns.Leads.HasActive(), false)
-    Assert.same(publicChatEvents(), { CHANNEL })
+    Assert.same(publicChatEvents(), { CHANNEL, YELL })
 
     -- The settings pages under the traps: every page, and settings that rebuild, re-evaluate,
     -- re-arm and repaint (the pane in the leads window adds no UISpecialFrames entry).
@@ -435,7 +435,7 @@ local function testAddonObeysTheRules()
     Widgets.click(onlyResting)
     local guild = SettingsFixture.row("Guild").input
     Widgets.click(guild)
-    Assert.same(publicChatEvents(), { CHANNEL, "CHAT_MSG_GUILD" }, "the gate registers a new channel at once")
+    Assert.same(publicChatEvents(), { CHANNEL, "CHAT_MSG_GUILD", YELL }, "the gate registers a new channel at once")
     Widgets.click(guild)
     SettingsFixture.open(ns, "Alerts")
     Widgets.slide(SettingsFixture.row("Lead timeout").input, 5)
@@ -451,7 +451,7 @@ local function testAddonObeysTheRules()
       { rawget(G("UISpecialFrames"), 1), rawget(G("UISpecialFrames"), 2), rawget(G("UISpecialFrames"), 3) },
       { "CraftAlertLeadsWindow", nil, nil }
     )
-    Assert.same(publicChatEvents(), { CHANNEL }, "and drops it at once")
+    Assert.same(publicChatEvents(), { CHANNEL, YELL }, "and drops it at once")
 
     -- Slash commands under the traps: the windows, a test line (a toast and a test lead) and /ca perf
     -- around one chat line (swapping the handler registers no event and arms no timer).
@@ -466,7 +466,7 @@ local function testAddonObeysTheRules()
     slash("perf")
     slash("help")
     Assert.equal(#ns.Leads.List(), leadsBefore + 2, "the timed handler still makes the lead")
-    Assert.same(publicChatEvents(), { CHANNEL, "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM" }, "only that lead's whisper events")
+    Assert.same(publicChatEvents(), { CHANNEL, "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", YELL }, "only that lead's whisper events")
     for _, timer in ipairs(Wow.timers) do
       Assert.truthy(ALLOWED_DELAYS[timer.delay], "timer with delay " .. tostring(timer.delay))
     end
@@ -516,7 +516,7 @@ local function testClassicObeysTheRules()
     Wow.fireEvent("PLAYER_LOGIN")
     ns.Slicer.Drain()
     Assert.equal(ns.ScanGate.IsActive(), true)
-    Assert.same(publicChatEvents(), { CHANNEL, "CHAT_MSG_SYSTEM" })
+    Assert.same(publicChatEvents(), { CHANNEL, "CHAT_MSG_SYSTEM", YELL })
 
     Wow.fireEvent("TRADE_SKILL_SHOW")
     Wow.fireEvent("CRAFT_SHOW")

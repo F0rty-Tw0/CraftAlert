@@ -4,6 +4,8 @@ Player-friendly release notes for Craft Alert.
 
 ## [Unreleased]
 
+- Craft Alert now also listens to yells: someone near you yelling "LF plate belt" makes an alert like a Trade line does. It is on by default; turn it off with "Yell" in Settings → General. Like the other channels, yells count only where you have Trade chat, unless "Only where Trade chat exists" is off.
+
 ## [1.0.9] - 2026-12-16
 
 - Fixed: on WoW: Forever, the game listed Craft Alert as incompatible after the last update.

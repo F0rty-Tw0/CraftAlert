@@ -3,7 +3,7 @@ local Constants = require("CraftAlert.Core.Constants")
 
 local FLAVOR_KEYS = { "retail", "forever", "era", "tbc", "wrath", "cata", "mop" }
 local SHIPPED_SOUND_KITS = { 8959, 3081, 5274, 12867, 8960 }
-local CHANNEL_FIELDS = { "trade", "services", "general", "lfg", "guild", "communities" }
+local CHANNEL_FIELDS = { "trade", "services", "general", "lfg", "guild", "communities", "yell" }
 
 return function()
   Assert.equal(type(Constants.version), "string")
@@ -20,6 +20,7 @@ return function()
     Assert.same(flavor.soundKits, SHIPPED_SOUND_KITS, key .. " soundKits")
     Assert.truthy(flavor.channels.trade, key .. " has Trade")
     Assert.truthy(flavor.channels.general, key .. " has General")
+    Assert.truthy(flavor.channels.yell, key .. " has Yell")
 
     -- Spec §10 C3: every non-Retail default ends in " {city}" (all four kinds); Retail has none.
     local tail = key == "retail" and "" or " {city}"

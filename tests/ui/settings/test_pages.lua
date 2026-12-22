@@ -147,7 +147,7 @@ local function testGeneralPage()
   Assert.same(take(refreshes), { "rebuild:channels", "evaluate" })
   Widgets.click(row("Trade").input)
   Assert.equal(settings.channels.trade, false)
-  for _, label in ipairs({ "Services", "LookingForGroup", "Guild", "Communities" }) do
+  for _, label in ipairs({ "Services", "LookingForGroup", "Guild", "Communities", "Yell" }) do
     Assert.truthy(row(label), label .. " exists on Retail")
   end
   -- The page shows what the db holds each time it opens.
@@ -167,6 +167,7 @@ local function testChannelsPerFlavor()
   open(ns, "General")
   Assert.truthy(row("Trade"))
   Assert.truthy(row("Guild"))
+  Assert.truthy(row("Yell"))
   Assert.raises(function()
     row("Services")
   end, "no visible row")

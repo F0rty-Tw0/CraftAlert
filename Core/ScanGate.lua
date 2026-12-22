@@ -28,6 +28,7 @@ local type = type
 local CHANNEL_EVENT = "CHAT_MSG_CHANNEL"
 local GUILD_EVENT = "CHAT_MSG_GUILD"
 local COMMUNITIES_EVENT = "CHAT_MSG_COMMUNITIES_CHANNEL"
+local YELL_EVENT = "CHAT_MSG_YELL" -- players only; an NPC's yell is CHAT_MSG_MONSTER_YELL
 
 -- Settings keys in the order they are listed, each with its name (the one table behind the
 -- status line, the General page's toggles and a lead's channel word), and below, the event each
@@ -40,6 +41,7 @@ ScanGate.CHANNELS = {
   { key = "lfg", label = "LookingForGroup" },
   { key = "guild", label = "Guild" },
   { key = "communities", label = "Communities" },
+  { key = "yell", label = "Yell" },
 }
 local CHANNEL_EVENTS = {
   trade = CHANNEL_EVENT,
@@ -48,6 +50,7 @@ local CHANNEL_EVENTS = {
   lfg = CHANNEL_EVENT,
   guild = GUILD_EVENT,
   communities = COMMUNITIES_EVENT,
+  yell = YELL_EVENT,
 }
 local CHANNEL_NAMES = {}
 
@@ -58,7 +61,7 @@ end
 -- CHAT_MSG_CHANNEL: the zone channel ID, never secret and the same on every client language.
 local TRADE_ZONE_CHANNEL = 2
 local ZONE_CHANNELS = { [1] = "general", [TRADE_ZONE_CHANNEL] = "trade", [42] = "services", [26] = "lfg" }
-local EVENT_CHANNELS = { [GUILD_EVENT] = "guild", [COMMUNITIES_EVENT] = "communities" }
+local EVENT_CHANNELS = { [GUILD_EVENT] = "guild", [COMMUNITIES_EVENT] = "communities", [YELL_EVENT] = "yell" }
 
 local available = Constants.flavors[FlavorCompat.flavorKey].channels
 local Normalize = PlayerName.Normalize
@@ -74,7 +77,7 @@ local shims = {} -- event -> the function registered with EventRouter, created o
 local listeners = {}
 local handler -- what the shims call; HandleChat unless SetHandler replaced it
 
--- → "trade", "services", "general", "lfg", "guild", "communities" or nil. Hot path: table
+-- → "trade", "services", "general", "lfg", "guild", "communities", "yell" or nil. Hot path: table
 -- lookups only. The base name is never compared (§6.1); a channel the flavor lacks is nil.
 function ScanGate.ChannelKey(event, _, zoneChannelID)
   local key

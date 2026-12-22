@@ -34,7 +34,7 @@ With WhisperMessenger installed, the leads move into its Craft Alert tab:
 
 ## What it does
 
-- Listens in Trade and Services where the game has them (General, LookingForGroup, Guild and Communities can be turned on) for requests such as "LF plate belt", "WTB [item link]" or "LF enchanter".
+- Listens in Trade, in Services where the game has it, and to yells near you (General, LookingForGroup, Guild and Communities can be turned on) for requests such as "LF plate belt", "WTB [item link]" or "LF enchanter".
 - Shows a toast beside its launcher ring with what the customer wants and which of your characters can craft it. Left-click greets, shift-click lets you edit the greeting first, ctrl-click opens an empty whisper, right-click dismisses.
 - Opens the greeting in the chat box for you to send instead when you are AFK, greet more than six times a minute, greet the same lead twice, or click a lead that just appeared.
 - Keeps every open request in a leads window: the list on the left, the selected request in full on the right, with Greet, Whisper and Dismiss buttons.

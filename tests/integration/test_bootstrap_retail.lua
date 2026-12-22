@@ -16,7 +16,7 @@ local LEAD_AGE = 60
 -- The default lead timeout is 10 min; the expiry timer waits one second past it.
 local EXPIRY_DELAY = 600 - LEAD_AGE + 1
 local BELT_LINK = "|cff0070dd|Hitem:190001::::::::70:::::|h[Sim Plate Belt]|h|r"
-local STATUS_ACTIVE = "Listening in Trade, Services — 3 recipes, 1 crafter"
+local STATUS_ACTIVE = "Listening in Trade, Services, Yell — 3 recipes, 1 crafter"
 local STATUS_UNREAD = "Paused — no profession read yet: open Blacksmithing once"
 local STATUS_NOT_STARTED = "Paused — Craft Alert did not start; /reload to try again"
 local NO_DB = "Craft Alert's saved data did not load; /reload to try again"

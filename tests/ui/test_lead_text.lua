@@ -19,8 +19,15 @@ local function testText()
   Assert.same(ns.LeadText.WhyParts("lf + blacksmith"), { "lf", "blacksmith" })
   Assert.same(ns.LeadText.WhyParts("lf"), { "lf" })
   -- A lead's channel key as its word; an unknown key as itself; no key, nil.
-  local channels =
-    { trade = "Trade", services = "Services", general = "General", lfg = "LookingForGroup", guild = "Guild", communities = "Communities" }
+  local channels = {
+    trade = "Trade",
+    services = "Services",
+    general = "General",
+    lfg = "LookingForGroup",
+    guild = "Guild",
+    communities = "Communities",
+    yell = "Yell",
+  }
   for key, name in pairs(channels) do
     Assert.equal(ns.LeadText.Channel({ channel = key }), name, key)
   end
@@ -30,8 +37,8 @@ local function testText()
   for i, channel in ipairs(ns.ScanGate.CHANNELS) do
     keys[i], labels[i] = channel.key, channel.label
   end
-  Assert.same(keys, { "trade", "services", "general", "lfg", "guild", "communities" })
-  Assert.same(labels, { "Trade", "Services", "General", "LookingForGroup", "Guild", "Communities" })
+  Assert.same(keys, { "trade", "services", "general", "lfg", "guild", "communities", "yell" })
+  Assert.same(labels, { "Trade", "Services", "General", "LookingForGroup", "Guild", "Communities", "Yell" })
   Assert.equal(ns.LeadText.Channel({ channel = "weird" }), "weird")
   Assert.equal(ns.LeadText.Channel({}), nil)
   Assert.equal(ns.LeadText.RealmTag({ cannotOrder = true }), "Can't send an order (other realm)")
