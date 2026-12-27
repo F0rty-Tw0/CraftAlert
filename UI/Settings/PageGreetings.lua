@@ -96,12 +96,17 @@ local function createPreview(column)
   return lines
 end
 
--- The note box edits the note of the profession the choice shows.
+-- The note box edits the note of the profession it was last painted for (state.noteProf). A pick can
+-- come while a note is being typed (a Classic client leaves the box focused): dropping the focus
+-- commits it to that profession before the box shows the picked one's note.
 local function createNotes(column, state, repaint)
   Controls.Section(column, Localization.Text("Profession note (added after the greeting)"))
-  state.profession = Controls.Choice(column, Localization.Text("Note for"), {}, repaint)
+  state.profession = Controls.Choice(column, Localization.Text("Note for"), {}, function()
+    state.note.input:ClearFocus()
+    repaint()
+  end)
   state.note = Controls.Input(column, Localization.Text("Note"), function(text)
-    local prof = state.profession.Value()
+    local prof = state.noteProf
     if prof ~= nil then
       db().settings.notes[prof] = text ~= "" and text or nil
     end
@@ -117,6 +122,7 @@ function PageGreetings.Create(parent)
   local function repaint()
     local settings = db().settings
     local prof = state.profession.Value()
+    state.noteProf = prof
     state.note.Set(prof ~= nil and settings.notes[prof] or "")
     for i, template in ipairs(TEMPLATES) do
       local greeting = Greeting.Build(sampleLead(template, prof, state.profession.Text()), settings)
