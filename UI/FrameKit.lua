@@ -315,19 +315,29 @@ function FrameKit.SavePosition(frame, key)
   saved.point, saved.relativePoint, saved.x, saved.y = point, relativePoint or point, x or 0, y or 0
 end
 
--- Left-drag moves the frame, kept on screen; the drop position is saved under `key`.
+-- Left-drag moves the frame, kept on screen; the drop position is saved under `key`. The
+-- client is not known to send OnDragStop to a frame hidden mid-drag (Esc), so the hide ends the drag
+-- as a drop does; one that still comes does nothing.
 function FrameKit.Draggable(frame, key)
+  local dragging = false
+  local function stop(self)
+    if not dragging then
+      return
+    end
+    dragging = false
+    self:StopMovingOrSizing()
+    FrameKit.SavePosition(self, key)
+  end
   frame:SetMovable(true)
   frame:SetClampedToScreen(true)
   frame:EnableMouse(true)
   frame:RegisterForDrag("LeftButton")
   frame:SetScript("OnDragStart", function(self)
+    dragging = true
     self:StartMoving()
   end)
-  frame:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    FrameKit.SavePosition(self, key)
-  end)
+  frame:SetScript("OnDragStop", stop)
+  frame:HookScript("OnHide", stop)
 end
 
 ns.FrameKit = FrameKit
