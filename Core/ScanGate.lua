@@ -96,10 +96,16 @@ end
 
 -- The default chat handler. The arguments follow Blizzard's chat event order: text, sender,
 -- language, channel name, sender again, flags, zone channel ID, channel index, base name,
--- language ID, line ID, guid. Steps 1-4 run in the Matcher, steps 5-7 for a match.
-function ScanGate.HandleChat(event, text, sender, _, _, _, _, zoneChannelID, _, channelBaseName, _, _, guid)
+-- language ID, line ID, guid, Battle.net sender ID. Steps 1-4 run in the Matcher, steps 5-7 for a
+-- match.
+function ScanGate.HandleChat(event, text, sender, _, _, _, _, zoneChannelID, _, channelBaseName, _, _, guid, bnSenderID)
   local key = ScanGate.ChannelKey(event, channelBaseName, zoneChannelID)
   if key == nil then
+    return
+  end
+  -- A line from a Battle.net community carries an account name: no character to whisper. The ID is
+  -- 0 or absent for a character.
+  if FlavorCompat.issecretvalue(bnSenderID) or (bnSenderID or 0) ~= 0 then
     return
   end
   local result = Matcher.Match(key, text, sender, guid)

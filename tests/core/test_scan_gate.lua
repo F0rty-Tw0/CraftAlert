@@ -154,7 +154,30 @@ local function testOtherCity()
   end
 end
 
+-- A Battle.net community carries the sender's Battle.net name and account ID (the argument after
+-- the guid): there is no character to whisper, so no lead. 0 or nothing is a character.
+local function testBattleNetCommunity()
+  local function leadsFor(bnSenderID, isSecret)
+    local ns, db = setup("retail", function(edited)
+      edited.settings.channels.communities = true
+    end)
+    start(ns, db)
+    local restore = isSecret and secretOnly(ns, bnSenderID)
+    Wow.fireEvent(COMMUNITIES, "LF thick plate belt", "Bob-Draenor", "", "", "", "", 0, 0, "", 0, 1, nil, bnSenderID)
+    if restore then
+      restore()
+    end
+    return #ns.Leads.List()
+  end
+  Assert.equal(leadsFor(77), 0, "a Battle.net account")
+  Assert.equal(leadsFor(0, true), 0, "a secret account ID")
+  Assert.equal(leadsFor(0), 1, "a character")
+  Assert.equal(leadsFor(nil), 1, "a caller without the argument")
+end
+
 return function()
+  testBattleNetCommunity()
+
   -- ChannelKey owns the event-to-channel mapping: zone channel IDs for CHAT_MSG_CHANNEL (never
   -- the base name), one event each for guild, communities and yell, nil for anything else.
   local ns = setup("retail")
