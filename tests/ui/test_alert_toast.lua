@@ -507,6 +507,7 @@ local function testDock()
   dockedAt(frame, launcher, ROWS[4])
   Assert.same(db.ui.toast, { point = "BOTTOM", relativePoint = "BOTTOM", x = 5, y = 5 }, "ui.toast neither read nor written")
   -- The launcher's own drop re-docks too.
+  launcher.scripts.OnDragStart(launcher)
   launcher.center = { 100, 900 }
   launcher.scripts.OnDragStop(launcher)
   dockedAt(frame, launcher, ROWS[1])
@@ -519,6 +520,40 @@ local function testDock()
   local point, relativeTo, relativePoint, x, y = toastFrame():GetPoint()
   Assert.truthy(rawequal(relativeTo, rawget(_G, "UIParent")))
   Assert.same({ point, relativePoint, x, y }, { "TOP", "TOP", 0, -160 })
+end
+
+-- Without an OnDragStop: a toast that times out under the cursor drops the launcher where it is. Only a drag the toast started ends with it.
+local function testHiddenMidDrag()
+  local function shownToast()
+    local ns, db = UiFixture.load({ leads = 1 })
+    local launcher = ns.Launcher.Create()
+    ns.AlertToast.Show(ns.Leads.Latest())
+    return db, launcher, toastFrame()
+  end
+  local function timeOut()
+    Wow.clock.gettime = Wow.clock.gettime + TOAST_SECONDS
+    runTimersUpTo(TOAST_SECONDS)
+    Assert.equal(toastFrame():IsShown(), false)
+  end
+  local db, launcher, frame = shownToast()
+  frame.scripts.OnDragStart(frame)
+  launcher:ClearAllPoints()
+  launcher:SetPoint("BOTTOMRIGHT", rawget(_G, "UIParent"), "BOTTOMRIGHT", -20, 80)
+  timeOut()
+  Assert.equal(launcher.moving, false, "the launcher leaves the cursor")
+  Assert.same(db.ui.launcher, { point = "BOTTOMRIGHT", relativePoint = "BOTTOMRIGHT", x = -20, y = 80 })
+
+  db, launcher = shownToast()
+  launcher.scripts.OnDragStart(launcher)
+  timeOut()
+  Assert.equal(launcher.moving, true, "the launcher's own drag goes on")
+  launcher.scripts.OnDragStop(launcher)
+  Assert.equal(launcher.moving, false)
+  Assert.equal(db.ui.launcher.x, -60)
+
+  db = shownToast()
+  timeOut()
+  Assert.equal(db.ui.launcher.x, nil, "no drag: a hide saves no position")
 end
 
 local function testHiddenLauncherAndPulse()
@@ -587,6 +622,53 @@ local function testLinkArrivesLater()
   Assert.equal(toastFrame():GetHeight(), height + Widgets.LINE_HEIGHT)
 end
 
+-- A repeated request rewrites its lead without a new alert: the shown toast takes the new wording and
+-- keeps its clock, its sound and its hide timer.
+local function testRepeatUpdatesShownToast()
+  local ns, _, calls = UiFixture.load({ leads = 1 })
+  local lead = ns.Leads.Latest()
+  ns.AlertToast.Show(lead)
+  local frame, before = toastFrame(), #calls
+  local height = frame:GetHeight()
+  local function again(message)
+    ns.Leads.OnMatch({ kind = lead.kind, prof = lead.prof, why = {}, whyCount = 0, entries = {}, count = 0 }, lead.customer, message, "Trade")
+  end
+  Wow.clock.gettime = 55
+  frame.scripts.OnHyperlinkEnter(frame, "item:4305", "[x]")
+  local reworded = "LF plate belt, paying well " .. string.rep("and then some ", 10) .. "now"
+  again(reworded)
+  Assert.equal(#ns.Leads.List(), 1, "the same lead")
+  fontStringWith(reworded)
+  Assert.truthy(frame:GetHeight() > height, "the toast fits the longer line")
+  Assert.equal(ns.LinkHover.IsOverLink(frame), false, "the replaced text's link swallows no click")
+  Assert.equal(select(2, ns.AlertToast.VisibleLead()), 50)
+  Assert.equal(#calls, before, "no second sound or flash")
+  Assert.equal(pendingUpTo(TOAST_SECONDS), 1)
+
+  -- The same words again: the link under the cursor stays hovered.
+  frame.scripts.OnHyperlinkEnter(frame, "item:4305", "[x]")
+  again(reworded)
+  Assert.equal(ns.LinkHover.IsOverLink(frame), true)
+end
+
+-- A new main crafter changes who crafts the shown lead: the rank and realm line follows the headline.
+local function testNewCrafterUpdatesDetail()
+  local ns = UiFixture.load({ leads = 1 })
+  local lead = ns.Leads.Latest()
+  ns.AlertToast.Show(lead)
+  local detail = part("GameFontDisableSmall")[1]
+  local height = toastFrame():GetHeight()
+  lead.rank, lead.cannotOrder = 2, true
+  ns.Leads.MarkGreeted(lead.id) -- a "change"
+  Assert.equal(detail:IsShown(), true)
+  Assert.equal(detail.text, "R2 · Can't send an order (other realm)")
+  Assert.truthy(toastFrame():GetHeight() > height)
+  lead.rank, lead.cannotOrder = nil, false
+  ns.Leads.MarkReplied(lead.id)
+  Assert.equal(detail:IsShown(), false)
+  Assert.equal(toastFrame():GetHeight(), height)
+end
+
 local function testAlertExport()
   local ns, db, calls = UiFixture.load({ leads = 1 })
   ns.AlertToast.Alert()
@@ -611,7 +693,10 @@ return function()
   testClassColor()
   testAltCrafterColor()
   testDock()
+  testHiddenMidDrag()
   testHiddenLauncherAndPulse()
+  testRepeatUpdatesShownToast()
+  testNewCrafterUpdatesDetail()
   testAlertExport()
   Wow.reset()
 end

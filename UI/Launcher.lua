@@ -39,6 +39,8 @@ local launcher = nil -- the button, nil until Create
 local leadShown = false
 local suppressed = false -- WhisperMessenger shows the leads: the button stays built but hidden
 local movedHandlers = {}
+---@type table?
+local dragSource = nil -- the frame the running drag started on, nil when none runs
 
 -- The profession's icon from the client, else the bell.
 local function iconFor(lead)
@@ -107,6 +109,7 @@ local function create()
   FrameKit.Draggable(frame, UI_KEY)
   frame:SetScript("OnDragStart", Launcher.StartDrag)
   frame:SetScript("OnDragStop", Launcher.StopDrag)
+  frame:HookScript("OnHide", Launcher.StopDrag)
   FrameKit.Place(frame, UI_KEY, FALLBACK_POSITION)
   frame:RegisterForClicks("LeftButtonUp")
   frame:SetScript("OnClick", LeadsWindow.Toggle)
@@ -159,17 +162,23 @@ function Launcher.OnMoved(fn)
   movedHandlers[#movedHandlers + 1] = fn
 end
 
-function Launcher.StartDrag()
+-- `frame`: the one under the cursor, the launcher itself or the toast docked to it.
+function Launcher.StartDrag(frame)
   if launcher == nil or suppressed then
     return
   end
+  dragSource = frame
   launcher:StartMoving()
 end
 
-function Launcher.StopDrag()
-  if launcher == nil or suppressed then
+-- The OnDragStop and OnHide of both frames: the client is not known to send OnDragStop to a frame
+-- hidden mid-drag (FrameKit.Draggable). Only the frame the drag started on ends it, so a toast that times out while the launcher
+-- itself is dragged leaves that drag alone, and a hide without a drag saves nothing.
+function Launcher.StopDrag(frame)
+  if dragSource == nil or dragSource ~= frame then
     return
   end
+  dragSource = nil
   launcher:StopMovingOrSizing()
   FrameKit.SavePosition(launcher, UI_KEY)
   for _, fn in ipairs(movedHandlers) do

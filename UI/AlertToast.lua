@@ -155,7 +155,8 @@ local function onShow()
   end
 end
 
--- Hides the toast once its lead is dismissed, ignored or expired; else re-docks a shown toast.
+-- Hides the toast once its lead is dismissed, ignored or expired; else repaints and re-docks a shown
+-- toast. Its clock, sound and hide timer stay those of the alert.
 -- Bootstrap subscribes Launcher.Refresh to "change" before the first alert subscribes this, so a
 -- launcher that "Hide when no leads" kept hidden (no centre when the toast docked) is shown by now.
 local function onLeadsChange()
@@ -166,9 +167,17 @@ local function onLeadsChange()
   end
   local frame, parts = toast.frame, toast.parts
   if lead and frame:IsShown() then
-    -- The item link can arrive after the alert (Leads waits for the client's item cache).
+    -- The lead can change under the toast without a new alert: its item link arrives (Leads waits for
+    -- the client's item cache), its customer asks again in other words, or another crafter takes it.
+    local detail, message = detailText(lead), LeadText.Message(lead)
     parts.headline:SetText(LeadText.Headline(lead))
-    ToastLayout.Fit(frame, parts, parts.detail:IsShown())
+    showDetail(parts.detail, detail)
+    -- Only a new text: the link under the cursor stays hovered through any other change.
+    if parts.message:GetText() ~= message then
+      parts.message:SetText(message)
+      LinkHover.Clear(frame)
+    end
+    ToastLayout.Fit(frame, parts, detail ~= "")
     AlertToast.Dock()
   end
 end
@@ -188,6 +197,7 @@ local function create()
   frame:SetScript("OnShow", onShow)
   frame:SetScript("OnDragStart", Launcher.StartDrag)
   frame:SetScript("OnDragStop", Launcher.StopDrag)
+  frame:HookScript("OnHide", Launcher.StopDrag)
   LinkHover.Attach(frame, showTooltip)
   local parts = ToastLayout.Build(frame)
   frame:Hide()

@@ -251,6 +251,7 @@ local function testFreshInstall()
   Assert.equal(session.toasts, 1, "one toast per new lead")
   local toast = rawget(_G, "CraftAlertToast")
   launcher.center = { 1800, 100 }
+  launcher.scripts.OnDragStart(launcher)
   launcher.scripts.OnDragStop(launcher) -- Bootstrap wired Launcher.OnMoved(AlertToast.Dock)
   Assert.equal(toast:GetPoint(), "BOTTOMRIGHT")
   Assert.equal(toast:IsShown(), true)
