@@ -491,8 +491,68 @@ local function testLargeExportIsSliced()
   Assert.same(counts, { characters = 6, recipes = 3000, skipped = 0 })
 end
 
+-- Forever stores a character by its name alone and writes it with a placeholder realm, which
+-- version 1 readers of every build accept; an import drops the realm.
+local function testForeverKeys()
+  local ExportString = load()
+  local function smith(recipeID)
+    return { source = "local", realms = {}, professions = { [BS] = { name = "BS" } }, recipes = { [recipeID] = { name = "Belt", prof = BS } } }
+  end
+  local text = ExportString.Encode({ characters = { ["First Last"] = smith(1) } }, "forever")
+  Assert.equal(text, seal("CA1:forever:c,First Last-Forever,,;p,4k,BS;r,1,4k,Belt,,,,"))
+  local target = { characters = {} }
+  Assert.same(ExportString.Apply(target, assert(ExportString.Decode(text, "forever"))), { characters = 1, recipes = 1, skipped = 0 })
+  Assert.equal(target.characters["First Last"].source, "import")
+  Assert.equal(next(target.characters, "First Last"), nil)
+
+  -- Both keys still stored (a merge that raised): the one without a realm goes out, once.
+  local both = { characters = { ["First Last-OldRealm"] = smith(2), ["First Last"] = smith(1) } }
+  Assert.equal(ExportString.Encode(both, "forever"), text)
+
+  -- An older build's string with one character under two realms: one record, no recipe lost.
+  local old = seal("CA1:forever:c,First Last-A,,;p,4k,BS;r,1,4k,Belt,,,,;c,First Last-B,,;p,4k,BS;p,99,Ench;r,1,4k,Other,,,,;r,1,99,Bracer,,,,")
+  target = { characters = {} }
+  Assert.same(ExportString.Apply(target, assert(ExportString.Decode(old, "forever"))), { characters = 1, recipes = 2, skipped = 0 })
+  Assert.equal(target.characters["First Last"].recipes[1].name, "Belt")
+  Assert.equal(target.characters["First Last"].recipes[2].name, "Bracer")
+
+  -- A recipe muted on either copy stays muted.
+  local muted = assert(ExportString.Decode(old, "forever"))
+  muted.characters[2].recipes[1].muted = true
+  target = { characters = {} }
+  ExportString.Apply(target, muted)
+  Assert.equal(target.characters["First Last"].recipes[1].muted, true)
+
+  -- The player's own character is skipped, whatever realm the string names.
+  target = { characters = { ["First Last"] = smith(7) } }
+  Assert.same(ExportString.Apply(target, assert(ExportString.Decode(old, "forever"))), { characters = 0, recipes = 0, skipped = 1 })
+  Assert.truthy(target.characters["First Last"].recipes[7])
+end
+
+-- What one account may hold, its own import takes: 30 characters with 13,500 recipes.
+local function testManyCharactersRoundTrip()
+  local ExportString = load()
+  local db = { characters = {} }
+  for c = 1, 30 do
+    local recipes = {}
+    for r = 1, 450 do
+      local id = 400000 + c * 1000 + r
+      recipes[id] = { name = "Sim Recipe Name Of Usual Length", prof = BS, item = 200000 + id, line = 2872 }
+    end
+    db.characters["Crafter" .. c .. "-Realm"] =
+      { source = "local", realms = {}, professions = { [BS] = { name = "Blacksmithing" } }, recipes = recipes }
+  end
+  local text = ExportString.Encode(db, "retail")
+  Assert.truthy(#text > 600000, "length " .. #text)
+  local data, err = ExportString.Decode(text, "retail")
+  Assert.equal(err, nil)
+  Assert.equal(#data.characters, 30)
+end
+
 return function()
   testRoundTrip()
+  testForeverKeys()
+  testManyCharactersRoundTrip()
   testClassicNameKeys()
   testKeyOrder()
   testProfessionCap()

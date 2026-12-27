@@ -8,6 +8,7 @@ local Localization = ns.Localization or require("CraftAlert.Core.Localization")
 local Slicer = ns.Slicer or require("CraftAlert.Core.Slicer")
 local Base36 = ns.Base36 or require("CraftAlert.Persistence.Base36")
 local ExportFields = ns.ExportFields or require("CraftAlert.Persistence.ExportFields")
+local PlayerName = ns.PlayerName or require("CraftAlert.Core.PlayerName")
 local Index = ns.Index or require("CraftAlert.Model.Index")
 local RealmTag = ns.RealmTag or require("CraftAlert.Model.RealmTag")
 local BindLookup = ns.BindLookup or require("CraftAlert.Professions.BindLookup")
@@ -25,7 +26,9 @@ local BindLookup = ns.BindLookup or require("CraftAlert.Professions.BindLookup")
 --   recipe     = "r," recipeKey "," profKey "," name "," item "," ranks "," line "," muted
 -- Field grammar, record parsing, counts and bounds: Persistence/ExportFields.lua. Recipe IDs ascend, the first
 -- written whole and each next as the step from the one before. `bind`, `primary`, `read` and the
--- quality-rank fields are not written; imported professions count as read.
+-- quality-rank fields are not written; imported professions count as read. A Forever key is stored
+-- without a realm but written with FOREVER_REALM, as version 1 readers refuse a bare name; Apply
+-- drops whatever realm a Forever string names.
 local ExportString = {}
 
 local concat = table.concat
@@ -44,6 +47,7 @@ local ADLER_MOD = 65521
 local CHUNK = 4096 -- checksum bytes between pause calls
 local TRIM_SLACK = 64 -- spaces around a pasted string that may push it past MAX.length
 local HEADER_WIDTH = 32 -- bytes holding "CA<version>:<flavor>:"
+local FOREVER_REALM = "Forever"
 
 local Fields = ExportFields
 local MAX = Fields.MAX
@@ -139,16 +143,24 @@ local function recipeRecords(character, professions, parts, flavorKey, pause)
   end
 end
 
--- → the export string of the db's local characters (imported ones are never passed on).
+-- The key a character is written under.
+local function wireKey(key, flavorKey)
+  return flavorKey == "forever" and PlayerName.NameOf(key) .. "-" .. FOREVER_REALM or key
+end
+
+-- → the export string of the db's local characters (imported ones are never passed on). Each wire
+-- key goes out once, the lowest stored key first (on Forever the one without a realm): a reader
+-- refuses the whole string over a repeated one.
 function ExportString.Encode(db, flavorKey, pause)
   pause = pause or Slicer.NoPause
-  local parts, characters = {}, 0
+  local parts, characters, written = {}, 0, {}
   for _, key in ipairs(sortedKeys(db.characters)) do
     local character = db.characters[key]
-    if character.source ~= "import" and characters < MAX.characters then
-      local professions = characterRecords(key, character, parts, flavorKey)
+    local wire = wireKey(key, flavorKey)
+    if character.source ~= "import" and characters < MAX.characters and not written[wire] then
+      local professions = characterRecords(wire, character, parts, flavorKey)
       if professions then
-        characters = characters + 1
+        characters, written[wire] = characters + 1, true
         recipeRecords(character, professions, parts, flavorKey, pause)
       end
     end
@@ -277,6 +289,38 @@ local function imported(old, incoming, now, pause)
   return record, count
 end
 
+-- The decoded characters under the keys they are stored by. A Forever string of an older build can
+-- hold one character under two realms: those become one, the first one's values kept, a mute from
+-- either (as ForeverKeys does).
+local function storedCharacters(data, pause)
+  if data.flavor ~= "forever" then
+    return data.characters
+  end
+  local list, byName = {}, {}
+  for _, incoming in ipairs(data.characters) do
+    local name = PlayerName.NameOf(incoming.key)
+    local first = byName[name]
+    if first == nil then
+      incoming.key = name
+      list[#list + 1], byName[name] = incoming, incoming
+    else
+      for key, profession in pairs(incoming.professions) do
+        first.professions[key] = first.professions[key] or profession
+      end
+      for key, recipe in pairs(incoming.recipes) do
+        local mine = first.recipes[key]
+        if mine == nil then
+          first.recipes[key] = recipe
+        elseif recipe.muted then
+          mine.muted = true
+        end
+        pause(1)
+      end
+    end
+  end
+  return list
+end
+
 -- Stores decoded data → counts { characters, recipes, skipped }. A character this account has as
 -- its own (`source = "local"`) is skipped and counted, checked again right before the write:
 -- another job (the CraftScan import) may have stored it in the pauses. The caller rebuilds the
@@ -289,7 +333,7 @@ function ExportString.Apply(db, data, pause)
     local character = db.characters[key]
     return character ~= nil and character.source ~= "import"
   end
-  for _, incoming in ipairs(data.characters) do
+  for _, incoming in ipairs(storedCharacters(data, pause)) do
     local record, recipes
     if not isOwn(incoming.key) then
       record, recipes = imported(db.characters[incoming.key], incoming, now, pause)
