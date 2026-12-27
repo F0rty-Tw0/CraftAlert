@@ -6,6 +6,7 @@ end
 local Localization = ns.Localization or require("CraftAlert.Core.Localization")
 local FlavorCompat = ns.FlavorCompat or require("CraftAlert.Core.FlavorCompat")
 local Slicer = ns.Slicer or require("CraftAlert.Core.Slicer")
+local ExportFields = ns.ExportFields or require("CraftAlert.Persistence.ExportFields")
 local ExportString = ns.ExportString or require("CraftAlert.Persistence.ExportString")
 local Theme = ns.Theme or require("CraftAlert.UI.Theme")
 local Controls = ns.SettingsControls or require("CraftAlert.UI.Settings.Controls")
@@ -15,7 +16,7 @@ local CraftScanPrompt = ns.CraftScanPrompt or require("CraftAlert.UI.CraftScanPr
 -- account's string into, and the characters imported so far with their import date. On Retail a
 -- button imports CraftScan's data (§10.2), enabled while CraftScan's saved data is loaded. The
 -- jobs run sliced (ExportString, CraftScanPrompt.Import) and rebuild the index when they end. No box caps
--- its letters: a large account's string is about 100 KB.
+-- its letters: a large account's string is about 130 KB.
 local PageLinked = { id = "linked", title = Localization.Text("Linked accounts") }
 
 local concat = table.concat
@@ -67,9 +68,13 @@ local function createExport(column, page)
     box:HighlightText()
   end)
   page.exportBox = box
+  -- No build imports a string past the limit, so its message shows in the string's place.
+  local function showExport(text)
+    show(#text > ExportFields.MAX.length and Localization.Text("The string is too long.") or text)
+  end
   -- Started before the placeholder shows: starting cancels a running export, which clears the box.
   function page.Export()
-    ExportString.StartExport(db(), show, function()
+    ExportString.StartExport(db(), showExport, function()
       show("")
     end)
     show(Localization.Text("Making the string..."))

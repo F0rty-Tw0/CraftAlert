@@ -29,10 +29,12 @@ local type = type
 
 local MAX_ID = 2147483647
 
--- Bounds checked on decode, kept on encode. The user's real Retail account (6 characters,
--- 2,983 recipes) exports about 100 KB.
+-- Bounds checked on decode, kept on encode, but for the length: an export past it is not shown
+-- (UI/Settings/PageLinked). A recipe takes about 45 bytes, so the length holds about 30,000; the
+-- user's real Retail account (6 characters, 2,983 recipes) exports about 130 KB. Builds up to
+-- v1.0.10 refuse a string over 600,000 bytes.
 ExportFields.MAX = {
-  length = 600000,
+  length = 1500000,
   characters = 200,
   professions = 20,
   recipes = 5000,
@@ -65,7 +67,8 @@ function ExportFields.IsText(text, allowEmpty)
   return not find(text, "[|%z\1-\31\127]")
 end
 
--- "Name-Realm" with the realm as stored (no space or hyphen); Forever names keep their space.
+-- "Name-Realm" with the realm as stored (no space or hyphen); Forever names keep their space and
+-- carry a placeholder realm (ExportString).
 function ExportFields.IsCharacterKey(key)
   return ExportFields.IsText(key, false) and find(key, "^[^%-]+%-[^%- ]+$") ~= nil
 end
