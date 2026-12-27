@@ -39,6 +39,7 @@ local function hasDb()
   return false
 end
 
+---@type table<string, fun(rest: string)>
 local COMMANDS = {
   config = function()
     if hasDb() then

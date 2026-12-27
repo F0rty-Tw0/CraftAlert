@@ -4,6 +4,28 @@ Player-friendly release notes for Craft Alert.
 
 ## [Unreleased]
 
+- Fixed: on WoW: Forever, one character could be saved twice, once with a realm and once without. A recipe you muted could still alert through the older copy, the greeting then called your own character "my alt", and the export under Linked accounts left out the character you play. The copies are merged at your next login: recipes, mutes and your main crafter are kept.
+- Fixed: a recipe you muted, or one Craft Alert leaves out, no longer alerts as another item with a similar name: "WTB Runecloth Bag" offered an Enchanted Runecloth Bag.
+- Fixed: times such as "raid in 1h" or "back in 2h" no longer count as weapon requests.
+- Fewer false alerts from enchants named by one everyday word, such as Fishing, Skinning or Striking: "anyone fishing in STV?" and "LF striking +9" no longer alert.
+- Fixed: a request that names a profession no longer alerts as another profession's item: "lf enchanter tb cloak 70 armor" offered a Green Silk Armor.
+- Fixed: "LF bags for my bs alt" no longer alerts blacksmiths. The customer's own character is not the crafter they want.
+- Fixed: asking for a rank you do not know no longer offers another one: "Superior Deflect bracer" offered Minor Deflect.
+- Fixed: "any sleeping bag service?" no longer alerts tailors.
+- A request for two armor pieces, such as "LFC plate boots helm", now alerts when you can craft at least one of them.
+- "LF bags", "LF cloaks", "LFC plate wrists" and other plurals now alert like the single word does.
+- Fixed: greeting one of a customer's requests no longer marks their newest request greeted too.
+- Fixed: requests from a Battle.net community no longer make a lead, since there is no character to whisper.
+- Unticking Craft Alert in Whisper Messenger now brings Craft Alert's own button back, and ticking it again brings back the notes in your customers' chats. With an older Whisper Messenger this happens at the next lead or zone change instead of at once.
+- Fixed: the leads key and /ca close Craft Alert's own window when it is open, instead of opening the Whisper Messenger tab next to it.
+- Fixed: an open alert now follows the customer's new wording when they repeat a request.
+- Fixed: dragging the alert, the button or the window no longer leaves it stuck to the mouse when it closes mid-drag.
+- Fixed: the X of the CraftScan import question now works in combat.
+- Fixed: a profession note is saved when you pick another profession without pressing Enter first.
+- Fixed: the recipe list on the Crafters page starts at the top again after a search or another choice.
+- Fixed: a character you imported and later log in on counts as your own, so it is exported and a new import no longer replaces it.
+- Accounts with very many recipes can now be exported and imported. Both accounts need this version.
+
 ## [1.0.10] - 2026-12-22
 
 - Craft Alert now also listens to yells: someone near you yelling "LF plate belt" makes an alert like a Trade line does. It is on by default; turn it off with "Yell" in Settings → General. Like the other channels, yells count only where you have Trade chat, unless "Only where Trade chat exists" is off.
