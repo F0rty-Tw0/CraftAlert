@@ -152,6 +152,13 @@ function RecipeList.Create(column)
     list.empty:SetShown(#items == 0)
   end
 
+  -- Another set of recipes (a search, a profession, a character) starts at its first row; render
+  -- alone keeps the scroll offset, so a mute does not move the list.
+  local function renderFromTop()
+    list.recipes.offset = 0
+    render()
+  end
+
   -- One index rebuild when any of the recipes changed, then the list again.
   local function afterMute(changed)
     if changed > 0 then
@@ -257,7 +264,7 @@ function RecipeList.Create(column)
   list.search = Controls.Search(
     column,
     Localization.Text("Search recipes"),
-    render,
+    renderFromTop,
     Localization.Text("Type part of a recipe's name. The list narrows as you type.")
   )
   createMuteAll(column, muteAll)
@@ -273,7 +280,7 @@ function RecipeList.Create(column)
   -- Shows `prof`'s recipes of `character` (a db.characters record, or nil) under the current search.
   function list.Show(character, prof)
     list.character, list.prof = character, prof
-    render()
+    renderFromTop()
   end
   return list
 end

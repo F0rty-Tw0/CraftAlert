@@ -321,6 +321,40 @@ local function testCraftersRecipeGroups()
   Assert.same(shownRecipeKeys(), { 9005, 9002, 9003, 9001, 9004 }, "the next refresh regroups")
 end
 
+-- A new search or another profession starts at the top of its results; a mute, one or all, keeps
+-- the list where it was scrolled to.
+local function testCraftersScrollResets()
+  local ns = SettingsFixture.load({
+    db = function(accountDb)
+      crafters(accountDb)
+      local recipes = {}
+      for i = 1, 40 do
+        recipes[1000 + i] = { name = string.format("Belt %02d", i), prof = BS }
+        recipes[2000 + i] = { name = string.format("Ring %02d", i), prof = ENCH }
+      end
+      accountDb.characters["Me-Realm"].recipes = recipes
+    end,
+  })
+  open(ns, "Crafters")
+  local function scroll()
+    local list = rowOf(shownRecipeKeys()[1]).parent
+    for _ = 1, 20 do
+      list.scripts.OnMouseWheel(list, -1)
+    end
+    return shownRecipeKeys()[1]
+  end
+  Assert.equal(scroll(), 1021)
+  Widgets.click(rowOf(1021).mute)
+  Assert.equal(shownRecipeKeys()[1], 1021, "a speaker click keeps the place")
+  Widgets.click(SettingsFixture.button(SettingsFixture.window(), "Mute all"))
+  Assert.equal(shownRecipeKeys()[1], 1021, "Mute all keeps the place")
+  Widgets.type(row("Search recipes").input, "belt")
+  Assert.equal(shownRecipeKeys()[1], 1001, "a search starts at its first match")
+  Assert.equal(scroll(), 1021)
+  Widgets.pick(row("Profession").input, ENCH)
+  Assert.equal(shownRecipeKeys()[1], 2001, "another profession starts at its first recipe")
+end
+
 -- Recipe rows show the crafted item's icon, else the recipe spell's (number keys), else the
 -- addon icon (a name key from Classic has neither); a muted row is grey and dim.
 local function testCraftersRecipeIcons()
@@ -698,6 +732,7 @@ return function()
   testCraftersRepaintsOnRebuild()
   testCraftersRecipeOrder()
   testCraftersRecipeGroups()
+  testCraftersScrollResets()
   testCraftersRecipeIcons()
   testCraftersRecipeBar()
   testCraftersEmptyList()
