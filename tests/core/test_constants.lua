@@ -61,9 +61,41 @@ return function()
   -- §6.3 default word lists and §6.4 ambiguous slot words.
   Assert.same(Constants.intentWords, { "lf", "lfc", "lfrc", "wtb", "wtc", "need", "needs", "looking", "any", "any1", "anyone", "who", "recraft" })
   Assert.same(Constants.blockerWords, { "wts", "lfw", "selling" })
-  Assert.same(Constants.ambiguousWords, { "legs", "leg", "head", "hands", "feet", "ring", "back", "hand", "band", "hood", "vest" })
+  Assert.same(Constants.ambiguousWords, { "legs", "leg", "head", "hands", "feet", "ring", "rings", "back", "hand", "band", "hood", "vest" })
   Assert.same(Constants.buyerWords, { lf = true, lfc = true, lfrc = true, wtb = true, wtc = true })
   Assert.same(Constants.craftCueWords, { "crafter", "craft", "crafted", "maker", "recraft", "recrafter", "recrafting" })
+
+  -- Enchants of one everyday word: their alias needs a second word (user complaint 2026-12-27).
+  Assert.same(Constants.everydayEnchants, {
+    fishing = true,
+    herbalism = true,
+    skinning = true,
+    mining = true,
+    speed = true,
+    stats = true,
+    resistance = true,
+    recovery = true,
+    insight = "weapon",
+    impact = "weapon",
+    striking = "weapon",
+    absorption = true,
+    deflection = true,
+    revelation = "weapon",
+    stealth = true,
+    subtlety = true,
+    fortitude = true,
+  })
+  Assert.same(Constants.rankWords, {
+    minor = "minor",
+    inferior = "inferior",
+    lesser = "lesser",
+    greater = "greater",
+    superior = "superior",
+    major = "major",
+    mighty = "mighty",
+    advanced = "advanced",
+    advance = "advanced",
+  })
 
   -- §6.2 item 2: an alias made only of these words is never created.
   Assert.same(Constants.aliasStopWords, {

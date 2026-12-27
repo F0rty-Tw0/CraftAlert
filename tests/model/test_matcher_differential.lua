@@ -5,7 +5,7 @@ local Fixture = require("tests.helpers.matcher_fixture")
 -- Differential check on seeded random indexes and lines: step 4.4 in WordGroups
 -- (group-level, precomputed) against an entry-level reference that follows the spec text
 -- (§6.3 4.4: intersection or, for slot words of different slots, union without the words
--- nobody crafts or uncued ambiguous ones, the 6-word cap, profession narrowing, grouping, the
+-- nobody crafts or uncued ambiguous ones, or the pieces of one armor type, the 6-word cap, profession narrowing, grouping, the
 -- profession tie-break; §6.4 ambiguous words and their neighbouring cue words).
 
 local ENCH = 333
@@ -148,6 +148,41 @@ local function eitherSlot(lists, taken)
   return true
 end
 
+local ARMOR_SLOTS = { "INVTYPE_HEAD", "INVTYPE_CHEST", "INVTYPE_WAIST", "INVTYPE_LEGS", "INVTYPE_FEET", "INVTYPE_HAND" }
+local ARMOR_TYPES = { "plate", "mail", "leather", "cloth" }
+local EVERYDAY = { "head", "ring", "hand", "hood", "vest" } -- of WORDS and the group words
+
+-- User ruling 2026-12-27: the counted words are one armor type and slot words, among them pieces
+-- (armor slot words, an everyday one only with a cue) of different slots. → the type word and the
+-- pieces, or nil.
+local function piecesOf(Slang, lists, order, cuedWords)
+  local armorType, pieces, set = nil, {}, {}
+  for _, word in ipairs(order) do
+    local isSlot, isArmor = false, false
+    for _, words in ipairs(lists) do
+      isSlot = isSlot or isIn(words, word)
+    end
+    for _, loc in ipairs(ARMOR_SLOTS) do
+      for _, words in ipairs(lists) do
+        isArmor = isArmor or (isIn(words, Slang.slots[loc][1]) and isIn(words, word))
+      end
+    end
+    if isIn(ARMOR_TYPES, word) then
+      if armorType then
+        return nil
+      end
+      armorType = word
+    elseif not isSlot then
+      return nil
+    elseif isArmor and (cuedWords[word] or not isIn(EVERYDAY, word)) then
+      pieces[#pieces + 1], set[word] = word, true
+    end
+  end
+  if armorType and #pieces > 1 and eitherSlot(lists, set) then
+    return armorType, pieces
+  end
+end
+
 -- Reference step 4.4 over tokens (and a 4.2 set of entries, or nil). → outcome text,
 -- whether the 6-word cap left a word out, and whether a named profession after the first
 -- narrowed (the first had no candidate).
@@ -176,6 +211,7 @@ local function reference44(ns, index, tokens, set)
   -- order: the counted words in line order; usable: the ones the union takes (user ruling
   -- 2026-10-24: someone crafts it, and an ambiguous one has a cue word next to it).
   local lists, taken, takenCount, capped, empty, order, usable = {}, {}, 0, false, false, {}, {}
+  local cuedWords = {}
   for i, t in ipairs(tokens) do
     local cued = cuedAt(ns, tokens, i)
     local partnered = set ~= nil or cued or (first ~= nil and first ~= t) or other ~= nil
@@ -188,6 +224,7 @@ local function reference44(ns, index, tokens, set)
           taken[t], takenCount = true, takenCount + 1
           order[takenCount] = t
         end
+        cuedWords[t] = cuedWords[t] or cued
         usable[t] = usable[t] or (wordIndex[t] ~= nil and (cued or not Slang.ambiguous[t]))
         empty = empty or wordIndex[t] == nil
         lists[#lists + 1] = wordIndex[t]
@@ -195,8 +232,9 @@ local function reference44(ns, index, tokens, set)
     end
   end
   local union = set == nil and eitherSlot(slotLists(Slang, index.extraSlang), taken)
+  local armorType, pieces = piecesOf(Slang, slotLists(Slang, index.extraSlang), order, cuedWords)
   local base = set or lists[1]
-  if (empty and not union) or (base == nil and not union) then
+  if (empty and not union and not pieces) or (base == nil and not union and not pieces) then
     return "nil", capped
   end
   local inAll, skips = {}, false
@@ -211,7 +249,25 @@ local function reference44(ns, index, tokens, set)
     end
     base = {}
   end
-  for _, e in ipairs(base) do
+  if pieces then
+    local function add(entries, words)
+      for _, e in ipairs(entries) do
+        local ofPiece = false
+        for _, t in ipairs(words) do
+          ofPiece = ofPiece or (wordIndex[t] ~= nil and isIn(wordIndex[t], e))
+        end
+        if ofPiece and isIn(wordIndex[armorType] or {}, e) and not isIn(inAll, e) then
+          inAll[#inAll + 1] = e
+        end
+      end
+    end
+    add(set or {}, pieces)
+    for _, t in ipairs(#inAll == 0 and pieces or {}) do
+      add(wordIndex[t] or {}, { t })
+    end
+    base = {}
+  end
+  for _, e in ipairs(base or {}) do
     local all = true
     for _, list in ipairs(lists) do
       local found = false
@@ -246,7 +302,7 @@ local function reference44(ns, index, tokens, set)
   end
   if #firstOf == 0 then
     return "nil", capped
-  elseif #firstOf == 1 then
+  elseif #firstOf == 1 and not pieces then
     return "item " .. tostring(firstOf[1].group) .. " " .. entryText(kept, #kept), capped, later, union, skips
   end
   local counts, rank = {}, {}
@@ -269,7 +325,7 @@ local function reference44(ns, index, tokens, set)
       entries[#entries + 1] = e
     end
   end
-  return "profession " .. tostring(best) .. " " .. entryText(entries, #entries), capped, later, union, skips
+  return "profession " .. tostring(best) .. " " .. entryText(entries, #entries), capped, later, union, skips, pieces
 end
 
 local AMBIGUOUS, CUES, GAPS = { "legs", "head", "feet", "ring", "hands" }, { "crafter", "bs", "tailor", "ench" }, { "for", "my", "x", "lf" }
@@ -318,7 +374,7 @@ end
 local function testWordGroupsDifferential()
   local ns = Fixture.load()
   local checked, cappedHits, enchantHits, namedHits, laterHits, ambiguousSetHits, ambiguousCueHits = 0, 0, 0, 0, 0, 0, 0
-  local unionHits, skipHits = 0, 0
+  local unionHits, skipHits, pieceHits = 0, 0, 0
   for _ = 1, 60 do
     local db = randomItemDb(ns)
     local index = ns.Index.Build(db, db.settings, {
@@ -361,7 +417,7 @@ local function testWordGroupsDifferential()
         local r = ns.MatchCandidates.result
         got = r.kind .. " " .. tostring(r.kind == "item" and r.group or r.prof) .. " " .. entryText(r.entries, r.entryCount)
       end
-      local want, capped, later, union, skips = reference44(ns, index, tokens, set)
+      local want, capped, later, union, skips, pieces = reference44(ns, index, tokens, set)
       Assert.equal(got, want, table.concat(tokens, " "))
       checked = checked + (got ~= "nil" and 1 or 0)
       cappedHits = cappedHits + ((capped and got ~= "nil") and 1 or 0)
@@ -377,13 +433,14 @@ local function testWordGroupsDifferential()
       namedHits = namedHits + ((named and not enchant and got ~= "nil") and 1 or 0)
       laterHits = laterHits + ((later and got ~= "nil") and 1 or 0)
       unionHits = unionHits + ((union and got ~= "nil") and 1 or 0)
+      pieceHits = pieceHits + ((pieces and got ~= "nil") and 1 or 0)
       skipHits = skipHits + ((skips and got ~= "nil") and 1 or 0)
       ambiguousSetHits = ambiguousSetHits + ((ambiguousSet and got ~= "nil") and 1 or 0)
       ambiguousCueHits = ambiguousCueHits + ((ambiguousCued and got ~= "nil") and 1 or 0)
     end
   end
-  -- Each rule decides enough matching lines (502 / 29 / 77 / 78 / 17 / 115 / 100 / 35 / 93 with
-  -- this seed).
+  -- Each rule decides enough matching lines (716 / 276 / 126 / 117 / 36 / 175 / 139 / 101 /
+  -- 73 / 133 with this seed).
   Assert.truthy(checked > 150, "lines that match: " .. checked)
   Assert.truthy(cappedHits > 10, "matching lines the 6-word cap decided: " .. cappedHits)
   Assert.truthy(enchantHits > 20, "matching lines with an Enchanting word: " .. enchantHits)
@@ -391,6 +448,7 @@ local function testWordGroupsDifferential()
   Assert.truthy(laterHits > 10, "matching lines a named profession after the first narrowed: " .. laterHits)
   Assert.truthy(unionHits > 10, "matching lines of slot words of different slots: " .. unionHits)
   Assert.truthy(skipHits > 10, "matching union lines that skip a word: " .. skipHits)
+  Assert.truthy(pieceHits > 10, "matching lines of pieces of one armor type: " .. pieceHits)
   Assert.truthy(ambiguousSetHits > 8, "matching lines with a 4.2 set and an ambiguous word: " .. ambiguousSetHits)
   Assert.truthy(ambiguousCueHits > 30, "matching lines with an ambiguous word next to a cue word: " .. ambiguousCueHits)
 end

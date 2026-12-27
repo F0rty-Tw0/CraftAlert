@@ -170,9 +170,9 @@ local function digitStatOf(token)
   return statWords[sub(token, after)]
 end
 
--- Per-line buffers of Find: the line's distinct stat keys in line order, each with the first
--- token that gave it, and the slot tables already tried (stamped, weak keys).
-local lineKeys, lineKeyTokens, lineKeyCount = {}, {}, 0
+-- Per-line buffers of Find: the line's distinct stat keys in line order, each with the position of
+-- the first token that gave it, and the slot tables already tried (stamped, weak keys).
+local lineKeys, lineKeyAt, lineKeyCount = {}, {}, 0
 local triedStamp = setmetatable({}, { __mode = "k" })
 local stamp = 0
 -- The last digit-led token and its stat key (nil: none): chat repeats such a token ("1x"),
@@ -204,7 +204,7 @@ local function collectStatKeys(tokens, count)
       end
       if not known then
         lineKeyCount = lineKeyCount + 1
-        lineKeys[lineKeyCount], lineKeyTokens[lineKeyCount] = key, token
+        lineKeys[lineKeyCount], lineKeyAt[lineKeyCount] = key, j
       end
     end
   end
@@ -212,7 +212,7 @@ local function collectStatKeys(tokens, count)
 end
 
 -- Step 4.3: the first slot word with entries, with the first stat word that has some for
--- it. → the best-first entry list, the slot token and the stat token; nil when none. Each
+-- it. → the best-first entry list, the slot token and the stat token's position; nil when none. Each
 -- token's stat key is read once and each slot word tried once, so a line costs O(tokens).
 -- The first slot word with entries is found first: most lines have none, and then no
 -- token's stat key (a byte read per token) is read at all.
@@ -233,7 +233,7 @@ function StatSlot.Find(index, tokens, count)
       for k = 1, lineKeyCount do
         local list = byStat[lineKeys[k]]
         if list then
-          return list, tokens[i], lineKeyTokens[k]
+          return list, tokens[i], lineKeyAt[k]
         end
       end
     end

@@ -1,0 +1,97 @@
+local Wow = require("tests.helpers.wow")
+local Fixture = require("tests.helpers.matcher_fixture")
+
+-- "1h" and "2h" are weapon words and also times ("back in 2h"). As a time the word means nothing
+-- to any step: not the weapon (4.4), not an enchant's slot (4.3), not an alias's companion (4.2)
+-- and no partner for "back" (§6.4). Every other reading keeps the weapon.
+local BS, TAILOR, ENCH = Fixture.BS, Fixture.TAILOR, Fixture.ENCH
+
+return function()
+  local ns = Fixture.load()
+  Fixture.items[920] = { "INVTYPE_2HWEAPON", 2, 5 } -- two-handed mace
+  Fixture.itemIndex(ns, function(db)
+    db.characters["Smith-Realm"].recipes[3] = { item = 910, name = "Iron Edge", prof = BS }
+    db.characters["Smith-Realm"].recipes[4] = { item = 920, name = "Iron Crusher", prof = BS }
+    db.characters["Tai-Realm"] = Fixture.character({ TAILOR }, { [9] = { item = 606, name = "Silk Drapery", prof = TAILOR } })
+    db.characters["Ench-Realm"] = Fixture.character({ ENCH }, {
+      [21] = { name = "Enchant 2H Weapon - Agility", prof = ENCH },
+      [22] = { name = "Enchant Weapon - Fiery Weapon", prof = ENCH },
+    })
+  end)
+  local expect = Fixture.expect
+  local function rows(outcome, lines)
+    for _, line in ipairs(lines) do
+      expect(ns, line, outcome, line)
+    end
+  end
+  rows("stop:nomatch", {
+    "anyone up for a raid in 1h?",
+    "need 1 more dps, raid starts in 1h",
+    "anyone know if servers are down for 2h?",
+    "need help, back in 2h", -- nor does it partner "back"
+    "need help, be back in 2h",
+    "need healer for 2h",
+    "need healer for the raid, 2h left",
+    "anyone else dc 1h ago",
+    "need tank 2h later",
+    "any raid within 2h",
+    "who died in the last 1h",
+    "need tank for the next 2h",
+    "need healer for like 2h",
+    "need tank for over 2h",
+    "back in 1-2h, need tank",
+    "back in 1h-2h, need tank",
+    "need tank for like 1-2h",
+    -- Everyday words that are slot words, right after the time.
+    "need tank in 1h, back soon",
+    "need tank in 1h back soon",
+    "need tank in 1h head to org",
+    "need tank for 2h ring me",
+    "need tank, 1h left, hand over the gold",
+    "need tank 2h later hand over the gold",
+    "need tank in 2h, weapon broke", -- a weapon noun after punctuation is another thought
+    -- Steps 4.2 and 4.3.
+    "anyone seen fiery, back in 2h",
+    "need agility gear, raid in 2h",
+  })
+  rows("item:920", {
+    "LF 2h",
+    "LF 2h mace",
+    "LF 2h, back in 5",
+    "LF 2h back in 5",
+    "WTB 2h pst",
+    "LF 2h weapon crafter",
+    "looking for 2h",
+    "looking for 2h mace",
+    "LF crafter for 2h",
+    "LF BS for 2h",
+    "LF crafter with good recipes for 2h",
+    "need a weapon for 2h",
+    "need someone for 2h weapon",
+    "LF someone in org for 2h mace",
+    "LF smith skilled in 2h weapons", -- the noun right after it says weapon
+    "WTB another 2h",
+    -- Punctuation between the two words: two thoughts.
+    "LF someone in, 2h",
+    "LF 2h. later",
+    "LF 2h, left my gold in the bank",
+    "LF someone in, like 2h",
+    "LF someone in like, 2h",
+    "LF someone in, 1-2h",
+    "LF someone in 1, 2h",
+    "LF someone in 1 2h", -- one two-hander: only a hyphen makes a range
+    "LF something like 2h",
+    "LF someone in 1-2h weapons",
+    -- A time beside a real want leaves the want alone.
+    "LF 2h mace, offline in 1h",
+    "LF 2h mace in 1h",
+    "LF mace, offline in 2h",
+  })
+  rows("item:910", { "LF 1h sword", "LF 1h", "looking for 1h", "LF sword for 1h", "LF sword, raid in 2h" })
+  rows("item:910", { "LF 1h left hand", "LF 1h left-hand" }) -- the left hand, not an hour left
+  rows("item:enchant 2h weapon - agility", { "LF agility for 2h", "LF 25 agi for 2h", "LF agility for like 2h" })
+  rows("item:enchant weapon - fiery weapon", { "LF fiery for 2h" })
+  rows("profession:" .. BS, { "LF BS, back in 2h" })
+  Fixture.items[920] = nil
+  Wow.reset()
+end

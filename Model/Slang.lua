@@ -19,24 +19,27 @@ Slang.CLASS_ARMOR = 4
 -- profession gear) are left out on purpose: nobody asks for them by slot. Trinkets too (user
 -- ruling 2026-10-24): "LF trinket" picked whichever profession knows the most trinkets (old
 -- alchemist stones over PvP trinkets), so only a trinket's name matches.
-local CHEST = { "chest", "robe", "chestguard", "breastplate", "tunic", "jerkin", "vest" }
+-- A noun chat also writes in the plural ("LF bags", "plate wrists") has both forms: a plural left
+-- out is unknown to step 4.4 and free to become a recipe's own nickname (Aliases, kind c).
+local CHEST = { "chest", "robe", "robes", "chestguard", "breastplate", "tunic", "jerkin", "vest" }
 local ONE_HAND = { "1h" }
+local BAG = { "bag", "bags" }
 Slang.slots = {
-  INVTYPE_FINGER = { "ring", "finger", "band", "signet" },
-  INVTYPE_NECK = { "neck", "necklace", "amulet", "choker", "pendant" },
-  INVTYPE_WAIST = { "belt", "waist", "girdle", "waistband" },
+  INVTYPE_FINGER = { "ring", "rings", "finger", "band", "signet" },
+  INVTYPE_NECK = { "neck", "necklace", "necklaces", "amulet", "amulets", "choker", "pendant" },
+  INVTYPE_WAIST = { "belt", "belts", "waist", "girdle", "waistband" },
   INVTYPE_FEET = { "boots", "boot", "feet", "shoes", "sabatons", "treads" },
   INVTYPE_HAND = { "gloves", "glove", "hands", "gauntlets", "hand", "grips", "handguards" },
-  INVTYPE_WRIST = { "bracers", "bracer", "wrist", "bindings", "vambraces", "cuffs" },
-  INVTYPE_HEAD = { "helm", "helmet", "head", "hood", "cowl" },
+  INVTYPE_WRIST = { "bracers", "bracer", "wrist", "wrists", "bindings", "vambraces", "cuffs" },
+  INVTYPE_HEAD = { "helm", "helms", "helmet", "helmets", "head", "hood", "cowl" },
   INVTYPE_SHOULDER = { "shoulders", "shoulder", "pauldrons", "mantle", "spaulders" },
-  INVTYPE_CLOAK = { "cloak", "cape", "back", "drape" },
+  INVTYPE_CLOAK = { "cloak", "cloaks", "cape", "capes", "back", "drape" },
   INVTYPE_CHEST = CHEST,
   INVTYPE_ROBE = CHEST,
   INVTYPE_LEGS = { "legs", "leg", "pants", "leggings", "legguards", "legplates", "greaves" },
-  INVTYPE_SHIELD = { "shield" },
+  INVTYPE_SHIELD = { "shield", "shields" },
   INVTYPE_HOLDABLE = { "offhand" },
-  INVTYPE_BAG = { "bag" },
+  INVTYPE_BAG = BAG,
   -- Hand count comes from the slot; the weapon kind comes from Slang.weapons.
   INVTYPE_WEAPON = ONE_HAND,
   INVTYPE_WEAPONMAINHAND = ONE_HAND,
@@ -53,26 +56,34 @@ Slang.armor = {
 }
 
 -- Weapon subclass (class 2) -> words.
-local AXE, MACE, SWORD = { "axe" }, { "mace" }, { "sword" }
+local AXE, MACE, SWORD = { "axe", "axes" }, { "mace", "maces" }, { "sword", "swords" }
 Slang.weapons = {
   [0] = AXE, -- one-handed
   [1] = AXE, -- two-handed
-  [2] = { "bow" },
-  [3] = { "gun" },
+  [2] = { "bow", "bows" },
+  [3] = { "gun", "guns" },
   [4] = MACE,
   [5] = MACE,
-  [6] = { "polearm" },
+  [6] = { "polearm", "polearms" },
   [7] = SWORD,
   [8] = SWORD,
-  [10] = { "staff" },
+  [10] = { "staff", "staves" },
   [13] = { "fist", "claw" }, -- unarmed / fist weapons
-  [15] = { "dagger" },
-  [18] = { "crossbow" },
-  [19] = { "wand" },
+  [15] = { "dagger", "daggers" },
+  [18] = { "crossbow", "crossbows" },
+  [19] = { "wand", "wands" },
 }
 
+-- Every word of Slang.weapons, and "weapon" itself.
+Slang.weaponNouns = { weapon = true, weapons = true }
+for _, words in pairs(Slang.weapons) do
+  for _, word in ipairs(words) do
+    Slang.weaponNouns[word] = true
+  end
+end
+
 -- Every container subclass (class 1) is a bag.
-Slang.containers = { "bag" }
+Slang.containers = BAG
 
 -- §6.4: body-part words that count only beside another word-index match.
 Slang.ambiguous = {}
@@ -89,10 +100,10 @@ Slang.wordGroupsOnly = { back = true, hand = true, band = true, hood = true, ves
 
 -- User ruling 2026-10-25: the slot words that are everyday chat ("back in 5", "hand over", "ring me")
 -- never filter an alias hit (PhraseMatch R4) and, ring aside (user ruling 2026-10-28), never stop
--- an "LF crafter" lead by themselves (WordGroups.NamedWant): Slang.wordGroupsOnly plus ring and
--- head. Not Slang.ambiguous: legs, leg, hands and feet are gear far more often. "hand" is here;
+-- an "LF crafter" lead by themselves (WordGroups.NamedWant): Slang.wordGroupsOnly plus ring, rings
+-- and head. Not Slang.ambiguous: legs, leg, hands and feet are gear far more often. "hand" is here;
 -- "off hand" is "offhand" (HandWord).
-Slang.everydaySlot = { ring = true, head = true }
+Slang.everydaySlot = { ring = true, rings = true, head = true }
 for word in pairs(Slang.wordGroupsOnly) do
   Slang.everydaySlot[word] = true
 end

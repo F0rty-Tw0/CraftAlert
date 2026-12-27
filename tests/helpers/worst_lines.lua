@@ -100,11 +100,11 @@ local SEARCH_LINE = "lf aa int ha ba cloth of ea ca rakufabq na 8x ribicaq ja in
   .. "plate enchant of 8x of ca ca int storm green ribagababaq ribagababaq rigadabq da renugababaq "
   .. "ruvadababaq ribagababaq ribagababaq renedaq iron na rupagaq storm"
 
--- Two slot words (so the inferred armor word empties the intersection) then 3 typo near
--- misses: the lookup, the append, the empty intersection and the typo pass.
+-- An armor piece and another slot (so the inferred armor word empties the intersection; two
+-- pieces would match) then 3 typo near misses: the lookup, the append, the empty intersection and the typo pass.
 function WorstLines.inferredEmpty(index)
   local misses = string.match(WorstLines.typo(index), "^lf (%S+ %S+ %S+)")
-  return "lf belt boots " .. misses
+  return "lf belt cloak " .. misses
 end
 
 WorstLines.UNION = "lf ring neck cloak"
@@ -159,6 +159,19 @@ function WorstLines.cases(index)
     { "buyer_legs", fill("wtb", "legs wtb") },
     -- 4.4: "off-hand" repeated, each hand read through Slang.HandWord (BreakBefore with a hyphen)
     { "off_hand", fill("lf", "off-hand") },
+    -- step 3: every "2h" is asked whether it is a time
+    { "for_2h", fill("lf", "for 2h") },
+    { "hours", fill("lf", "1h 2h") },
+    -- 4.2: short-name hits, each with a rank word its recipe lacks, or with another profession named
+    { "ranks", fill("lf", "superior blue iron") },
+    { "rank_reach", fill("lf", "superior for my belt blue iron") },
+    { "foreign", fill("lf lw alch jc", "blue iron") },
+    -- 4.6: a word set aside, then the customer's own characters, each read back to its "my"
+    { "own_character", fill("lf fishing", "my 1 1 bs") },
+    -- 4.4: pieces of one armor type, over every list of the type
+    { "pieces", "lf plate belt boots gloves helm chest" },
+    -- 4.2: "sleeping bag" repeated, each hidden after the names
+    { "sleeping_bag", fill("lf", "sleeping bag") },
   }
 end
 

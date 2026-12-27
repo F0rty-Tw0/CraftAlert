@@ -47,7 +47,9 @@ local function randomPhraseIndex(ns)
       name = "Enchant " .. words[1] .. " - " .. table.concat(words, " ", 2)
       addSlotWords(slots, ns.Slang, words[1])
     end
-    recipes[k] = { name = name, prof = 164 }
+    -- All of Enchanting: "enchant" is a word of the lines, and a named profession rules out the
+    -- short names of others (test_matcher_named_profession).
+    recipes[k] = { name = name, prof = 333 }
   end
   db.characters["A-Realm"] = { source = "local", enabled = true, realms = {}, professions = {}, recipes = recipes }
   return ns.Index.Build(db, db.settings, { ownKey = "Me-Realm" }), vocab, slots

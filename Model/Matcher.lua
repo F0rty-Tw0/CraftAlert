@@ -6,6 +6,7 @@ end
 local FlavorCompat = ns.FlavorCompat or require("CraftAlert.Core.FlavorCompat")
 local PlayerName = ns.PlayerName or require("CraftAlert.Core.PlayerName")
 local Constants = ns.Constants or require("CraftAlert.Core.Constants")
+local Slang = ns.Slang or require("CraftAlert.Model.Slang")
 local ClassArmor = ns.ClassArmor or require("CraftAlert.Model.ClassArmor")
 local Tokenizer = ns.Tokenizer or require("CraftAlert.Model.Tokenizer")
 local PhraseMatch = ns.PhraseMatch or require("CraftAlert.Model.PhraseMatch")
@@ -36,6 +37,8 @@ local result = Candidates.result
 local index = nil
 local tokenCount = 0
 local intentToken = nil
+local hasHours = false -- whether the line holds "1h" or "2h" (intentStop sets it, for hideTimes)
+local hasSleepingBag = false -- whether the line holds "sleeping bag" (intentStop sets it)
 local lineGuid = nil -- the sender GUID of the line in flight; nil for MatchUngated (the Settings Test page)
 
 Matcher.lastStop = "nomatch"
@@ -59,8 +62,13 @@ local WHISPER_ME = "/w me"
 local WHISPER_ME_END = #WHISPER_ME
 -- Words only a buyer writes, so "/w me" beside one is no ad.
 local buyerWords = Constants.buyerWords
--- The tokens intentStop reads an ad shape from.
-local adShapeWords = { crafting = true, pst = true, craft = true, work = true }
+-- "1h" and "2h" -> what a time ("back in 2h") becomes in the token buffer: as long, so token
+-- positions hold, and not lowercase, so no step knows it.
+local timeTokens = { ["1h"] = "1H", ["2h"] = "2H" }
+-- "bag" after "sleeping" -> what it becomes, in the same way (hideSleepingBags).
+local bagTokens = { bag = "BAG", bags = "BAGS" }
+-- The tokens intentStop reads an ad shape from, or that may be a time or a sleeping bag.
+local noticedWords = { crafting = true, pst = true, craft = true, work = true, ["1h"] = true, ["2h"] = true, bag = true, bags = true }
 
 -- A byte of Tokenizer.WORD (letters, digits, apostrophe, bytes 128-255) in lowercase text.
 local function isWordByte(b)
@@ -86,6 +94,7 @@ local function intentStop(lower)
   local intentSet, blockerSet = index.intentSet, index.blockerSet
   local blocked, crafting, pst, ad, canCraft, buyer = false, false, false, false, false, false
   local intent = nil
+  hasHours, hasSleepingBag = false, false
   for i = 1, tokenCount do
     local token = tokens[i]
     if intent == nil and intentSet[token] then
@@ -94,8 +103,12 @@ local function intentStop(lower)
     buyer = buyer or buyerWords[token] == true
     if blockerSet[token] then
       blocked = true
-    elseif adShapeWords[token] then -- one lookup for most tokens, not four compares
-      if token == "crafting" then
+    elseif noticedWords[token] then -- one lookup for most tokens, not four compares
+      if timeTokens[token] then
+        hasHours = true
+      elseif bagTokens[token] then
+        hasSleepingBag = hasSleepingBag or tokens[i - 1] == "sleeping"
+      elseif token == "crafting" then
         crafting = true
       elseif token == "pst" then
         pst = true
@@ -117,6 +130,98 @@ local function intentStop(lower)
   return nil
 end
 
+-- "in 2h", "2h ago": a time, unless a weapon noun follows ("any point in 2h maces"). "for 2h" is
+-- a time only where nothing says what the weapon is wanted for (wantsHand).
+local timeBefore = { ["in"] = true, after = true, within = true, about = true, last = true, next = true, ["for"] = true }
+local timeAfter = { left = true, ago = true, later = true }
+-- The nouns "1h" and "2h" describe. No other slot word: those after a time are everyday words
+-- ("in 1h back to org", "in 2h head to").
+local weaponNouns = Slang.weaponNouns
+
+-- Whether the line holds a crafting cue word or "weapon" ("LF crafter with a recipe for 2h"): nil
+-- until the first ask, so a line of many "for 2h" is scanned once.
+local lineCue = nil
+
+local function hasCue()
+  if lineCue == nil then
+    lineCue = false
+    for i = 1, tokenCount do
+      local token = tokens[i]
+      if WordGroups.cueWords[token] or token == "weapon" or token == "weapons" then
+        lineCue = true
+        break
+      end
+    end
+  end
+  return lineCue
+end
+
+-- Whether the "for" at tokens[i] is about a weapon: "looking for 2h", a stat or a recipe's word
+-- before it ("agility for 2h", "fiery for 2h"), or a line with a cue.
+local function wantsHand(i)
+  local before = tokens[i - 1]
+  return (before and (before == "looking" or StatSlot.statWords[before] or index.phraseIds[before])) or hasCue()
+end
+
+-- The first token of the time phrase that ends at tokens[i]: over "1-" or "1h-" ("in 1-2h"; the
+-- "1h" is hidden by then) and over "like" or "over" ("for like 2h"), else i. Only a hyphen makes a
+-- range: "1 2h" is one weapon.
+local timeLinks = { ["1"] = "range", ["1H"] = "range", like = "filler", over = "filler" }
+
+local function timeStart(i)
+  if timeLinks[tokens[i - 1]] == "range" and BreakBefore(i) and not BreakBefore(i, true) then
+    i = i - 1
+  end
+  if timeLinks[tokens[i - 1]] == "filler" and not BreakBefore(i) then
+    i = i - 1
+  end
+  return i
+end
+
+-- Whether the "left" at tokens[i] is the hand ("1h left hand", "left-hand"), not what remains
+-- ("1h left, hand over the gold").
+local function isLeftHand(i)
+  return tokens[i] == "left" and tokens[i + 1] == "hand" and not BreakBefore(i + 1, true)
+end
+
+-- Whether the "1h" or "2h" at tokens[i] is a time. The words are read first and BreakBefore, a
+-- string search, only once they fit: "someone in, 2h" and "2h. later" are two thoughts.
+local function isTime(i)
+  local after = tokens[i + 1]
+  if timeAfter[after] and not BreakBefore(i + 1) and not isLeftHand(i + 1) then
+    return true
+  end
+  local first = timeLinks[tokens[i - 1]] and timeStart(i) or i -- most lines pay one lookup, no call
+  local before = tokens[first - 1]
+  if not timeBefore[before] or BreakBefore(first) or (weaponNouns[after] and not BreakBefore(i + 1)) then
+    return false
+  end
+  return before ~= "for" or not wantsHand(first - 1)
+end
+
+-- Takes the times out of the token buffer, so every step below reads the line without them.
+local function hideTimes()
+  lineCue = nil
+  for i = 1, tokenCount do
+    local hidden = timeTokens[tokens[i]]
+    if hidden and isTime(i) then
+      tokens[i] = hidden
+    end
+  end
+end
+
+-- "any sleeping bag service?" wants a camp item, not a tailor's bag: takes the "bag" out of the
+-- token buffer once step 4.2 has read the names, so a recipe called "... Sleeping Bag" still matches
+-- and no later step reads a bag. "sleeping? bag needed" is two thoughts; a hyphen joins.
+local function hideSleepingBags()
+  for i = 2, tokenCount do
+    local hidden = bagTokens[tokens[i]]
+    if hidden and tokens[i - 1] == "sleeping" and not BreakBefore(i, true) then
+      tokens[i] = hidden
+    end
+  end
+end
+
 -- Step 4.1: the first item link whose ID is indexed.
 local function matchItemLink()
   for k = 1, Tokenizer.itemCount do
@@ -131,16 +236,22 @@ local function matchItemLink()
   return false
 end
 
--- Step 4.3: stat + slot names the best enchant.
+-- Step 4.3: stat + slot names the best enchant, or the best of the rank next to the stat ("greater
+-- stamina to chest"). Like an alias it is only a part of the name, so another profession named in
+-- the line beats it ("LF tailor +8 stam to chest").
 local function matchStatSlot()
-  local list, slot, stat = StatSlot.Find(index, tokens, tokenCount)
-  if list == nil then
+  local list, slot, statAt = StatSlot.Find(index, tokens, tokenCount)
+  if list == nil or PhraseMatch.IsForeign(list, statAt, statAt) then
     return false
   end
-  Candidates.FromBest(list)
+  local rank = PhraseMatch.RankNear(statAt, statAt)
+  if not Candidates.FromBest(list, rank, index.ranksOf) then
+    PhraseMatch.RefuseSlot(statAt, statAt)
+    return false
+  end
   Candidates.Item(intentToken)
   Candidates.Why(slot)
-  Candidates.Why(stat)
+  Candidates.Why(tokens[statAt])
   return true
 end
 
@@ -150,10 +261,34 @@ local function senderArmor()
   return ClassArmor.For(FlavorCompat.ClassOf(lineGuid))
 end
 
--- Step 4.4 (WordGroups). hasSet: step 4.2 left several recipes in Candidates.
-local function matchWords(hasSet)
-  return WordGroups.Match(index, tokens, tokenCount, intentToken, hasSet, PhraseMatch.why, PhraseMatch.whyCount, senderArmor, BreakBefore)
+-- The first rank word right before a word of step 4.4 ("superior boots"), else nil. Everyday words
+-- are none ("major head ache"), and punctuation parts the two.
+local everydaySlot = Slang.everydaySlot
+
+local function slotRank()
+  for i = 1, tokenCount - 1 do
+    local rank, word = PhraseMatch.RankAt(i), tokens[i + 1]
+    if rank and index.wordIndex[word] and not everydaySlot[word] and not BreakBefore(i + 1) then
+      return rank
+    end
+  end
+  return nil
 end
+
+-- Step 4.4 (WordGroups). hasSet: step 4.2 left several recipes in Candidates. One recipe that
+-- lacks the rank asked for ("superior boots" and Green Iron Boots) is a lead for its profession.
+local function matchWords(hasSet)
+  if not WordGroups.Match(index, tokens, tokenCount, intentToken, hasSet, PhraseMatch.why, PhraseMatch.whyCount, senderArmor, BreakBefore) then
+    return false
+  end
+  if result.kind == "item" then
+    local rank = PhraseMatch.refusedRank or slotRank()
+    return not rank or Candidates.HasRank(index.ranksOf, result.group, rank) or Candidates.Unclaim()
+  end
+  return true
+end
+
+local NO_SLOTS = {} -- a typo hit has no slot word (R4)
 
 -- Step 4.5: the typo pass, only after steps 4.1-4.4 found nothing. hasPhrase: step 4.2 kept
 -- a hit, which (like a wordIndex or enchant slot word) lets kind-c aliases and one-word full
@@ -163,21 +298,45 @@ local function matchTypos(hasPhrase)
   if TypoPass.Run(index, tokens, tokenCount, companion, PhraseMatch.setAside) == 0 then
     return false
   end
-  Candidates.FromRecords(TypoPass.records, TypoPass.recordCount)
+  Candidates.FromRecords(index, TypoPass.records, TypoPass.recordCount, NO_SLOTS, TypoPass.ranks)
   return Candidates.Decide(intentToken, nil, 0, TypoPass.why, TypoPass.whyCount)
 end
 
--- Step 4.6: the first profession word, else the first typo hit on a profession word.
-local function matchProfessionWord()
+-- Whether step 4.2 hit anything, also a lone hit it set aside, a hit R4 dropped or a blocked name.
+local function phraseHit(hasSet)
+  if hasSet or PhraseMatch.setAside ~= nil then
+    return true
+  end
+  local dropped, run = PhraseMatch.dropped, PhraseMatch.dropRun
+  for i = 1, tokenCount do
+    if dropped[i] == run then
+      return true
+    end
+  end
+  return false
+end
+
+-- Step 4.6: the first profession word, else the first typo hit on a profession word. Once step 4.2 hit
+-- anything ("need stealth for my tailor", "superior deflect bracer for my tailor") or the line names gear
+-- ("bags for my bs alt"), the customer's own character asks for nothing.
+local function matchProfessionWord(hasSet)
   if not index.professionWordAlerts then
     return false
   end
   local professionWords = index.professionWords
-  for i = 1, tokenCount do
-    local key = professionWords[tokens[i]]
+  if phraseHit(hasSet) or WordGroups.NamedWant(index, tokens, tokenCount) then
+    local key, token = PhraseMatch.FirstNamed(professionWords)
     if key ~= nil then
-      Candidates.Profession(intentToken, key, tokens[i])
+      Candidates.Profession(intentToken, key, token)
       return true
+    end
+  else
+    for i = 1, tokenCount do
+      local key = professionWords[tokens[i]]
+      if key ~= nil then
+        Candidates.Profession(intentToken, key, tokens[i])
+        return true
+      end
     end
   end
   if TypoPass.profCount == 0 then
@@ -213,20 +372,6 @@ local function lfCrafterAt()
   return nil
 end
 
--- Whether step 4.2 hit anything, also a lone hit it set aside or a hit R4 dropped.
-local function phraseHit(hasSet)
-  if hasSet or PhraseMatch.setAside ~= nil then
-    return true
-  end
-  local dropped, run = PhraseMatch.dropped, PhraseMatch.dropRun
-  for i = 1, tokenCount do
-    if dropped[i] == run then
-      return true
-    end
-  end
-  return false
-end
-
 -- Step 4.7, only after steps 4.1-4.6 found nothing: "LF crafter" naming no want (no item link,
 -- step 4.2 hit, profession word, word step 4.4 knows anywhere in the line, or for / to / who /
 -- that / 2 / 4 right after "crafter") is a profession lead for the sender's armor type, behind the
@@ -258,16 +403,45 @@ local function matchLfCrafter(hasSet)
   return true
 end
 
+-- Between steps 4.6 and 4.7 (a named want beats the armor guess): the line writes the name of a
+-- recipe the player does not listen to, which is also the short name of one they do ("LFC
+-- philosopher's stone", Primal Philosopher's Stone): a lead for the live recipe's profession, never
+-- for the item. A one-word short name needs its second word here too.
+local function matchBlockedAlias()
+  local record = PhraseMatch.blockedAlias
+  if record == nil or (index.needsSecondWord[record] and not PhraseMatch.HasCompanionWord()) then
+    return false
+  end
+  Candidates.FromList(record.entries)
+  if not Candidates.Decide(intentToken, nil, 0, nil, 0, true) then
+    return false
+  end
+  Candidates.Why(record.phrase)
+  return true
+end
+
 local function matchTokens()
   if matchItemLink() then
     return true
   end
-  local phrases = PhraseMatch.Run(index, tokenCount, intentToken)
+  local phrases = PhraseMatch.Run(index, tokenCount, intentToken, hasSleepingBag and hideSleepingBags or nil)
   if phrases == "match" then
     return true
   end
   local hasSet = phrases == "set"
-  return matchStatSlot() or matchWords(hasSet) or matchTypos(hasSet) or matchProfessionWord() or matchLfCrafter(hasSet)
+  if matchStatSlot() then
+    return true
+  end
+  PhraseMatch.HideRefusedSlots()
+  if matchWords(hasSet) or matchTypos(hasSet) or matchProfessionWord(hasSet) then
+    return true
+  end
+  -- Two enchants asked for at once ("minor speed boots and lesser deflection bracer"): the slot word
+  -- of one leaves step 4.4 nothing of the other. The names still count.
+  if hasSet and PhraseMatch.DecideSet(intentToken) then
+    return true
+  end
+  return matchBlockedAlias() or matchLfCrafter(hasSet)
 end
 
 -- Steps 2-4 on the text. → result or nil; lastStop says why.
@@ -286,6 +460,9 @@ local function matchText(text)
   local reason = intentStop(lower)
   if reason then
     return stop(reason)
+  end
+  if hasHours then
+    hideTimes()
   end
   if not matchTokens() then
     return stop("nomatch")

@@ -27,38 +27,38 @@ end
 -- Words come slot first, then type; subclass numbers are the Enum.Item*Subclass values.
 local CASES = {
   -- Slots (armor class, subclass 0 = misc unless it is the real armor type)
-  { "INVTYPE_FINGER", CLASS_ARMOR, 0, { "ring", "finger", "band", "signet" } },
-  { "INVTYPE_NECK", CLASS_ARMOR, 0, { "neck", "necklace", "amulet", "choker", "pendant" } },
-  { "INVTYPE_WAIST", CLASS_ARMOR, 4, { "belt", "waist", "girdle", "waistband", "plate" } },
+  { "INVTYPE_FINGER", CLASS_ARMOR, 0, { "ring", "rings", "finger", "band", "signet" } },
+  { "INVTYPE_NECK", CLASS_ARMOR, 0, { "neck", "necklace", "necklaces", "amulet", "amulets", "choker", "pendant" } },
+  { "INVTYPE_WAIST", CLASS_ARMOR, 4, { "belt", "belts", "waist", "girdle", "waistband", "plate" } },
   { "INVTYPE_FEET", CLASS_ARMOR, 2, { "boots", "boot", "feet", "shoes", "sabatons", "treads", "leather" } },
   { "INVTYPE_HAND", CLASS_ARMOR, 3, { "gloves", "glove", "hands", "gauntlets", "hand", "grips", "handguards", "mail" } },
-  { "INVTYPE_WRIST", CLASS_ARMOR, 1, { "bracers", "bracer", "wrist", "bindings", "vambraces", "cuffs", "cloth" } },
-  { "INVTYPE_HEAD", CLASS_ARMOR, 4, { "helm", "helmet", "head", "hood", "cowl", "plate" } },
+  { "INVTYPE_WRIST", CLASS_ARMOR, 1, { "bracers", "bracer", "wrist", "wrists", "bindings", "vambraces", "cuffs", "cloth" } },
+  { "INVTYPE_HEAD", CLASS_ARMOR, 4, { "helm", "helms", "helmet", "helmets", "head", "hood", "cowl", "plate" } },
   { "INVTYPE_SHOULDER", CLASS_ARMOR, 2, { "shoulders", "shoulder", "pauldrons", "mantle", "spaulders", "leather" } },
-  { "INVTYPE_CLOAK", CLASS_ARMOR, 1, { "cloak", "cape", "back", "drape", "cloth" } },
-  { "INVTYPE_CHEST", CLASS_ARMOR, 3, { "chest", "robe", "chestguard", "breastplate", "tunic", "jerkin", "vest", "mail" } },
-  { "INVTYPE_ROBE", CLASS_ARMOR, 1, { "chest", "robe", "chestguard", "breastplate", "tunic", "jerkin", "vest", "cloth" } },
+  { "INVTYPE_CLOAK", CLASS_ARMOR, 1, { "cloak", "cloaks", "cape", "capes", "back", "drape", "cloth" } },
+  { "INVTYPE_CHEST", CLASS_ARMOR, 3, { "chest", "robe", "robes", "chestguard", "breastplate", "tunic", "jerkin", "vest", "mail" } },
+  { "INVTYPE_ROBE", CLASS_ARMOR, 1, { "chest", "robe", "robes", "chestguard", "breastplate", "tunic", "jerkin", "vest", "cloth" } },
   { "INVTYPE_LEGS", CLASS_ARMOR, 4, { "legs", "leg", "pants", "leggings", "legguards", "legplates", "greaves", "plate" } },
-  { "INVTYPE_SHIELD", CLASS_ARMOR, 6, { "shield" } },
+  { "INVTYPE_SHIELD", CLASS_ARMOR, 6, { "shield", "shields" } },
   { "INVTYPE_HOLDABLE", CLASS_ARMOR, 0, { "offhand" } },
   -- Weapons: hand count comes from the equip location, the kind from the subclass
-  { "INVTYPE_WEAPON", CLASS_WEAPON, 0, { "1h", "axe" } },
-  { "INVTYPE_2HWEAPON", CLASS_WEAPON, 1, { "2h", "axe" } },
-  { "INVTYPE_WEAPONMAINHAND", CLASS_WEAPON, 7, { "1h", "sword" } },
-  { "INVTYPE_2HWEAPON", CLASS_WEAPON, 8, { "2h", "sword" } },
-  { "INVTYPE_WEAPONOFFHAND", CLASS_WEAPON, 15, { "1h", "offhand", "dagger" } },
-  { "INVTYPE_WEAPON", CLASS_WEAPON, 4, { "1h", "mace" } },
-  { "INVTYPE_2HWEAPON", CLASS_WEAPON, 5, { "2h", "mace" } },
+  { "INVTYPE_WEAPON", CLASS_WEAPON, 0, { "1h", "axe", "axes" } },
+  { "INVTYPE_2HWEAPON", CLASS_WEAPON, 1, { "2h", "axe", "axes" } },
+  { "INVTYPE_WEAPONMAINHAND", CLASS_WEAPON, 7, { "1h", "sword", "swords" } },
+  { "INVTYPE_2HWEAPON", CLASS_WEAPON, 8, { "2h", "sword", "swords" } },
+  { "INVTYPE_WEAPONOFFHAND", CLASS_WEAPON, 15, { "1h", "offhand", "dagger", "daggers" } },
+  { "INVTYPE_WEAPON", CLASS_WEAPON, 4, { "1h", "mace", "maces" } },
+  { "INVTYPE_2HWEAPON", CLASS_WEAPON, 5, { "2h", "mace", "maces" } },
   { "INVTYPE_WEAPON", CLASS_WEAPON, 13, { "1h", "fist", "claw" } },
-  { "INVTYPE_2HWEAPON", CLASS_WEAPON, 10, { "2h", "staff" } },
-  { "INVTYPE_2HWEAPON", CLASS_WEAPON, 6, { "2h", "polearm" } },
-  { "INVTYPE_RANGED", CLASS_WEAPON, 2, { "bow" } },
-  { "INVTYPE_RANGEDRIGHT", CLASS_WEAPON, 3, { "gun" } },
-  { "INVTYPE_RANGEDRIGHT", CLASS_WEAPON, 18, { "crossbow" } },
-  { "INVTYPE_RANGEDRIGHT", CLASS_WEAPON, 19, { "wand" } },
+  { "INVTYPE_2HWEAPON", CLASS_WEAPON, 10, { "2h", "staff", "staves" } },
+  { "INVTYPE_2HWEAPON", CLASS_WEAPON, 6, { "2h", "polearm", "polearms" } },
+  { "INVTYPE_RANGED", CLASS_WEAPON, 2, { "bow", "bows" } },
+  { "INVTYPE_RANGEDRIGHT", CLASS_WEAPON, 3, { "gun", "guns" } },
+  { "INVTYPE_RANGEDRIGHT", CLASS_WEAPON, 18, { "crossbow", "crossbows" } },
+  { "INVTYPE_RANGEDRIGHT", CLASS_WEAPON, 19, { "wand", "wands" } },
   -- Containers: any container subclass is a bag
-  { "INVTYPE_BAG", CLASS_CONTAINER, 0, { "bag" } },
-  { "", CLASS_CONTAINER, 3, { "bag" } },
+  { "INVTYPE_BAG", CLASS_CONTAINER, 0, { "bag", "bags" } },
+  { "", CLASS_CONTAINER, 3, { "bag", "bags" } },
   -- No words: shirt, tabard, thrown, ammo, quiver, relic, trinket, profession gear, non-equipment
   { "INVTYPE_BODY", CLASS_ARMOR, 0, {} },
   { "INVTYPE_TABARD", CLASS_ARMOR, 0, {} },
@@ -107,35 +107,35 @@ local function testExtraSlang()
     [2] = { "INVTYPE_HEAD", CLASS_ARMOR, 4 },
   })
   local extra = { wristies = "bracers", hat = "head", Lid = "HELM", nothing = "wand", [""] = "head" }
-  Assert.same(ItemKeywords.WordsFor(1, extra), { "bracers", "bracer", "wrist", "bindings", "vambraces", "cuffs", "leather", "wristies" })
-  Assert.same(ItemKeywords.WordsFor(2, extra), { "helm", "helmet", "head", "hood", "cowl", "plate", "hat", "lid" })
+  Assert.same(ItemKeywords.WordsFor(1, extra), { "bracers", "bracer", "wrist", "wrists", "bindings", "vambraces", "cuffs", "leather", "wristies" })
+  Assert.same(ItemKeywords.WordsFor(2, extra), { "helm", "helms", "helmet", "helmets", "head", "hood", "cowl", "plate", "hat", "lid" })
   -- Several matches come out in sorted order; a word already present is not repeated.
   Assert.same(
     ItemKeywords.WordsFor(1, { zz = "wrist", aa = "wrist", wrist = "bracers" }),
-    { "bracers", "bracer", "wrist", "bindings", "vambraces", "cuffs", "leather", "aa", "zz" }
+    { "bracers", "bracer", "wrist", "wrists", "bindings", "vambraces", "cuffs", "leather", "aa", "zz" }
   )
   -- Without extras, and with an empty table, nothing is added.
-  Assert.same(ItemKeywords.WordsFor(1, {}), { "bracers", "bracer", "wrist", "bindings", "vambraces", "cuffs", "leather" })
+  Assert.same(ItemKeywords.WordsFor(1, {}), { "bracers", "bracer", "wrist", "wrists", "bindings", "vambraces", "cuffs", "leather" })
 end
 
 -- The extra table is read per call and never stored: a later call without it is unchanged.
 local function testExtraSlangNotRemembered()
   local ItemKeywords = load({ [1] = { "INVTYPE_SHIELD", CLASS_ARMOR, 6 } })
-  Assert.same(ItemKeywords.WordsFor(1, { buckler = "shield" }), { "shield", "buckler" })
-  Assert.same(ItemKeywords.WordsFor(1), { "shield" })
+  Assert.same(ItemKeywords.WordsFor(1, { buckler = "shield" }), { "shield", "shields", "buckler" })
+  Assert.same(ItemKeywords.WordsFor(1), { "shield", "shields" })
 end
 
 local function testResultIsFresh()
   local ItemKeywords = load({ [1] = { "INVTYPE_SHIELD", CLASS_ARMOR, 6 } })
   local first = ItemKeywords.WordsFor(1)
   first[#first + 1] = "mutated"
-  Assert.same(ItemKeywords.WordsFor(1), { "shield" })
+  Assert.same(ItemKeywords.WordsFor(1), { "shield", "shields" })
 end
 
 local function testAmbiguousFlags()
   load({})
   local Slang = Fresh.require("Model.Slang")
-  for _, word in ipairs({ "legs", "leg", "head", "hands", "feet", "hand", "band", "hood", "vest" }) do
+  for _, word in ipairs({ "legs", "leg", "head", "hands", "feet", "rings", "hand", "band", "hood", "vest" }) do
     Assert.truthy(Slang.ambiguous[word], word)
   end
   Assert.falsy(Slang.ambiguous.belt)
@@ -164,6 +164,7 @@ local function testArmorTags()
   local ItemKeywords = Fresh.require("Model.ItemKeywords")
   local slots = {
     "belt",
+    "belts",
     "waist",
     "boots",
     "boot",
@@ -176,14 +177,18 @@ local function testArmorTags()
     "bracers",
     "bracer",
     "wrist",
+    "wrists",
     "helm",
+    "helms",
     "helmet",
+    "helmets",
     "head",
     "shoulders",
     "shoulder",
     "pauldrons",
     "chest",
     "robe",
+    "robes",
     "legs",
     "leg",
     "pants",

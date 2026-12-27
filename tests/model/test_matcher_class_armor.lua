@@ -181,7 +181,8 @@ end
 local function testRows11To12()
   local ns = fullIndex()
   check(ns, "row 11", "LF head crafter", U, "profession:" .. BS, 1, "lf+head")
-  check(ns, "row 12", "LF belt and boots", W, "stop:nomatch", 1)
+  -- User ruling 2026-12-27: two pieces of the sender's armor type (no match before).
+  check(ns, "row 12", "LF belt and boots", W, "profession:" .. BS, 1, "lf+belt+boots+plate (warrior)")
 end
 
 -- Row 13: every unknown-class case leaves "LF belt" as today.
@@ -295,7 +296,7 @@ end
 -- Review Focus 3 and 5: seven buffer slots leave nothing stale; extra slang onto a slot word.
 local function testSevenWordsAndExtraSlang()
   local ns = fullIndex()
-  check(ns, "RF3", "LF belt waist helm helmet pants legs crafter", W, "stop:nomatch", 1)
+  check(ns, "RF3", "LF belt waist helm helmet pants legs crafter", W, "profession:" .. BS, 1)
   check(ns, "RF3", "LF belt", M, "item:601", 1, "lf+belt+cloth (mage)")
   ns = fullIndex({ extraSlang = { britches = "legs" } })
   check(ns, "RF5", "LF britches", W, "item:502", 1)

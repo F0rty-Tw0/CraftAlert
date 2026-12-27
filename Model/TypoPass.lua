@@ -7,6 +7,7 @@ local Slang = ns.Slang or require("CraftAlert.Model.Slang")
 local ProfessionWords = ns.ProfessionWords or require("CraftAlert.Model.ProfessionWords")
 local StatSlot = ns.StatSlot or require("CraftAlert.Model.StatSlot")
 local PhraseMatch = ns.PhraseMatch or require("CraftAlert.Model.PhraseMatch")
+local Candidates = ns.MatchCandidates or require("CraftAlert.Model.MatchCandidates")
 
 -- Spec §6.2 item 5 and §6.3 step 4.5: typo targets (typoBuckets, built with the index) and
 -- the per-line search. Targets are one-word phrase records and profession words of 5+
@@ -27,9 +28,10 @@ local MIN_LETTERS = 5
 local MAX_TOKENS = 3 -- bounds the per-line worst case (§4.4)
 local OVER = 2 -- distance() result for "more than one edit"
 
--- Results of the last Run: alias records (step 4.5), profession keys with the token that hit
+-- Results of the last Run: alias records (step 4.5), each with the rank its recipe must have
+-- (PhraseMatch.RankNear, false: none), profession keys with the token that hit
 -- each (step 4.6), and the tokens that hit anything, in line order.
-TypoPass.records, TypoPass.recordCount = {}, 0
+TypoPass.records, TypoPass.ranks, TypoPass.recordCount = {}, {}, 0
 TypoPass.profs, TypoPass.profTokens, TypoPass.profCount = {}, {}, 0
 TypoPass.why, TypoPass.whyCount = {}, 0
 
@@ -37,7 +39,7 @@ local tokenHits, tokenHitCount = {}, 0
 
 -- New index: drop the buffers that hold the old index's records.
 function TypoPass.Reset()
-  TypoPass.records, TypoPass.recordCount = {}, 0
+  TypoPass.records, TypoPass.ranks, TypoPass.recordCount = {}, {}, 0
   TypoPass.profs, TypoPass.profTokens, TypoPass.profCount = {}, {}, 0
   tokenHits, tokenHitCount = {}, 0
 end
@@ -144,8 +146,10 @@ end
 
 -- Keeps the token's hits; a kind-c alias or a one-word full name only with a companion (§6.2
 -- item 1), which the set-aside record is for every other record. The token is a why token
--- when it kept something.
-local function keep(token, needsSecondWord, companion, aside)
+-- when it kept something. i: the token's position, for the two step 4.2 rules a hit must pass
+-- too: no other profession named in the line, no rank word its recipe lacks.
+local function keep(index, i, token, companion, aside)
+  local needsSecondWord, rank = index.needsSecondWord, PhraseMatch.RankNear(i, i) or false
   local records, profs, profTokens = TypoPass.records, TypoPass.profs, TypoPass.profTokens
   local kept = false
   for k = 1, tokenHitCount do
@@ -155,9 +159,13 @@ local function keep(token, needsSecondWord, companion, aside)
       profs[TypoPass.profCount] = value
       profTokens[TypoPass.profCount] = token
       kept = true
-    elseif companion or not needsSecondWord[value] or (aside and value ~= aside) then
+    elseif
+      (companion or not needsSecondWord[value] or (aside and value ~= aside) or PhraseMatch.HasOwnSecondWord(value))
+      and (not rank or Candidates.HasRank(index.ranksOf, value, rank))
+      and not PhraseMatch.IsForeign(value.entries, i, i)
+    then
       TypoPass.recordCount = TypoPass.recordCount + 1
-      records[TypoPass.recordCount] = value
+      records[TypoPass.recordCount], TypoPass.ranks[TypoPass.recordCount] = value, rank
       kept = true
     end
   end
@@ -193,7 +201,7 @@ function TypoPass.Run(index, tokens, count, companion, aside)
         tried = tried + 1
         local byLength = typoBuckets[byte(token, 1)]
         if byLength and nearest(token, length, byLength) > 0 then
-          keep(token, index.needsSecondWord, companion, aside)
+          keep(index, i, token, companion, aside)
         end
         if tried == MAX_TOKENS then
           break
@@ -207,7 +215,8 @@ function TypoPass.Run(index, tokens, count, companion, aside)
   -- else it would not be aside), so it joins once, with its token as why token.
   if aside and TypoPass.recordCount > 0 then
     TypoPass.recordCount, TypoPass.whyCount = TypoPass.recordCount + 1, TypoPass.whyCount + 1
-    TypoPass.records[TypoPass.recordCount], TypoPass.why[TypoPass.whyCount] = aside, aside.phrase
+    TypoPass.records[TypoPass.recordCount], TypoPass.ranks[TypoPass.recordCount] = aside, false
+    TypoPass.why[TypoPass.whyCount] = aside.phrase
   end
   return TypoPass.recordCount
 end

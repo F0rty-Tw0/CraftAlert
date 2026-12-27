@@ -156,6 +156,8 @@ local function addCharacter(index, ctx, key, character, pause)
       if indexed(recipe, ctx.settings.includeUnbound) then
         addRecipe(index, ctx, key, recipeKey, recipe)
         added = true
+      else
+        ctx.blocked[#ctx.blocked + 1] = lower(recipe.name)
       end
     end
     pause()
@@ -245,7 +247,8 @@ function Index.Build(db, settings, opts)
   opts = opts or {}
   local pause = opts.pause or Slicer.NoPause
   local index = newIndex(settings, opts)
-  local ctx = { settings = settings, names = {}, words = {}, professions = {} }
+  -- blocked: the lowercase names of the crafters' recipes left out of the index (Aliases.Build).
+  local ctx = { settings = settings, names = {}, blocked = {}, words = {}, professions = {} }
   local characters = db.characters or {}
   local crafters = {}
   -- Sorted, so entry lists come out in the same order on every build.
@@ -264,7 +267,7 @@ function Index.Build(db, settings, opts)
   end
   shareLists(index.wordIndex, pause)
   addProfessionWords(index, ctx.professions)
-  Aliases.Build(index, ctx.names, pause)
+  Aliases.Build(index, ctx.names, pause, ctx.blocked)
   TypoPass.Build(index)
   WordGroups.Build(index, pause)
   return index

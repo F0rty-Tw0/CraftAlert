@@ -199,8 +199,8 @@ local function testOffHandIsNoSlotWord()
 end
 
 -- User ruling 2026-10-24 ("either slot counts"): a line whose counted words are all slot
--- words of different slots matches the recipes of any of them; a type word in the line, or
--- words of one slot only, keep the intersection. An ambiguous slot word joins the union only
+-- words of different slots matches the recipes of any of them; a type word beside one armor
+-- slot (two: test_matcher_two_pieces), or words of one slot only, keep the intersection. An ambiguous slot word joins the union only
 -- with a cue word next to it.
 local function testEitherSlotCounts()
   local ns = Fixture.load()

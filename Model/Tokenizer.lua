@@ -262,7 +262,11 @@ function Tokenizer.BreakBefore(k, hyphenJoins)
   if k <= 1 or k > count then
     return false
   end
-  local _, gapEnd = find(line, SPACES, starts[k - 1] + #tokens[k - 1])
+  local gapStart = starts[k - 1] + #tokens[k - 1]
+  if gapStart + 1 == starts[k] and byte(line, gapStart) == 32 then
+    return false -- one space, the usual gap: no pattern search
+  end
+  local _, gapEnd = find(line, SPACES, gapStart)
   if hyphenJoins and gapEnd + 1 < starts[k] then
     _, gapEnd = find(line, HYPHEN_SPACES, gapEnd + 1)
   end

@@ -107,6 +107,9 @@ function Synthetic.db(ns, opts)
       recipes = recipes,
     }
   end
+  -- One of character 3's enchants is an everyday word (Constants.everydayEnchants), which step 4.2
+  -- sets aside.
+  db.characters["Char3-Realm"].recipes[200000 + 401 * 131] = { name = "Enchant Gloves - Fishing", prof = ENCH }
   return db, items
 end
 

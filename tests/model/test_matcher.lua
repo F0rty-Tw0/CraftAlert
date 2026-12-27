@@ -277,10 +277,11 @@ local function testSlotNameGuard()
   result = expect(ns, "LF thick plate boots or green iron", "item:503")
   Assert.equal(why(result), "lf+thick plate+green iron+plate+boots")
   -- The set path applies R4 too: the hit "thick plate" followed by "helm" is dropped, so it is
-  -- no set member and its words are not in the why ("green iron boots" has no recipe: no match).
+  -- no set member and its words are not in the why.
   result = expect(ns, "LF thick plate helm or green iron", "item:508")
   Assert.equal(why(result), "lf+green iron")
-  expect(ns, "LF thick plate helm or green iron boots", "stop:nomatch")
+  -- "green iron boots" has no recipe, but a plate helm and plate boots are two pieces to craft.
+  expect(ns, "LF thick plate helm or green iron boots", "profession:" .. BS)
   Fixture.items[508] = nil
   -- Enchants have no item words: they stay under a slot word.
   fixture(ns)
