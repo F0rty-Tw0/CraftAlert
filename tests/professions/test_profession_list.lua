@@ -60,8 +60,30 @@ local function testSavesClass()
   Assert.equal(db.characters[CHAR], nil, "a partial list creates nothing")
 end
 
+-- The played character is this account's own: a record stored from an import string stops being an
+-- import at login, on a partial read too, so it is exported and a later import skips it.
+local function testPlayedImportBecomesLocal()
+  local professions = { [BS] = { name = "Blacksmithing", primary = false, read = true } }
+  for _, slots in ipairs({ { slot("Blacksmithing", BS) }, { false, false, slot("Cooking", COOKING) } }) do
+    local ProfessionList, Defaults = load()
+    local db = Defaults.Db()
+    local alt = { source = "import", importedAt = 5, enabled = true, realms = {}, professions = {}, recipes = {} }
+    db.characters[CHAR] = { source = "import", importedAt = 5, enabled = true, realms = {}, professions = professions, recipes = {} }
+    db.characters["Alt-OwnRealm"] = alt
+    ProfessionsRetail.install({ slots = slots })
+    ProfessionList.Refresh(db, CHAR)
+    Assert.equal(db.characters[CHAR].source, "local")
+    Assert.equal(db.characters[CHAR].importedAt, nil)
+    Assert.equal(alt.source, "import", "another character keeps its source")
+    local ExportString = Fresh.require("Persistence.ExportString")
+    local data = assert(ExportString.Decode(ExportString.Encode(db, "retail"), "retail"))
+    Assert.same(ExportString.Apply(db, data), { characters = 0, recipes = 0, skipped = 1 })
+  end
+end
+
 return function()
   testSavesClass()
+  testPlayedImportBecomesLocal()
   for _, flavor in ipairs({ "retail", "forever" }) do
     local ProfessionList, Defaults = load(flavor)
     local db = Defaults.Db()

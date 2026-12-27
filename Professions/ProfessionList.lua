@@ -158,10 +158,15 @@ end
 -- in Order.
 -- Trade-off: a character that unlearns both professions keeps its stale data until it
 -- learns one. A list of non-crafting professions only (gathering...) is real data and drops.
+-- The logged-in character is this account's own, so a record that came from an import string stops
+-- being one, on a partial read too: an import is never exported, and the next import replaces it.
 -- Runs at login and on SKILL_LINES_CHANGED. → whether Order changed (rebuild the index).
 function ProfessionList.Refresh(db, charKey)
   local list, slots, professionSlots, hidden = currentProfessions()
   local character = db.characters[charKey]
+  if character then
+    character.source, character.importedAt = "local", nil
+  end
   if list == nil or isPartial(list, slots, professionSlots, character) then
     seedOrder(character)
     return false
