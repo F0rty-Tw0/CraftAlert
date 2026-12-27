@@ -175,10 +175,10 @@ return function()
   Assert.same(
     stepLines(Sim.Run({ "--flavor", "forever", "--sender", "Bob", "LF plate belt" })),
     booted({
-      "sender: Bob-OwnRealm",
+      "sender: Bob",
       "match: item group=190001 prof=164 why=lf+plate+belt",
       "toast: shown lead=1 more=0",
-      "lead: new customer=Bob-OwnRealm crafter=Crafter-OwnRealm cannotOrder=false",
+      "lead: new customer=Bob crafter=Crafter cannotOrder=false",
       "greeting: Hi! I can craft Sim Plate Belt.",
     })
   )

@@ -61,7 +61,8 @@ return function()
   for _, flavor in ipairs({ "forever", "tbc", "era" }) do
     local greeting, flavorSettings = load(flavor)
     Assert.equal(greeting.Build(itemLead("Alt-Realm"), flavorSettings), "Hi! My alt Alt can craft " .. LINK .. ", whisper them.", flavor)
-    Assert.equal(greeting.Build(itemLead("Me-Realm"), flavorSettings), "Hi! I can craft " .. LINK .. ".", flavor)
+    local own = flavor == "forever" and "Me" or "Me-Realm" -- a Forever key carries no realm
+    Assert.equal(greeting.Build(itemLead(own), flavorSettings), "Hi! I can craft " .. LINK .. ".", flavor)
   end
 
   -- Forever shows no realm at all: its realm is never the one that matters.
@@ -197,6 +198,7 @@ return function()
   local cityLead = itemLead("Me-Realm")
   local function cityGreeting(flavor, mapID, zone, note)
     local greeting, flavorSettings = load(flavor)
+    cityLead.crafter = flavor == "forever" and "Me" or "Me-Realm"
     flavorSettings.templates.item = "Hi! I can craft {item}. {city}"
     flavorSettings.notes = { [BS] = note }
     standIn(mapID, zone)
@@ -210,6 +212,7 @@ return function()
   Assert.equal(cityGreeting("forever", 1415, "Tirisfal Glades", "tips"), plain .. " tips", "no gap before the note")
   Assert.equal(cityGreeting("retail", 1458, "Undercity"), plain, "Retail: empty")
   local noMap, noMapSettings = load("forever")
+  cityLead.crafter = "Me"
   noMapSettings.templates.item = "Hi! I can craft {item}. {city}"
   Wow.stub("C_Map", nil)
   Assert.equal(noMap.Build(cityLead, noMapSettings), plain, "no C_Map")
@@ -226,9 +229,11 @@ return function()
   Assert.equal(noMap.Build(cityLead, noMapSettings), "A.", "no zone text")
   -- A template without {city} keeps the player's own spacing, on any flavor.
   local retail, retailSettings = load("retail")
+  cityLead.crafter = "Me-Realm"
   retailSettings.templates.item = " Hi!  I can craft {item}. "
   Assert.equal(retail.Build(cityLead, retailSettings), " Hi!  I can craft " .. LINK .. ". ", "Retail: spacing kept")
   local forever, foreverSettings = load("forever")
+  cityLead.crafter = "Me"
   foreverSettings.templates.item = " Hi!  I can craft {item}. "
   standIn(1458, "Undercity")
   Assert.equal(forever.Build(cityLead, foreverSettings), " Hi!  I can craft " .. LINK .. ". ", "Forever, no {city}: spacing kept")

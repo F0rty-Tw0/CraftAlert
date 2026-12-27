@@ -145,34 +145,40 @@ local function testCraftersPage()
 end
 
 -- The dropdown lists the player's realm first, then the other realms by realm and name. Only a
--- row on another realm shows its realm, Forever included.
+-- row on another realm shows its realm. On Forever a key is the name alone: one list by name.
 local function testCraftersDropdownOrder()
-  for _, flavor in ipairs({ "retail", "forever" }) do
+  local function listed(flavor, keys)
     local ns = SettingsFixture.load({
       flavor = flavor,
       db = function(accountDb)
-        crafters(accountDb)
-        for _, key in ipairs({ "Zed-Realm", "Bob-Alpha", "Amy-Alpha", "Cy-Beta" }) do
+        for _, key in ipairs(keys) do
           accountDb.characters[key] = { source = "local", enabled = true, realms = {}, professions = {}, recipes = {} }
         end
+        accountDb.characters[keys[1]].source = "import"
       end,
     })
     open(ns, "Crafters")
-    local character = row("Character").input
     local seen = {}
-    for _, entry in ipairs(character.menuEntries) do
+    for _, entry in ipairs(row("Character").input.menuEntries) do
       seen[#seen + 1] = entry.data .. " = " .. entry.text
     end
-    Assert.same(seen, {
-      "Alt-Realm = Alt (same account)",
-      "Me-Realm = Me (this character)",
-      "Zed-Realm = Zed (same account)",
-      "Amy-Alpha = Amy-Alpha (same account)",
-      "Bob-Alpha = Bob-Alpha (same account)",
-      "Far-Away = Far-Away (imported)",
-      "Cy-Beta = Cy-Beta (same account)",
-    }, flavor)
+    return seen
   end
+  Assert.same(listed("retail", { "Far-Away", "Me-Realm", "Alt-Realm", "Zed-Realm", "Bob-Alpha", "Amy-Alpha", "Cy-Beta" }), {
+    "Alt-Realm = Alt (same account)",
+    "Me-Realm = Me (this character)",
+    "Zed-Realm = Zed (same account)",
+    "Amy-Alpha = Amy-Alpha (same account)",
+    "Bob-Alpha = Bob-Alpha (same account)",
+    "Far-Away = Far-Away (imported)",
+    "Cy-Beta = Cy-Beta (same account)",
+  })
+  Assert.same(listed("forever", { "Far", "Me", "Zed", "Amy" }), {
+    "Amy = Amy (same account)",
+    "Far = Far (imported)",
+    "Me = Me (this character)",
+    "Zed = Zed (same account)",
+  })
 end
 
 -- A character on a realm not connected to the player's is off until it is turned on from here

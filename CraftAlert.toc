@@ -30,6 +30,7 @@ Core/PlayerName.lua
 Persistence/Defaults.lua
 Persistence/Schema.lua
 Persistence/SavedState.lua
+Persistence/ForeverKeys.lua
 Model/Tokenizer.lua
 Model/Slang.lua
 Model/ItemKeywords.lua

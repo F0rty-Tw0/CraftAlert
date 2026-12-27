@@ -10,6 +10,7 @@ local ChatPrint = ns.ChatPrint or require("CraftAlert.Core.ChatPrint")
 local EventRouter = ns.EventRouter or require("CraftAlert.Core.EventRouter")
 local PlayerName = ns.PlayerName or require("CraftAlert.Core.PlayerName")
 local SavedState = ns.SavedState or require("CraftAlert.Persistence.SavedState")
+local ForeverKeys = ns.ForeverKeys or require("CraftAlert.Persistence.ForeverKeys")
 local Schema = ns.Schema or require("CraftAlert.Persistence.Schema")
 local Index = ns.Index or require("CraftAlert.Model.Index")
 local Matcher = ns.Matcher or require("CraftAlert.Model.Matcher")
@@ -59,6 +60,12 @@ local db = nil
 local ownKey = nil
 local bridged = false -- WhisperMessenger's API is there (WhisperBridge.Activate)
 local loadMs = 0 -- SavedState.Load at ADDON_LOADED, added into Perf.loginMs
+
+-- First: installProfessions would add a second record for a character stored under its older key,
+-- and wireLeads binds db.leads.
+local function mergeForeverKeys()
+  ForeverKeys.Merge(db)
+end
 
 -- At login the profession slots may not have loaded yet (ProfessionList keeps what is stored
 -- then); once they change, a new profession order rebuilds the index and refreshes the
@@ -232,6 +239,7 @@ end
 -- resting events are registered, Leads holds its db and the index is built (in the background,
 -- or at once under combat lockdown).
 local LOGIN_STEPS = {
+  mergeForeverKeys,
   installProfessions,
   storeRealms,
   wireIndex,

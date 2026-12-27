@@ -6,7 +6,7 @@ local ProfessionsRetail = require("tests.helpers.professions_retail")
 
 local EVENT = "NEW_RECIPE_LEARNED"
 local BS, ENCH, COOKING = 164, 333, 185
-local CHAR = "Me-Realm"
+local CHAR = "Me-Realm" -- setup changes it to "Me" on Forever, whose keys carry no realm
 
 -- "Me-Realm" knows Blacksmithing and Enchanting. Recipes are not `learned` yet, as inside the event.
 -- withoutDb: the reader is installed before the saved data loaded.
@@ -22,6 +22,7 @@ local function setup(flavor, withoutDb)
     slots = { { name = "Blacksmithing", skillLine = BS }, { name = "Enchanting", skillLine = ENCH } },
   })
   ns.PlayerName.Init()
+  CHAR = ns.PlayerName.Own()
   local db = ns.Defaults.Db()
   Fresh.require("Professions.ProfessionList").Refresh(db, CHAR)
   Fresh.require("Professions.BindLookup")

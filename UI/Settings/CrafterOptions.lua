@@ -22,7 +22,7 @@ local function byRealmThenName(a, b)
 end
 
 -- The player's realm first, then the other realms by realm and name. This is the one place the
--- realm stays visible: a row on another realm shows the whole key, on every flavor.
+-- realm stays visible: a row on another realm shows the whole key. Forever keys carry no realm.
 function CrafterOptions.Characters(db)
   local ownRealm = PlayerName.RealmOf(PlayerName.Own())
   local options = {}

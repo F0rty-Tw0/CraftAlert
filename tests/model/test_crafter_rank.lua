@@ -530,8 +530,9 @@ return function()
 
   -- Forever has no crafting orders, so realms never reorder anything.
   CrafterRank = load("forever")
-  picked, cannotOrder = CrafterRank.Pick(result({ "Me-Realm", "Alt-Realm" }), CUSTOMER, data)
-  Assert.equal(picked, "Me-Realm")
+  data.characters.Me, data.characters.Alt = data.characters["Me-Realm"], data.characters["Alt-Realm"]
+  picked, cannotOrder = CrafterRank.Pick(result({ "Me", "Alt" }), CUSTOMER, data)
+  Assert.equal(picked, "Me")
   Assert.equal(cannotOrder, nil)
 
   -- Crafting is limited to the player's realm group: a character on another realm, not linked,

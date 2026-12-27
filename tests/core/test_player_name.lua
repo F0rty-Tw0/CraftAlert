@@ -53,13 +53,24 @@ local function testNonAsciiAndApostrophes()
   Assert.equal(PlayerName.StripApostrophes("Bob-Area52"), "Bob-Area52")
 end
 
--- Forever names are "First Last" with a space and carry no realm: spaces stay, realm is appended.
+-- Forever names are "First Last" with a space, unique per region: the key is the name alone,
+-- whether the client names a realm (as here) or not, so one character never gets two keys.
 local function testForeverNames()
   local PlayerName = load("forever", "First", "Last")
-  Assert.equal(PlayerName.Own(), "First Last-OwnRealm")
-  Assert.equal(PlayerName.Normalize("Mary Jane"), "Mary Jane-OwnRealm")
-  Assert.equal(PlayerName.Normalize("Mary Jane-OwnRealm"), "Mary Jane-OwnRealm")
-  Assert.equal(PlayerName.RealmOf("Mary Jane-OwnRealm"), "OwnRealm")
+  Assert.equal(PlayerName.Own(), "First Last")
+  Assert.equal(PlayerName.Normalize("Mary Jane"), "Mary Jane")
+  Assert.equal(PlayerName.Normalize("Mary Jane-OwnRealm"), "Mary Jane")
+  Assert.equal(PlayerName.Normalize("Mary Jane-"), "Mary Jane")
+  Assert.equal(PlayerName.Normalize("-OwnRealm"), nil)
+  Assert.equal(PlayerName.RealmOf("Mary Jane"), nil)
+  Assert.equal(PlayerName.RealmOf("Mary Jane-OwnRealm"), nil)
+  Assert.equal(PlayerName.ClientRealm(), "OwnRealm", "what the client says is still readable")
+  Wow.stub("GetNormalizedRealmName", function()
+    return ""
+  end)
+  PlayerName.Init()
+  Assert.equal(PlayerName.Own(), "First Last", "the client stopped naming a realm")
+  Assert.equal(PlayerName.ClientRealm(), nil)
 end
 
 local function testOwnAndRealmOf()
