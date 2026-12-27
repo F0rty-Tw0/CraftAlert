@@ -77,7 +77,54 @@ local function testOpen()
   Wow.reset()
 end
 
+-- The own window opened while WhisperMessenger refused its panel (combat): once the router accepts
+-- again, the same key or command closes the own window and never shows the leads twice.
+local function testOwnWindowClosesFirst()
+  local ns = UiFixture.load({ leads = 1 })
+  local accepts, routed = false, 0
+  local function router()
+    routed = routed + 1
+    return accepts
+  end
+  local function reset()
+    accepts, routed = false, 0
+  end
+  local LeadsWindow = ns.LeadsWindow
+  LeadsWindow.SetRouter(router)
+  LeadsWindow.SetSettingsRouter(router)
+  LeadsWindow.SetOpenRouter(router)
+
+  LeadsWindow.Toggle()
+  local frame = rawget(_G, "CraftAlertLeadsWindow")
+  accepts = true
+  LeadsWindow.Toggle()
+  Assert.same({ frame:IsShown(), routed }, { false, 1 }, "Toggle closes it, the router is not asked")
+  LeadsWindow.Toggle()
+  Assert.same({ frame:IsShown(), routed }, { false, 2 }, "closed: the router again")
+
+  reset()
+  LeadsWindow.ToggleSettings()
+  Assert.equal(frame:IsShown(), true)
+  accepts = true
+  LeadsWindow.ToggleSettings()
+  Assert.same({ frame:IsShown(), routed }, { false, 1 }, "/ca config closes the own settings")
+
+  reset()
+  LeadsWindow.Toggle()
+  accepts = true
+  LeadsWindow.ToggleSettings()
+  Assert.same({ frame:IsShown(), routed }, { false, 2 }, "the own list makes way for the routed settings")
+
+  reset()
+  LeadsWindow.Toggle()
+  accepts = true
+  LeadsWindow.Open()
+  Assert.same({ frame:IsShown(), routed }, { false, 2 }, "the own list makes way for the routed leads")
+  Wow.reset()
+end
+
 return function()
+  testOwnWindowClosesFirst()
   testToggleRouter()
   testSettingsRouter()
   testOpen()
