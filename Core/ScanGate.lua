@@ -15,6 +15,7 @@ local Leads = ns.Leads or require("CraftAlert.Model.Leads")
 local ProfessionList = ns.ProfessionList or require("CraftAlert.Professions.ProfessionList")
 local Status = ns.Status or require("CraftAlert.Core.Status")
 local Slicer = ns.Slicer or require("CraftAlert.Core.Slicer")
+local SilencedLines = ns.SilencedLines or require("CraftAlert.Core.SilencedLines")
 
 -- Spec §6.1: the public chat events are registered only while scanning is active (not in an
 -- instance, enabled, the index has entries, a Trade channel exists here unless "Only where Trade
@@ -110,6 +111,10 @@ function ScanGate.HandleChat(event, text, sender, _, _, _, _, zoneChannelID, _, 
   end
   local result = Matcher.Match(key, text, sender, guid)
   if result == nil then
+    -- Kept here, so the Matcher stays free of side effects.
+    if Matcher.lastStop == "cannotMake" then
+      SilencedLines.Add(sender, text)
+    end
     return
   end
   -- Other-capital filter (spec R1-R5): Forever and Classic share Trade across a faction's

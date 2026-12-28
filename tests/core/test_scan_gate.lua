@@ -39,6 +39,7 @@ local function setup(flavor, edit, unbound)
     "Model.Leads",
     "Professions.ProfessionList",
     "Core.Status",
+    "Core.SilencedLines",
     "Core.ScanGate",
   }) do
     ns[string.match(name, "%.(%w+)$")] = Fresh.require(name)
@@ -175,8 +176,36 @@ local function testBattleNetCommunity()
   Assert.equal(leadsFor(nil), 1, "a caller without the argument")
 end
 
+-- A line the "nobody can make it" check stopped is kept for `/ca silenced`; any other stop is not,
+-- and neither reaches Leads.
+local function testSilencedLines()
+  local ns, db = setup("forever")
+  start(ns, db)
+  local added, onMatch = {}, 0
+  ns.SilencedLines.Add = function(...)
+    added[#added + 1] = { ... }
+  end
+  ns.Leads.OnMatch = function()
+    onMatch = onMatch + 1
+  end
+  local function deliver(stop, result)
+    ns.Matcher.Match = function()
+      ns.Matcher.lastStop = stop
+      return result
+    end
+    fireChannel("LF enchanter crusader", "Bob", 2, nil)
+  end
+  deliver("nomatch", nil)
+  Assert.same({ added, onMatch }, { {}, 0 }, "another stop is not kept")
+  deliver("cannotMake", nil)
+  Assert.same({ added, onMatch }, { { { "Bob", "LF enchanter crusader" } }, 0 })
+  deliver("match", {})
+  Assert.same({ #added, onMatch }, { 1, 1 }, "a match goes to Leads only")
+end
+
 return function()
   testBattleNetCommunity()
+  testSilencedLines()
 
   -- ChannelKey owns the event-to-channel mapping: zone channel IDs for CHAT_MSG_CHANNEL (never
   -- the base name), one event each for guild, communities and yell, nil for anything else.

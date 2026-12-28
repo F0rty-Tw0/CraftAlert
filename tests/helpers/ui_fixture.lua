@@ -33,6 +33,7 @@ local CHAIN = {
   "Professions.ModernReader",
   "Persistence.CraftScanImport",
   "Core.Status",
+  "Core.SilencedLines",
   "Core.ScanGate",
   "Core.WhoCity",
 }
