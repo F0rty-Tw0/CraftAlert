@@ -61,7 +61,8 @@ end
 
 -- CHAT_MSG_CHANNEL: the zone channel ID, never secret and the same on every client language.
 local TRADE_ZONE_CHANNEL = 2
-local ZONE_CHANNELS = { [1] = "general", [TRADE_ZONE_CHANNEL] = "trade", [42] = "services", [26] = "lfg" }
+local LOCAL_TRADE_ZONE_CHANNEL = 46 -- "Trade (Local)" on Forever, beside the one for the whole game
+local ZONE_CHANNELS = { [1] = "general", [TRADE_ZONE_CHANNEL] = "trade", [LOCAL_TRADE_ZONE_CHANNEL] = "trade", [42] = "services", [26] = "lfg" }
 local EVENT_CHANNELS = { [GUILD_EVENT] = "guild", [COMMUNITIES_EVENT] = "communities", [YELL_EVENT] = "yell" }
 
 local available = Constants.flavors[FlavorCompat.flavorKey].channels

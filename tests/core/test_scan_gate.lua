@@ -213,6 +213,7 @@ return function()
   local ChannelKey = ns.ScanGate.ChannelKey
   Assert.equal(ChannelKey(CHANNEL, "Trade - City", 2), "trade")
   Assert.equal(ChannelKey(CHANNEL, "Trade - English", 2), "trade", "the base name is never compared")
+  Assert.equal(ChannelKey(CHANNEL, "Trade (Local) - City", 46), "trade", "Forever's second Trade channel")
   Assert.equal(ChannelKey(CHANNEL, "Whatever", 42), "services")
   Assert.equal(ChannelKey(CHANNEL, "General - City", 1), "general")
   Assert.equal(ChannelKey(CHANNEL, "LookingForGroup", 26), "lfg")
@@ -250,7 +251,7 @@ return function()
   Assert.same(ns.ScanGate.State(), {
     active = true,
     reason = nil,
-    channels = { "Trade", "Services", "Yell" },
+    channels = { "Trade", "Services", "General", "Yell" },
     recipeCount = 1,
     crafterCount = 1,
     unreadProfession = nil,
@@ -261,7 +262,7 @@ return function()
   db.settings.channels.communities = true
   ns.ScanGate.Evaluate()
   Assert.same(listening(), { CHANNEL, COMMUNITIES, GUILD, YELL })
-  Assert.same(ns.ScanGate.State().channels, { "Trade", "Services", "Guild", "Communities", "Yell" })
+  Assert.same(ns.ScanGate.State().channels, { "Trade", "Services", "General", "Guild", "Communities", "Yell" })
   db.settings.channels.yell = false
   ns.ScanGate.Evaluate()
   Assert.same(listening(), { CHANNEL, COMMUNITIES, GUILD }, "Yell off drops its event")
@@ -269,6 +270,7 @@ return function()
   db.settings.channels.communities = false
   db.settings.channels.trade = false
   db.settings.channels.services = false
+  db.settings.channels.general = false
   ns.ScanGate.Evaluate()
   Assert.same(listening(), {}, "no channel left: no event")
   db.settings.channels.general = true
@@ -516,7 +518,7 @@ return function()
   resting.resting = true
   Wow.fireEvent(PLAYER_RESTING)
   Assert.equal(#Wow.chat, 1)
-  Assert.equal(Wow.chat[1], "|cffffd100Craft Alert:|r Listening in Trade, Services, Yell — 1 recipe, 1 crafter")
+  Assert.equal(Wow.chat[1], "|cffffd100Craft Alert:|r Listening in Trade, Services, General, Yell — 1 recipe, 1 crafter")
   resting.resting = false
   Wow.fireEvent(PLAYER_RESTING)
   resting.resting = true
@@ -541,7 +543,7 @@ return function()
   Assert.equal(lead.channel, "trade")
   Assert.equal(lead.guid, "Player-1-0A")
   Assert.equal(lead.itemID, 501)
-  fireChannel("LF plate belt", "Cy-Draenor", 1, nil) -- General is off
+  fireChannel("LF plate belt", "Cy-Draenor", 26, nil) -- LookingForGroup is off
   fireChannel("LF plate belt", "Di-Draenor", 22, nil) -- LocalDefense is no channel of ours
   fireChannel("LF plate belt", "Me-Realm", 2, nil) -- the player
   Assert.equal(#ns.Leads.List(), 1)

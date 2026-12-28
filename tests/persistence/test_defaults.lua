@@ -15,7 +15,7 @@ local function testSpecDefaults()
   local settings = Defaults.Settings()
   Assert.equal(settings.enable, true)
   Assert.equal(settings.onlyResting, true)
-  Assert.same(settings.channels, { trade = true, services = true, general = false, lfg = false, guild = false, communities = false, yell = true })
+  Assert.same(settings.channels, { trade = true, services = true, general = true, lfg = false, guild = false, communities = false, yell = true })
   Assert.equal(settings.professionWordAlerts, true)
   Assert.equal(settings.includeUnbound, false)
   Assert.equal(settings.recipeMarkers, true)
@@ -58,8 +58,8 @@ local function testPerFlavor()
   local settings = Defaults.Settings()
   Assert.equal(settings.templates.altItem, Constants.templates.tbc.altItem)
   Assert.equal(settings.sound, Constants.flavors.tbc.soundKits[1])
-  -- The flavor's own channel row is not the setting: General is off everywhere by default.
-  Assert.equal(settings.channels.general, false)
+  -- The flavor's own channel row is not the setting: General is on everywhere by default.
+  Assert.equal(settings.channels.general, true)
 end
 
 local function testDb()
