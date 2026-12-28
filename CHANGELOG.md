@@ -13,7 +13,7 @@ Player-friendly release notes for Craft Alert.
 - Fixed: asking for a rank you do not know no longer offers another one: "Superior Deflect bracer" offered Minor Deflect.
 - Fixed: "any sleeping bag service?" no longer alerts tailors.
 - Fixed: "need to skill up" in a crafter's ad no longer counts as a request. An ad with another request word, such as "any" or "looking", still alerts.
-- Craft Alert now listens in General by default. If you already use Craft Alert, your channel choices stay as they are: turn on "General" in Settings → General.
+- Craft Alert now listens in General by default. If you already use Craft Alert, the update turns General on once. To turn it off again, untick "General" in Settings → General: it then stays off.
 - Craft Alert now also listens to /say: a player near you who says "LF plate belt" makes an alert like a Trade line does. It is on by default; turn it off with "Say" in Settings → General. Like yells, it counts only where you have Trade chat, unless "Only where Trade chat exists" is off.
 - WoW: Forever: requests in "Trade (Local)" now alert too, with the same switch as Trade.
 - Fixed: "LF crafter torch of light" no longer alerts your tailor because the customer wears cloth. The guess from the customer's armor is for a plain "LF crafter" only.

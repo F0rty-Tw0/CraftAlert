@@ -15,7 +15,11 @@ local function testSpecDefaults()
   local settings = Defaults.Settings()
   Assert.equal(settings.enable, true)
   Assert.equal(settings.onlyResting, true)
-  Assert.same(settings.channels, { trade = true, services = true, general = true, lfg = false, guild = false, communities = false, yell = true, say = true })
+  Assert.same(
+    settings.channels,
+    { trade = true, services = true, general = true, lfg = false, guild = false, communities = false, yell = true, say = true }
+  )
+  Assert.equal(settings.generalTurnedOn, true, "a fresh db has nothing to switch on")
   Assert.equal(settings.professionWordAlerts, true)
   Assert.equal(settings.includeUnbound, false)
   Assert.equal(settings.recipeMarkers, true)

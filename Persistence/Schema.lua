@@ -201,11 +201,20 @@ local function fixList(list, valueOk)
   return kept
 end
 
+-- General was off by default up to 1.0.10 and saved as "off", which looks like the player's choice.
+-- So a save from before generalTurnedOn existed gets General switched on, once.
+local function switchGeneralOn(settings)
+  if settings.generalTurnedOn == nil and type(settings.channels) == "table" then
+    settings.channels.general = true
+  end
+end
+
 local function fixSettings(settings)
   local defaults = Defaults.Settings()
   if type(settings) ~= "table" then
     return defaults
   end
+  switchGeneralOn(settings)
   fixShape(settings, defaults, SETTING_OPTIONAL)
   for key, range in pairs(RANGES) do
     settings[key] = math.max(range[1], math.min(range[2], settings[key]))

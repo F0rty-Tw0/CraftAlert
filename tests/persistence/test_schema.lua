@@ -132,6 +132,15 @@ local function testSettingsTypesAndRanges()
   local spokenOff = Schema.Validate({ settings = { channels = { yell = false, say = false } } })
   Assert.equal(spokenOff.settings.channels.yell, false, "switched off stays off")
   Assert.equal(spokenOff.settings.channels.say, false, "switched off stays off")
+  -- General was off by default, and older versions saved that as "off": switched on once.
+  local older = Schema.Validate({ settings = { channels = { general = false, trade = false } } })
+  Assert.equal(older.settings.channels.general, true, "General is switched on once")
+  Assert.equal(older.settings.channels.trade, false, "the other channels stay as they are")
+  older.settings.channels.general = false
+  Assert.equal(Schema.Validate(older).settings.channels.general, false, "switched off after that stays off")
+  local fresh = Defaults.Db()
+  fresh.settings.channels.general = false
+  Assert.equal(Schema.Validate(fresh).settings.channels.general, false, "a fresh install that switches it off")
   Assert.equal(s.templates.item, defaults.templates.item)
   Assert.equal(s.templates.profession, "mine")
   Assert.same(s.notes, { [164] = "hi" })

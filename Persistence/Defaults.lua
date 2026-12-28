@@ -19,6 +19,7 @@ function Defaults.Settings()
     enable = true,
     onlyResting = true,
     channels = { trade = true, services = true, general = true, lfg = false, guild = false, communities = false, yell = true, say = true },
+    generalTurnedOn = true, -- see switchGeneralOn in Schema
     professionWordAlerts = true,
     includeUnbound = false,
     recipeMarkers = true,
