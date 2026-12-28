@@ -57,6 +57,16 @@ local function testEverydayNeighbours()
     "LF enchanter +4 starts to chest",
     "LF +4 starts chest enchant",
     "LF chest starts enchant",
+    "LF chest all starts",
+    "LF chest starts pls",
+    "LF chest starts plz",
+    "LF chest all state please",
+    "LF chest starts pst",
+    "LF chest starts have mats",
+    "LF chest starts i have mats",
+    "LF chest starts mats ready",
+    "LF chest starts 5g",
+    "LF chest starts pls, back in 5",
   }) do
     expect(ns, line, "item:enchant chest - stats")
   end
@@ -66,6 +76,10 @@ local function testEverydayNeighbours()
     "LF enchanter for chest, state your price",
     "LF enchanter, state your price, chest",
     "LF enchanter chest, starts",
+    "LF enchanter chest starts back in 5",
+    "LF enchanter chest starts at 5g",
+    "LF enchanter chest, all starts pls",
+    "LF enchanter chest all, starts pls",
     "LF enchanter, starts on, chest",
     "LF enchanter status on chest",
     "LF enchanter will spend 5g on boots", -- not a typo of "speed" there
