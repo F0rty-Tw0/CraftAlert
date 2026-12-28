@@ -4,6 +4,7 @@ if type(ns) ~= "table" then
 end
 
 local Slang = ns.Slang or require("CraftAlert.Model.Slang")
+local Tokenizer = ns.Tokenizer or require("CraftAlert.Model.Tokenizer")
 
 -- Spec §6.2 item 4 and §6.3 step 4.3: enchants found by stat + slot ("+8stam to chest").
 -- Build side (inside Index.Build): statSlotIndex[slotWord][statKey] = { entry, ... }, best
@@ -16,6 +17,7 @@ local type = type
 local sub = string.sub
 local byte = string.byte
 local sort = table.sort
+local BreakBefore = Tokenizer.BreakBefore
 
 local DIGIT_0, DIGIT_9 = 48, 57
 local DEFAULT_TIER = 3
@@ -45,6 +47,9 @@ local statWords = StatSlot.statWords
 
 -- What an enchant's name calls the defense its text gives. No statWords: only names say it so.
 local nameWords = { deflection = "defense", deflect = "defense" }
+
+-- "Will def tip": behind one of these "def" is "definitely", no defense.
+local beforeDefinitely = { will = true, ill = true, ["i'll"] = true, would = true }
 
 -- Best enchant order: minor < lesser < (none) < greater < superior < major.
 local TIERS = { minor = 1, lesser = 2, greater = 4, superior = 5, major = 6 }
@@ -201,7 +206,7 @@ local function collectStatKeys(tokens, count)
         end
       end
     end
-    if key then
+    if key and not (token == "def" and beforeDefinitely[tokens[j - 1]] and not BreakBefore(j)) then
       local known = false
       for k = 1, lineKeyCount do
         known = known or lineKeys[k] == key

@@ -332,6 +332,14 @@ local function testBareArmor()
     { "LF armor shield, back in 5", SHIELD },
     { "LF armor shield back in 5", SHIELD },
     { "LF 30 armor shield", SHIELD },
+    { "LF armor shield enchant", SHIELD },
+    { "LF shield armor weapon", SHIELD }, -- a list of enchants
+    { "LF shield armor weapons", SHIELD },
+    { "LF shield armor boots", SHIELD },
+    { "LF gloves shield armor", SHIELD },
+    { "LF sword, armor shield", SHIELD },
+    { "LF armor shield, helm", SHIELD },
+    { "LF armor to shield helm", SHIELD },
     { "LF armor to cloak", enchant(11) },
     { "LF armor enchant to my cloak", enchant(11) },
     -- Gear, or two thoughts.
@@ -345,6 +353,12 @@ local function testBareArmor()
     { "LF armor, shield", "stop:nomatch" },
     { "LF shield, armor", "stop:nomatch" },
     { "LF shield armor kit", "stop:nomatch" },
+    { "WTB armor shield spike", "stop:nomatch" },
+    { "WTB armor shield helm", "stop:nomatch" },
+    { "WTB shield armor legs", "stop:nomatch" },
+    { "LF helm shield armor", "stop:nomatch" },
+    { "WTB tank gear armor shield", "stop:nomatch" },
+    { "LF sword armor shield", "stop:nomatch" },
     { "LF armor on, shield pls", "stop:nomatch" },
     { "LF armor to back", "stop:nomatch" },
     { "LF armor, back in 5", "stop:nomatch" },
@@ -511,6 +525,38 @@ local function testSlotList()
     { "LF 40 sp weapon + cloak + bag", "item:35" },
     { "LF 40 sp weapon, need cloak crafted", GEAR },
     { "LF 40 sp weapon, tailor for cloak", GEAR },
+    { "LF 40 sp weapon and cloak, cloth wearer here", BARE },
+    -- To be made, so gear: the word stands right behind the slot, or before the list it is on.
+    { "LF 40 sp weapon and cloak crafted", GEAR },
+    { "LF 40 sp weapon + boots + cloak crafted", GEAR },
+    { "LF 40 sp weapon and cloak made, have all mats", GEAR },
+    { "LF enchanter for 40 sp weapon and cloak made by tailor", GEAR },
+    { "LF 40 sp weapon, also someone to craft boots and cloak", GEAR },
+    { "LF 40 sp weapon, sew boots and cloak for me", GEAR },
+    { "LF 40 sp weapon and make me boots and cloak", GEAR },
+    { "LF 40 sp weapon, make: boots, cloak", GEAR },
+    { "LF 40 sp weapon, make boots and cloak, pls boots and cloak", GEAR }, -- two lists, the first to be made
+    { "LF 40 sp weapon and make me boots and cloak, back in 5", GEAR },
+    { "LF 40 sp weapon and make me boots and cloak back in 5", GEAR },
+    -- Gloves too, though the stat may go on them (the user's rule, 2026-12-28).
+    { "LF 40 sp weapon, also need someone to craft gloves", GEAR },
+    { "LF 40 sp weapon and gloves crafted", GEAR },
+    { "LF 40 sp weapon, make me gloves, back in 5", GEAR },
+    { "LF 40 sp weapon, make me gloves back in 5", GEAR },
+    { "LF 40 sp weapon, make me gloves and bracers", GEAR },
+    { "LF 40 sp weapon and gloves", BARE },
+    { "LF 40 sp weapon and gloves, made some gold", BARE },
+    { "LF 40 sp weapon, can u craft? gloves", BARE },
+    { "LF someone to make 40 sp weapon and gloves", BARE },
+    { "LF someone to make gloves + weapon 40sp", BARE }, -- one list with the slot of the ask
+    { "LF someone to make bracers + gloves + weapon 40sp", BARE },
+    { "LF 40 sp weapon, can u craft gloves enchant", BARE },
+    { "LF 40 sp weapon and cloak, made some gold", BARE },
+    { "LF 40 sp weapon and cloak done", BARE },
+    { "LF someone to make 40 sp weapon and cloak", BARE },
+    { "LF 40 sp weapon, boots, cloak, can u craft", BARE },
+    { "LF 40 sp weapon, can u craft it? also boots and cloak", BARE },
+    { "LF 40 sp weapon, can u craft? boots and cloak", BARE },
   })
   expect(openWithoutEnchanter(), "LF 40 sp weapon + gloves + cloak", GEAR)
   expect(openWithoutEnchanter(), "LF 40 sp weapon and cloak", GEAR)
@@ -529,6 +575,10 @@ local function testOwnBag()
     "will give you a tip and pay a bag",
     "my bag is full, back in 5",
     "need to go, my bags are full",
+    "mats i need, my bags are full",
+    "have mats my bags full",
+    "took the mats from my linen bag",
+    "will tip a bag, crafter",
   }) do
     expect(ns, "LF 20 sp gloves, " .. talk, BARE)
   end
@@ -540,6 +590,20 @@ local function testOwnBag()
     "bags with 16 slots",
     "also someone with bags",
     "tip 5g, bag",
+    "5g tip, bag",
+    "and linen bags full mats",
+    "craft my bags full mats",
+    "get my bag made",
+    "craft me my bags",
+    "also my bag needs crafting",
+    "finish my linen bags",
+    "upgrade my bags, back in 5",
+    "upgrade my bags back in 5",
+    "and my bags",
+    "hop on, my bags",
+    "will pay a bag crafter",
+    "will pay bag maker",
+    "will pay for a bag",
     "bag, full mats",
   }) do
     expect(ns, "LF 20 sp gloves, " .. want, "item:35")
@@ -558,12 +622,29 @@ local function testDeflection()
     { "LF greater def bracer", "stop:nomatch" }, -- a rank nobody knows
     { "LF tailor def bracer", GEAR },
     { "LF defense cloak", enchant(11) },
+    { "LF bracers with superior def", enchant(5) },
+    { "LF bracers def tip 5g", enchant(5) },
+    { "LF bracer def paying well", enchant(5) },
+    -- "Definitely".
+    { "WTB bracers will def tip", GEAR },
+    { "WTB bracers, will def tip", GEAR },
+    { "WTB bracers, i'll def tip", GEAR },
+    { "WTB bracers ill def tip", GEAR },
+    { "WTB bracers would def tip well", GEAR },
+    { "WTB cloak will def tip", GEAR },
+    { "LF def bracer, will def tip", enchant(5) },
+    { "LF someone who will, def on bracers", enchant(5) },
   })
   local ns = open(function(crafter)
     crafter.recipes[20] = nil
   end)
   expect(ns, "LF crusader and superior def to bracer", enchant(5), "beside an enchant nobody knows")
   expect(ns, "LF crusader on wep and superior def on bracer", enchant(5))
+  -- "Deflect" is that defense as well, for a crafter who knows no other one.
+  ns = open(function(crafter)
+    crafter.recipes[5] = { name = "Enchant Bracer - Minor Deflect", prof = ENCH }
+  end)
+  expect(ns, "LF def bracer", "item:enchant bracer - minor deflect")
 end
 
 -- What a line says about its weapon is no second want, also where a smith makes such weapons.
@@ -766,13 +847,14 @@ local function testGluedAmountsBesideLead()
     { "LF cloak 5 agix2", enchant(23) },
     { "LF bracers, crusader weaponx2, back in 5", enchant(20) },
     { "LF bracers, crusader weaponx2 back in 5", enchant(20) },
+    { "LF enchanter back in 2h agility cloakx2", enchant(23) }, -- a time stays hidden on the second reading too
     { "LF tailor woven drapex2", "item:33" },
     { "LF robe and glovesx2", GEAR },
     { "LF enchanter bracersx2", BARE },
   })
   -- A longer line is not read three times.
-  expect(ns, "LF gloves holy powerx3" .. string.rep(" pls", 14), enchant(25))
-  expect(ns, "LF gloves holy powerx3" .. string.rep(" pls", 15), GEAR)
+  expect(ns, "LF gloves holy powerx3" .. string.rep(" pls", 10), enchant(25))
+  expect(ns, "LF gloves holy powerx3" .. string.rep(" pls", 11), GEAR)
   local result = expect(ns, "LF robe and glovesx2", GEAR)
   Assert.equal(Fixture.why(result), "lf+robe", "the reasons of the uncut line")
 end
