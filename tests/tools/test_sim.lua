@@ -301,8 +301,10 @@ return function()
   end
   -- Classic: the TradeSkill window (every Classic flavor) and Enchanting's Craft window (Era, TBC)
   -- are read into name keys; the new recipe matches by name, the greeting keeps the client's spelling.
-  local classicWindow =
-    booted({ "professions: blacksmithing,enchanting", "read: prof=blacksmithing stored=3 pendingBind=1", "index: size=5" }, "Trade, General, Yell, Say")
+  local classicWindow = booted(
+    { "professions: blacksmithing,enchanting", "read: prof=blacksmithing stored=3 pendingBind=1", "index: size=5" },
+    "Trade, General, Yell, Say"
+  )
   for _, key in ipairs({ "era", "tbc", "wrath", "cata", "mop" }) do
     Assert.same(stepLines(Sim.Run({ "--flavor", key, "--event", "TRADE_SKILL_SHOW" })), classicWindow, key)
   end
