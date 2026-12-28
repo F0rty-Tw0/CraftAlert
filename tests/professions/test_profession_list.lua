@@ -81,9 +81,44 @@ local function testPlayedImportBecomesLocal()
   end
 end
 
+-- Spec cannot-make §5.2 case 2: a local list never expires, so a record that stops being an import
+-- leaves its professions in doubt, once. Forever only.
+local function testPlayedImportIsInDoubt()
+  local both = { slot("Blacksmithing", BS), slot("Enchanting", ENCH) }
+  local partial = { false, false, slot("Cooking", COOKING) }
+  local function record(source)
+    local professions = { [BS] = { name = "Blacksmithing", primary = false, read = true } }
+    return { source = source, importedAt = 5, enabled = true, realms = {}, professions = professions, recipes = {} }
+  end
+  for _, case in ipairs({ { "forever", "import", true }, { "forever", "local", nil }, { "retail", "import", nil } }) do
+    local flavor, source, unsure = case[1], case[2], case[3]
+    local label = flavor .. " " .. source
+    local ProfessionList, Defaults = load(flavor)
+    local db = Defaults.Db()
+    db.characters[CHAR] = record(source)
+    db.characters["Alt"] = record("import")
+    local state = ProfessionsRetail.install({ slots = partial })
+    ProfessionList.Refresh(db, CHAR)
+    Assert.equal(db.characters[CHAR].professions[BS].unsure, unsure, label .. ", a partial read")
+    state.slots = both
+    ProfessionList.Refresh(db, CHAR)
+    Assert.equal(db.characters[CHAR].professions[BS].unsure, unsure, label .. ", kept by the full read")
+    Assert.equal(db.characters[CHAR].professions[ENCH].unsure, nil, label .. ", a new profession is unread, not unsure")
+    Assert.equal(db.characters["Alt"].professions[BS].unsure, nil, label .. ", another character")
+    db.characters[CHAR].professions[BS].unsure = nil -- its window was walked
+    ProfessionList.Refresh(db, CHAR)
+    Assert.equal(db.characters[CHAR].professions[BS].unsure, nil, label .. ", set once")
+
+    db.characters[CHAR] = record(source)
+    ProfessionList.Refresh(db, CHAR)
+    Assert.equal(db.characters[CHAR].professions[BS].unsure, unsure, label .. ", a full read")
+  end
+end
+
 return function()
   testSavesClass()
   testPlayedImportBecomesLocal()
+  testPlayedImportIsInDoubt()
   for _, flavor in ipairs({ "retail", "forever" }) do
     local ProfessionList, Defaults = load(flavor)
     local db = Defaults.Db()
