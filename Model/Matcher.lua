@@ -129,15 +129,29 @@ local function needsSkillUp(i, lower)
 end
 
 -- "Anything you need": whether the "need" at tokens[i] is the reader's, in a crafter's offer. Not across
--- punctuation. "What you need" and "if you need" are a customer's words too.
+-- punctuation. "What you need" and "if you need" are a customer's words too, and so is "whatever you need"
+-- with what a customer does about it: "i have ...", "i'll get you ...", "... i have".
 local offeredAll = { anything = true, whatever = true }
+local bringsWords = CannotMakeWords.Set([[have got bring bringing give giving pay paying tip tipping provide supply send sending get getting
+  buy farm mail]])
+
+-- Whether a customer has or brings the "anything" at tokens[at] (then "you need", which ends at tokens[last]).
+local function isBrought(at, last)
+  local owns = tokens[last + 2] == "have" or tokens[last + 2] == "got"
+  if owns and tokens[last + 1] == "i" and not (BreakBefore(last + 1) or BreakBefore(last + 2)) then
+    return true
+  end
+  local receiver = tokens[at - 1]
+  local verbAt = (receiver == "you" or receiver == "u") and at - 2 or at - 1
+  return bringsWords[tokens[verbAt]] == true and not BreakBefore(at) and (verbAt == at - 1 or not BreakBefore(at - 1))
+end
 
 local function offersAnything(i)
   local reader = tokens[i - 1]
   if tokens[i] ~= "need" or not (reader == "you" or reader == "u") or not offeredAll[tokens[i - 2]] then
     return false
   end
-  return not (BreakBefore(i - 1) or BreakBefore(i))
+  return not (BreakBefore(i - 1) or BreakBefore(i) or isBrought(i - 2, i))
 end
 
 -- "Need 3 tanks 3 healers", "looking for healers": whether the intent word at tokens[i] asks for

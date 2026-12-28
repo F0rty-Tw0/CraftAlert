@@ -88,6 +88,21 @@ local function testIntentAndAds()
   expect(ns, "anything you need? i need fiery weapon", "item:enchant weapon - fiery weapon", "a need after it")
   expect(ns, "fiery weapon, tell me what you need", "item:enchant weapon - fiery weapon", "a customer about mats")
   expect(ns, "bring anything, you need fiery weapon", "item:enchant weapon - fiery weapon", "two thoughts")
+  -- ... but a customer who has, brings or pays it is no crafter.
+  for _, line in ipairs({
+    "can someone do fiery weapon? i have whatever you need",
+    "fiery weapon pls, i got anything u need",
+    "I'll bring whatever you need for fiery weapon",
+    "can someone do fiery weapon, paying whatever you need",
+    "fiery weapon pls, i can get you whatever you need",
+    "fiery weapon pls, anything you need i have",
+  }) do
+    expect(ns, line, "item:enchant weapon - fiery weapon", "a customer's offer")
+  end
+  expect(ns, "fiery weapon, mats i have. anything you need", "stop:intent", "two thoughts")
+  expect(ns, "fiery weapon, i give you, anything you need", "stop:intent", "two thoughts")
+  expect(ns, "fiery weapon, anything you need. i have mats", "stop:intent", "two thoughts")
+  expect(ns, "fiery weapon, can make anything you need", "stop:intent", "a crafter's verb")
   expect(ns, "I can craft fiery weapon if you need, pst", "stop:blocker", "can craft + pst")
   expect(ns, "can craft fiery weapon if you need", "item:enchant weapon - fiery weapon", "can craft without pst")
   expect(ns, "LF fiery weapon PST", "item:enchant weapon - fiery weapon", "pst alone")
