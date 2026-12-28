@@ -14,6 +14,7 @@ local StatSlot = ns.StatSlot or require("CraftAlert.Model.StatSlot")
 local TypoPass = ns.TypoPass or require("CraftAlert.Model.TypoPass")
 local Candidates = ns.MatchCandidates or require("CraftAlert.Model.MatchCandidates")
 local WordGroups = ns.WordGroups or require("CraftAlert.Model.WordGroups")
+local CannotMake = ns.CannotMake or require("CraftAlert.Model.CannotMake")
 
 -- Hot path, spec §6.3 steps 1-4: gate, prefilter + tokenize, intent, match. Reads only the
 -- index (never CraftAlertDB or settings), calls no Blizzard API but issecretvalue (except one
@@ -468,6 +469,9 @@ local function matchText(text)
     return stop("nomatch")
   end
   Candidates.Finish()
+  if index.cannot ~= nil and CannotMake.Judge(index, result) then
+    return stop("cannotMake")
+  end
   Matcher.lastStop = "match"
   return result
 end

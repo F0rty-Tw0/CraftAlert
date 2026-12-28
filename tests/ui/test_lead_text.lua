@@ -50,6 +50,7 @@ local function testText()
   Assert.equal(S("blocker"), "No match: it reads like a crafter's ad, or has a blocked word")
   Assert.equal(S("nomatch"), "No match: nothing in it that you can craft. An alt on another realm is off until turned on in Settings > Crafters")
   Assert.equal(S("noIndex"), "No match: the word list is not built yet, try /reload")
+  Assert.equal(S("cannotMake"), "No alert: it asks only for recipes none of your enabled characters can make")
   Assert.equal(S("weird"), "No match (weird)")
   Wow.reset()
 end

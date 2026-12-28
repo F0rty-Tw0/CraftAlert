@@ -1,5 +1,6 @@
 local Wow = require("tests.helpers.wow")
 local Fixture = require("tests.helpers.matcher_fixture")
+local Book = require("tests.helpers.cannot_make_fixture")
 
 -- §6.3 step 4.4 (wordIndex words) and the §6.4 ambiguous words, through Matcher.Match.
 local ENCH, BS, TAILOR, LW = Fixture.ENCH, Fixture.BS, Fixture.TAILOR, Fixture.LW
@@ -384,6 +385,47 @@ local function testTrinketByNameOnly()
   expect(ns, "LF silk charm", "item:950")
 end
 
+-- .claude/rules/matcher-adjacent-words.md, for the cannot-make check: back, hand, ring and head explain
+-- nothing next to a want nobody can make, except in four whole phrases without punctuation inside.
+-- "have" and "all" need their "mats" the same way, "main" and "1" their "hand", and "has" its "who".
+local function testEverydayWordsNextToAnUnmakeableWant()
+  local ns, db = Book.load()
+  Book.start(ns, db)
+  local silent, alert = "stop:cannotMake", "profession:" .. ENCH
+  for _, case in ipairs({
+    { "back in 5", silent },
+    { "back in 5m", silent },
+    { "back, in 5", alert },
+    { "back in, 5", alert },
+    { "back", alert },
+    { "ring me", silent },
+    { "ring, me", alert },
+    { "ring", alert },
+    { "hand over", silent },
+    { "hand, over", alert },
+    { "hand", alert },
+    { "come to you", silent },
+    { "come, to you", alert },
+    { "come to, you", alert },
+    { "head", alert },
+    { "hood", alert },
+    { "have mats", silent },
+    { "have, mats", alert },
+    { "all mats", silent },
+    { "all, mats", alert },
+    { "main hand", silent },
+    { "main-hand", silent },
+    { "main, hand", alert },
+    { "1 hand", silent },
+    { "1. hand", alert },
+    { "who has", silent },
+    { "who, has", alert },
+  }) do
+    expect(ns, "LF enchanter crusader " .. case[1], case[2])
+    expect(ns, "LF enchanter crusader, " .. case[1], case[2])
+  end
+end
+
 return function()
   testWordIndex()
   testBackIsCloak()
@@ -402,5 +444,6 @@ return function()
   testProfessionTieBreak()
   testSixWordCap()
   testEnchantingNarrowing()
+  testEverydayWordsNextToAnUnmakeableWant()
   Wow.reset()
 end
