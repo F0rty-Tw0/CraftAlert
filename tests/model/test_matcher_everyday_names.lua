@@ -22,7 +22,35 @@ local function everydayIndex(ns)
   ns.Matcher.SetIndex(ns.Index.Build(db, db.settings, { ownKey = "Me-Realm" }))
 end
 
+-- Everyday words one letter away from a recipe's word are no typos of it.
+local function testEverydayNeighbours()
+  local ns = Fixture.load()
+  local db = ns.Defaults.Db()
+  db.characters["Ench-Realm"] = character({ ENCH }, {
+    [1] = { name = "Enchant Boots - Speed", prof = ENCH },
+    [2] = { name = "Enchant Chest - Stats", prof = ENCH },
+    [3] = { name = "Enchant Gloves - Skinning", prof = ENCH },
+  })
+  ns.Matcher.SetIndex(ns.Index.Build(db, db.settings, { ownKey = "Me-Realm" }))
+  for _, line in ipairs({
+    "LF enchanter, will spend 5g",
+    "LF enchanter for my steed",
+    "LF enchanter, state your price",
+    "LF ench, status?",
+    "LF enchanter, starts now",
+    "LF enchanter who stays, back in 5",
+    "LF enchanter who stays back",
+    "LF enchanter for spinning",
+  }) do
+    expect(ns, line, "profession:" .. ENCH)
+  end
+  expect(ns, "LF enchanter speeed", "item:enchant boots - speed")
+  expect(ns, "LF ench chest 4 states", "item:enchant chest - stats", "a likely typo of stats")
+  expect(ns, "LF enchanter skining", "item:enchant gloves - skinning")
+end
+
 return function()
+  testEverydayNeighbours()
   local ns = Fixture.load()
   everydayIndex(ns)
   for _, line in ipairs({

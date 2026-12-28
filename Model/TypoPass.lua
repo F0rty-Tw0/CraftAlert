@@ -134,9 +134,14 @@ local function nearest(token, length, byLength)
   return tokenHitCount
 end
 
--- Not an intent, stat, slang or profession word, and 5+ letters.
+-- Everyday words one letter away from a recipe's word (Speed, Stats, Skinning). "States" and "stars" are left
+-- out, as likely typos of "stats".
+local everyday = { spend = true, steed = true, state = true, status = true, starts = true, stays = true, spinning = true }
+
+-- Not an intent, stat, slang, profession or everyday word, and 5+ letters.
 local function eligible(index, token, length)
   return length >= MIN_LETTERS
+    and not everyday[token]
     and not index.intentSet[token]
     and not statWords[token]
     and not slangWords[token]
