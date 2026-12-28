@@ -254,7 +254,126 @@ local function testAtBefore()
   Assert.equal(Tokenizer.AtBefore(1), false, "empty line")
 end
 
+-- "+30 sp" and "spell power +30" (spec 2026-12-27-cannot-make 7.3): JoinedBefore(k) says only spaces
+-- and one "+" or ":" sit between tokens k - 1 and k; OpenBefore(k) says the gap before token k, or
+-- the line start for k = 1, holds only spaces and + ( , . ! ? : -.
+local function testJoinedAndOpenBefore()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    -- line, token index, joined, open
+    { "spell power 30", 3, true, true },
+    { "spell power +30", 3, true, true },
+    { "spell power: 30", 3, true, true },
+    { "spell power, 30", 3, false, true },
+    { "spell power ++30", 3, false, true },
+    { "spell power (30", 3, false, true },
+    { "1/30 sp", 2, false, false },
+    { "sp ~30", 2, false, false },
+    { "sp |cffffffff30", 2, false, false },
+    { "+30 sp", 1, false, true },
+    { "~30 sp", 1, false, false },
+    { "30 sp", 0, false, false },
+    { "30 sp", 3, false, false },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    local label = case[1] .. " at " .. case[2]
+    Assert.equal(Tokenizer.JoinedBefore(case[2]), case[3], "joined: " .. label)
+    Assert.equal(Tokenizer.OpenBefore(case[2]), case[4], "open: " .. label)
+  end
+end
+
+-- "1% crit" (spec 2026-12-27-cannot-make 7.3): PercentAfter(k) says a "%" touches token k. The digits
+-- after a decimal point are only the end of a number.
+local function testPercentAfter()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    { "1% crit", 1, true },
+    { "1% crit", 2, false },
+    { "crit 1%", 2, true },
+    { "crit +1%", 2, true },
+    { "1 % crit", 1, false },
+    { "0.1% crit", 1, false },
+    { "0.1% crit", 2, false },
+    { ".1% crit", 1, false },
+    { "1", 1, false },
+    { "1%", 0, false },
+    { "1%", 2, false },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    Assert.equal(Tokenizer.PercentAfter(case[2]), case[3], case[1] .. " at " .. case[2])
+  end
+end
+
+-- "-2% threat" (spec 2026-12-27-cannot-make 7.3): HyphenBefore(k) says a hyphen sits in the gap before
+-- token k; MinusBefore(k) says it touches token k and not the token before.
+local function testHyphenAndMinusBefore()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    -- line, token index, hyphen, minus
+    { "-2% threat", 1, true, true },
+    { "-2% threat", 2, false, false },
+    { "- 2% threat", 1, true, false },
+    { "2% threat - cloak", 1, false, false },
+    { "threat -2%", 2, true, true },
+    { "threat: (-2%", 2, true, true },
+    { "threat - +2%", 2, true, false },
+    { "2%-threat", 2, true, true },
+    { "off-hand", 2, true, false },
+    { "gloves - threat", 2, true, false },
+    { "gloves threat", 2, false, false },
+    { "-2%", 0, false, false },
+    { "-2%", 2, false, false },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    local label = case[1] .. " at " .. case[2]
+    Assert.equal(Tokenizer.HyphenBefore(case[2]), case[3], "hyphen: " .. label)
+    Assert.equal(Tokenizer.MinusBefore(case[2]), case[4], "minus: " .. label)
+  end
+end
+
+-- "crusader & 2h" (spec 2026-12-27-cannot-make 7.2): SignBefore(k) gives the first "&", "+" or "/" in
+-- the gap before token k, and whether it touches the token.
+local function testSignBefore()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    -- line, token index, sign, touches
+    { "crusader & 2h", 2, "&", false },
+    { "crusader/2h", 2, "/", true },
+    { "crusader +2h", 2, "+", true },
+    { "crusader, + 2h", 2, "+", false },
+    { "crusader / +2h", 2, "/", false },
+    { "+30 sp", 1, "+", true },
+    { "+30 sp", 2, nil, nil },
+    { "crusader 2h & threat", 2, nil, nil },
+    { "crusader, 2h", 2, nil, nil },
+    { "& 2h", 0, nil, nil },
+    { "2h &", 2, nil, nil },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    local label = case[1] .. " at " .. case[2]
+    local sign, touches = Tokenizer.SignBefore(case[2])
+    Assert.equal(sign, case[3], "sign: " .. label)
+    Assert.equal(touches, case[4], "touches: " .. label)
+  end
+end
+
+-- Links that leave nothing in the buffers are counted, and the next line starts at zero.
+local function testSkippedLinks()
+  local Tokenizer = load()
+  local spell, trade = "|hspell:7418|h[minor health]|h", "|htrade:player-1-1:7411:333|h[enchanting]|h"
+  local item, enchant = "|hitem:2575|h[red linen shirt]|h", "|henchant:7418|h[minor health]|h"
+  for _, case in ipairs({ { spell, 1 }, { spell .. " " .. trade, 2 }, { item .. " " .. enchant, 0 }, { "crusader |r||", 0 } }) do
+    Tokenizer.Tokenize("lf " .. case[1])
+    Assert.equal(Tokenizer.skippedLinks, case[2], case[1])
+  end
+end
+
 return function()
+  testJoinedAndOpenBefore()
+  testPercentAfter()
+  testHyphenAndMinusBefore()
+  testSignBefore()
+  testSkippedLinks()
   testAtBefore()
   testBreakBefore()
   testTokenCap()

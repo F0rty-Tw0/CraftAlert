@@ -11,12 +11,13 @@ end
 -- Forever, named "[Profession: Name]") give their normalized name plus, per link name, the
 -- spell ID (linkIDs) and the text after the first colon (linkTails). Link data and link text
 -- never become tokens, so a linked "[Thunderbrow Ring]" does not read as "ring". Other link
--- types (battle pets, spells, ...) and other escapes leave nothing behind.
+-- types (battle pets, spells, ...) leave only a count, skippedLinks; other escapes leave nothing behind.
 local Tokenizer = {}
 
 local find = string.find
 local strLower = string.lower
 local byte = string.byte
+local sub = string.sub
 local concat = table.concat
 local tonumber = tonumber
 local ipairs = ipairs
@@ -30,6 +31,9 @@ local WORD_CAPTURE = "(" .. WORD .. ")" -- find hands back the token: no sub cal
 local SPACES = "^%s*" -- anchored, so BreakBefore reads only the gap between two tokens
 local HYPHEN_SPACES = "^%-?%s*" -- always matches: one optional hyphen, then spaces
 local AT_GAP = "^%s*@%s*" -- one `@` between optional spaces (AtBefore)
+local JOINED_GAP = "^%s*[+:]?%s*" -- always matches (JoinedBefore)
+local OPEN_GAP = "^[%s+(,.!?:%-]*" -- always matches (OpenBefore)
+local SIGN = "[&+/]" -- (SignBefore)
 local ITEM_LINK = "^|hitem:(%d+)"
 local ENCHANT_LINK = "^|henchant:(%d*)"
 local ANY_LINK = "^|h%a+:"
@@ -38,6 +42,7 @@ local HUGE = math.huge
 
 local BYTE_A, BYTE_C, BYTE_H, BYTE_K = 97, 99, 104, 107
 local BYTE_N, BYTE_R, BYTE_T, BYTE_BAR = 110, 114, 116, 124
+local BYTE_PERCENT, BYTE_HYPHEN, BYTE_DOT = 37, 45, 46
 -- Escapes that span to a closing code of the same letter: textures, atlases, protected names.
 local PAIRED_CLOSER = { [BYTE_T] = "|t", [BYTE_A] = "|a", [BYTE_K] = "|k" }
 -- Two-byte escapes: color reset, newline, a literal pipe.
@@ -61,9 +66,10 @@ Tokenizer.linkTails = linkTails
 Tokenizer.tokenCount = 0
 Tokenizer.itemCount = 0
 Tokenizer.linkNameCount = 0
+Tokenizer.skippedLinks = 0 -- links that are neither item nor enchant (spell, quest, trade, ...)
 
 -- Per-call state, module-level so the helpers below need no closures.
-local count, items, names = 0, 0, 0
+local count, items, names, skipped = 0, 0, 0, 0
 local lastCount, lastItems, lastNames = 0, 0, 0
 local linkEnd = nil -- position of the open named link's closing `|h`
 local linkFirst = 0 -- first token index of the open named link's text
@@ -148,6 +154,7 @@ local function link(s, p)
   else
     local _, _, spellID = find(s, ENCHANT_LINK, p)
     if not spellID then
+      skipped = skipped + 1
       return textEnd + 2
     end
     linkID = tonumber(spellID) or false
@@ -195,11 +202,12 @@ local function finish()
   Tokenizer.tokenCount = count
   Tokenizer.itemCount = items
   Tokenizer.linkNameCount = names
+  Tokenizer.skippedLinks = skipped
 end
 
 -- Fills the buffers from lowercase text; returns the token count.
 function Tokenizer.Tokenize(lower)
-  count, items, names, linkEnd, line = 0, 0, 0, nil, lower
+  count, items, names, skipped, linkEnd, line = 0, 0, 0, 0, nil, lower
   local afterEnd = #lower + 1
   local i = 1
   local bar = find(lower, "|", 1, true) or afterEnd
@@ -273,15 +281,84 @@ function Tokenizer.BreakBefore(k, hyphenJoins)
   return gapEnd + 1 < starts[k]
 end
 
+-- Where the gap before token k of the last line starts: after token k - 1, or at the line start for
+-- k = 1. → nil when there is no token k.
+local function gapStartOf(k)
+  if k < 1 or k > count then
+    return nil
+  end
+  return k == 1 and 1 or starts[k - 1] + #tokens[k - 1]
+end
+
 -- City mention "LF ench @SW": whether the only non-space text between token k - 1 (or the line
 -- start, for k = 1) and token k of the last line is one `@`.
 function Tokenizer.AtBefore(k)
+  local gapStart = gapStartOf(k)
+  if not gapStart then
+    return false
+  end
+  local _, gapEnd = find(line, AT_GAP, gapStart)
+  return gapEnd ~= nil and gapEnd + 1 == starts[k]
+end
+
+-- "spell power +30": whether only spaces and at most one "+" or ":" sit between tokens k - 1 and
+-- k of the last line, so the two read as one want. Never before the first token.
+function Tokenizer.JoinedBefore(k)
+  if k <= 1 or k > count then
+    return false
+  end
+  local _, gapEnd = find(line, JOINED_GAP, starts[k - 1] + #tokens[k - 1])
+  return gapEnd + 1 == starts[k]
+end
+
+-- "(+30 sp": whether the gap before token k (from the line start, for k = 1) holds only spaces and
+-- + ( , . ! ? : -, so a number there stands alone. "1/30" and "~30" do not, nor does one after an
+-- escape or a link.
+function Tokenizer.OpenBefore(k)
+  local gapStart = gapStartOf(k)
+  if not gapStart then
+    return false
+  end
+  local _, gapEnd = find(line, OPEN_GAP, gapStart)
+  return gapEnd + 1 == starts[k]
+end
+
+-- "1%": whether a "%" stands right after token k of the last line. Not for the digits after a
+-- decimal point: the "1" of "0.1%" is no 1%.
+function Tokenizer.PercentAfter(k)
   if k < 1 or k > count then
     return false
   end
-  local gapStart = k == 1 and 1 or starts[k - 1] + #tokens[k - 1]
-  local _, gapEnd = find(line, AT_GAP, gapStart)
-  return gapEnd ~= nil and gapEnd + 1 == starts[k]
+  local first = starts[k]
+  return byte(line, first + #tokens[k]) == BYTE_PERCENT and byte(line, first - 1) ~= BYTE_DOT
+end
+
+-- "- 2%": whether a hyphen sits anywhere in the gap before token k (from the line start, for k = 1),
+-- so a number there may be a negative one.
+function Tokenizer.HyphenBefore(k)
+  local gapStart = gapStartOf(k)
+  local at = gapStart and find(line, "-", gapStart, true)
+  return at ~= nil and at < starts[k]
+end
+
+-- "crusader & 2h": the first "&", "+" or "/" in the gap before token k (from the line start, for
+-- k = 1). → the sign and whether it touches token k ("+30"); or nil.
+function Tokenizer.SignBefore(k)
+  local gapStart = gapStartOf(k)
+  local at = gapStart and find(line, SIGN, gapStart)
+  if not at or at >= starts[k] then
+    return nil
+  end
+  return sub(line, at, at), at + 1 == starts[k]
+end
+
+-- "-threat": whether a hyphen touches token k but not the token before it, so it reads as a minus.
+-- "off-hand" and "gloves - threat" have none.
+function Tokenizer.MinusBefore(k)
+  if k < 1 or k > count or byte(line, starts[k] - 1) ~= BYTE_HYPHEN then
+    return false
+  end
+  return k == 1 or starts[k - 1] + #tokens[k - 1] < starts[k] - 1
 end
 
 ns.Tokenizer = Tokenizer
