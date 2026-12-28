@@ -65,6 +65,7 @@ local BARE = {
   "LF fiery x2, core hound tonight", -- punctuation behind the count
   "core hound tonight, 2 fiery wtb",
   "LF fiery 2, x core hounds",
+  "LF fiery 2 x pst",
   "LF fieryx2",
   "WTB fiery5g",
   -- Everyday words that are slots too, further on in the line.
@@ -82,6 +83,17 @@ local function testBareWord()
     "LF enchanter fiery",
     "LF fiery on my sword",
     "LF fiery axe",
+    -- Two of them.
+    "LF fiery weapons",
+    "LF fiery x2 weapons",
+    "LF fiery 2 weapons",
+    "LF fiery x2 swords",
+    "LF fiery swords, back in 5",
+    "LF fiery swords back in 5",
+    "LF fiery axes",
+    "LF fiery maces",
+    "LF fiery staves",
+    "LF fiery polearms",
     "LF 1h fiery",
     "LF fiery on main hand",
     "LF fiery main-hand",
@@ -131,6 +143,9 @@ local function testOtherFieryThings()
   expectAll(ns, "stop:nomatch", {
     "WTB 10 fiery",
     "LF fiery 80",
+    "LF x fiery",
+    "LF fiery war axes",
+    "LF fiery bows", -- no enchant for a melee weapon
     "need 2 fiery core",
     "LF fiery 3 core",
     "LF fiery x2 core",
@@ -143,7 +158,7 @@ local function testOtherFieryThings()
   Assert.equal(Fixture.why(result), "lf+minor speed+lesser deflection")
   expectAll(ns, "profession:" .. TAILOR, { "LF fiery bagx2" })
   expectAll(ns, "stop:intent", { "enchanter, fiery, somebody told me" })
-  expectAll(ns, "profession:" .. TAILOR, { "LF fiery bag", "LF fiery bags", "LF tailor fiery" })
+  expectAll(ns, "profession:" .. TAILOR, { "LF fiery bag", "LF fiery bags", "LF fiery, also need bags", "LF tailor fiery" })
   expectAll(ns, "item:601", { "LF fiery cord" })
 end
 

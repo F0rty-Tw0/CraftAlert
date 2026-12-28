@@ -20,6 +20,8 @@ local tokens, BreakBefore = Tokenizer.tokens, Tokenizer.BreakBefore
 local slotClass = CannotMakeWords.slotClass
 
 local weaponClass = { weapon = true, ["1h"] = true, ["2h"] = true, blade = true, offhand = true }
+-- Two of them, which slotClass leaves out. No bow, gun or wand: the enchant goes on none of those.
+local meleeWeapons = { weapons = true, swords = true, axes = true, maces = true, staves = true, polearms = true }
 local joining = { ["and"] = true, ["or"] = true, onto = true, main = true, off = true }
 
 -- Whether the word at tokens[k], next to "fiery", leaves it the enchant: no word at all, an enchanting word,
@@ -29,6 +31,7 @@ local function isBeside(index, k)
   return token == nil
     or joining[token] == true
     or weaponClass[slotClass[token]] == true
+    or meleeWeapons[token] == true
     or index.professionWords[token] ~= nil
     or Talk.AsksNothing(index, k) ~= nil
 end
