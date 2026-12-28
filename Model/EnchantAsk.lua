@@ -336,13 +336,21 @@ local function handBeside(k)
   return k > 2 and not BreakBefore(k, true) and HandPair(k - 2) or HandPair(k + 1)
 end
 
--- Whether the "back" at tokens[k] is the cloak: "+5 agi to back", not "5 agi on, back soon", "back in 5" or
--- "60 armor back".
+local owners, enchantingWords = set("my the"), set("enchant enchants enchantment enchantments ench")
+
+-- Whether the "back" at tokens[k] is the cloak: "+5 agi to back", "5 agi enchant on my back", not "5 agi on, back
+-- soon", "back in 5" or "60 armor back".
 local function isCloak(k)
-  if not backLinks[tokens[k - 1]] or tokens[k + 1] == "in" or BreakBefore(k) or BreakBefore(k - 1) then
+  local link = owners[tokens[k - 1]] and not BreakBefore(k) and k - 1 or k
+  link = link - 1
+  if not backLinks[tokens[link]] or tokens[k + 1] == "in" or BreakBefore(link + 1) or BreakBefore(link) then
     return false
   end
-  local _, _, n = amountEndingAt(k - 2)
+  local last = link - 1
+  if enchantingWords[tokens[last]] and not BreakBefore(last) then
+    last = last - 1
+  end
+  local _, _, n = amountEndingAt(last)
   return n ~= nil
 end
 
@@ -363,6 +371,20 @@ local function slotAt(k)
   return not weaponNouns[token] and class or nil, k
 end
 
+-- "LF armor to shield", "armor shield", "shield armor": an "armor" without an amount is a stat only beside a
+-- shield, or with a linking word before a cloak. "Armor cloak" and "cloth armor to cloak" are gear. The callers
+-- look the word at tokens[k] up in armorWords first, as most lines have none there.
+local armorWords, armorKinds = set("armor armour"), set("plate mail chain leather cloth silk")
+
+local function isArmorBefore(k, slotFirst)
+  local class = slotClass[tokens[slotFirst]]
+  return not armorKinds[tokens[k - 1]] and (class == "shield" or (class == "cloak" and k < slotFirst - 1))
+end
+
+local function isArmorBehind(k, slotLast)
+  return k == slotLast + 1 and slotClass[tokens[slotLast]] == "shield" and not goods[tokens[k + 1]]
+end
+
 -- Where the last askFor stopped before and behind its slot: the first words that are none of reach.
 local stopBefore, stopBehind = 0, 0
 
@@ -379,6 +401,8 @@ local function askFor(first, last)
     return nil
   elseif from and isJoined(k, first) then
     return from, k, stat, n, false
+  elseif armorWords[tokens[k]] and isArmorBefore(k, first) and isJoined(k, first) then
+    return k, k, "armor", nil, false
   end
   k = last + 1
   while reach[tokens[k]] do
@@ -389,6 +413,8 @@ local function askFor(first, last)
   to, stat, n = amountStartingAt(k)
   if to and isJoined(last, k) then
     return k, to, stat, n, true
+  elseif armorWords[tokens[k]] and isArmorBehind(k, last) and isJoined(last, k) then
+    return k, k, "armor", nil, true
   end
   return nil
 end
