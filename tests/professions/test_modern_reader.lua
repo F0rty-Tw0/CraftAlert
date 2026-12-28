@@ -2,6 +2,7 @@ local Assert = require("tests.helpers.assert")
 local Wow = require("tests.helpers.wow")
 local Fresh = require("tests.helpers.fresh")
 local Fixture = require("tests.helpers.matcher_fixture")
+local CatalogFixture = require("tests.helpers.catalog_fixture")
 local ProfessionsRetail = require("tests.helpers.professions_retail")
 
 local BS, ENCH, COOKING = 164, 333, 185
@@ -36,6 +37,7 @@ local function setup(flavor)
   local ProfessionList = Fresh.require("Professions.ProfessionList")
   Fresh.require("Professions.BindLookup")
   Fresh.require("Professions.RecipeStore")
+  CatalogFixture.load(ns)
   Fresh.require("Professions.ReadJob")
   queued = {}
   Fresh.require("Professions.QualityReach").Queue = function(recipeIDs)
