@@ -128,6 +128,18 @@ local function needsSkillUp(i, lower)
   return isOwn and not offersSkillUp(lower)
 end
 
+-- "Anything you need": whether the "need" at tokens[i] is the reader's, in a crafter's offer. Not across
+-- punctuation. "What you need" and "if you need" are a customer's words too.
+local offeredAll = { anything = true, whatever = true }
+
+local function offersAnything(i)
+  local reader = tokens[i - 1]
+  if tokens[i] ~= "need" or not (reader == "you" or reader == "u") or not offeredAll[tokens[i - 2]] then
+    return false
+  end
+  return not (BreakBefore(i - 1) or BreakBefore(i))
+end
+
 -- "Need 3 tanks 3 healers", "looking for healers": whether the intent word at tokens[i] asks for
 -- players of a raid, whose loot rules may name a bag. One role without a number says too little: "LF
 -- tank enchants". A high number is an amount: "55 heals on weapon". Not across punctuation.
@@ -195,7 +207,7 @@ local function intentStop(lower)
   hasHours, hasNonGear, isOffer = false, false, nil
   for i = 1, tokenCount do
     local token = tokens[i]
-    if intent == nil and intentSet[token] and not needsSkillUp(i, lower) then
+    if intent == nil and intentSet[token] and not needsSkillUp(i, lower) and not offersAnything(i) then
       if asksForPlayers(i) then
         playersIntent = playersIntent or token
       else
