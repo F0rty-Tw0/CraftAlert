@@ -170,5 +170,19 @@ for _, words in pairs(Slang.weapons) do
 end
 addWords(Slang.containers)
 
+-- Misspelled slot, stat, rank and craft words -> the word meant, read as that word everywhere (Matcher). A
+-- fixed list of what customers really wrote, not a typo search: "boats" and "chess" are one letter away
+-- from a slot too (user ruling 2026-12-28). No key may be a word of its own.
+Slang.misspelled = {
+  cloack = "cloak",
+  shiled = "shield",
+  leggeings = "leggings",
+  iint = "int",
+  greaater = "greater",
+  erchant = "enchant",
+  enchater = "enchanter",
+  encanther = "enchanter",
+}
+
 ns.Slang = Slang
 return Slang

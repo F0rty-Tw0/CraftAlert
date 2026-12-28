@@ -85,7 +85,11 @@ local linkItem = false -- the open item link's item ID
 local linkColon = nil -- position of the first colon in the open enchant or spell link's text
 local line = "" -- the lowercase text of the last Tokenize call (BreakBefore)
 
--- Replaces the intent list (lowercased here, once, so Scan never lowercases a word).
+-- Parts of the requests that need no intent word (RequestWords): a line without one of these is none.
+local requestHints = { "some", "how much", "price", "buying", "searching", "seeking", "lfg", "can you", "can u", "ould you", "ould u" }
+
+-- Replaces the intent list (lowercased here, once, so Scan never lowercases a word). The parts of
+-- RequestWords' requests come behind it.
 function Tokenizer.Configure(intentWords)
   local n = 0
   for _, word in ipairs(intentWords) do
@@ -94,13 +98,17 @@ function Tokenizer.Configure(intentWords)
       intents[n] = strLower(word)
     end
   end
+  for _, hint in ipairs(requestHints) do
+    n = n + 1
+    intents[n] = hint
+  end
   for k = n + 1, intentCount do
     intents[k] = nil
   end
   intentCount = n
 end
 
--- Lowercases once; the lowercase text when some intent word occurs in it as a plain substring.
+-- Lowercases once; the lowercase text when some intent word or request hint occurs in it as a plain substring.
 function Tokenizer.Scan(text)
   local lower = strLower(text)
   for k = 1, intentCount do
@@ -265,6 +273,17 @@ function Tokenizer.Tokenize(lower)
   end
   finish()
   return count
+end
+
+-- Reads token k as word: in the kept line too, since BreakBefore and the functions below count the bytes of the
+-- tokens there. Builds a string, so only for the rare misspelled word.
+function Tokenizer.Correct(k, word)
+  local first, typed = starts[k], tokens[k]
+  line = sub(line, 1, first - 1) .. word .. sub(line, first + #typed)
+  tokens[k] = word
+  for later = k + 1, count do
+    starts[later] = starts[later] + #word - #typed
+  end
 end
 
 -- The last line's tokens joined by one space: every run of non-word characters collapsed, no edge
