@@ -6,15 +6,16 @@ end
 local EventRouter = ns.EventRouter or require("CraftAlert.Core.EventRouter")
 local Leads = ns.Leads or require("CraftAlert.Model.Leads")
 
--- Spec §8: daily counters { seen, greeted, replied, filled } in `db.ledger`, keyed by the local
--- date ("%Y-%m-%d"). "seen" counts new leads only: an update of a lead fires "change", not "new",
+-- Spec §8: daily counters { seen, greeted, replied, filled, silenced } in `db.ledger`, keyed by the
+-- local date ("%Y-%m-%d"). "seen" counts new leads only: an update of a lead fires "change", not "new",
 -- and the leads' own "seen" event (a lead viewed) is never counted. `/ca test` leads never count.
+-- "silenced" (Forever) is counted by Core/SilencedLines.lua.
 -- SavedState.Load drops the days older than 30.
 local Ledger = {}
 
 local SECONDS_PER_DAY = 24 * 60 * 60
 local NOON = 12 * 60 * 60
-local FIELDS = { seen = true, greeted = true, replied = true, filled = true }
+local FIELDS = { seen = true, greeted = true, replied = true, filled = true, silenced = true }
 
 ---@type table
 local db = nil
@@ -29,7 +30,7 @@ local function dayKey(at)
 end
 
 local function zeros()
-  local counters = { seen = 0, greeted = 0, replied = 0, filled = 0 }
+  local counters = { seen = 0, greeted = 0, replied = 0, filled = 0, silenced = 0 }
 
   return counters
 end
@@ -51,19 +52,19 @@ function Ledger.Add(field)
   EventRouter.CallAll(listeners)
 end
 
--- `key`'s counters as seen, greeted, replied, filled; zeros for a day without a record.
+-- `key`'s counters as seen, greeted, replied, filled, silenced; zeros for a day without a record.
 local function counts(key)
   local day = db and db.ledger[key]
   if day == nil then
-    return 0, 0, 0, 0
+    return 0, 0, 0, 0, 0
   end
-  return day.seen, day.greeted, day.replied, day.filled
+  return day.seen, day.greeted, day.replied, day.filled, day.silenced
 end
 
 -- A copy of `key`'s counters.
 local function read(key)
   local counters = zeros()
-  counters.seen, counters.greeted, counters.replied, counters.filled = counts(key)
+  counters.seen, counters.greeted, counters.replied, counters.filled, counters.silenced = counts(key)
   return counters
 end
 
@@ -71,7 +72,7 @@ function Ledger.Today()
   return read(dayKey(now()))
 end
 
--- Today's counters as seen, greeted, replied, filled, with no table made: the ledger line reads
+-- Today's counters as seen, greeted, replied, filled, silenced, with no table made: the ledger line reads
 -- them on every refresh.
 function Ledger.TodayCounts()
   return counts(dayKey(now()))
