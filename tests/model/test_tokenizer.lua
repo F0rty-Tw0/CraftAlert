@@ -331,6 +331,23 @@ local function testHyphenAndMinusBefore()
   end
 end
 
+-- "have mats + [link]": a link leaves no token, so a sign before the last one follows the last token.
+local function testSignAfterLast()
+  local Tokenizer = load()
+  local link = "|cff1eff00|hitem:22555::::::::60:::::|h[formula: crusader]|h|r"
+  local cases = {
+    ["have mats + " .. link] = true,
+    ["mats+" .. link] = true,
+    ["mats " .. link] = false,
+    ["a + b"] = false,
+    ["+ " .. link] = false,
+  }
+  for text, expected in pairs(cases) do
+    Tokenizer.Tokenize(text)
+    Assert.equal(Tokenizer.SignAfterLast(), expected, text)
+  end
+end
+
 -- "crusader & 2h" (spec 2026-12-27-cannot-make 7.2): SignBefore(k) gives the first "&", "+" or "/" in
 -- the gap before token k, and whether it touches the token.
 local function testSignBefore()
@@ -373,6 +390,7 @@ return function()
   testPercentAfter()
   testHyphenAndMinusBefore()
   testSignBefore()
+  testSignAfterLast()
   testSkippedLinks()
   testAtBefore()
   testBreakBefore()

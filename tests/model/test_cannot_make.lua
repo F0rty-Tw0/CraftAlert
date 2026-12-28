@@ -121,6 +121,116 @@ local function testWants()
   )
 end
 
+-- The item that teaches a recipe ("Formula: ...", "Pattern: ..."), linked or typed, asks for the recipe:
+-- judged as a link to the recipe itself (user complaint 2026-12-28).
+local function testRecipeItems()
+  local function item(name)
+    return "|cff1eff00|Hitem:22555::::::::60:::::|h[" .. name .. "]|h|r"
+  end
+  local ns = start()
+  expectAll(ns, {
+    { "S", "LF enchanter who got " .. item("Formula: Enchant Weapon - Spell Power") },
+    { "S", "LF enchanter who got [Formula: Enchant Weapon - Spell Power]" },
+    { "S", "LF enchanter " .. item("Formula: Enchant Weapon - Crusader") .. " have mats" },
+    { "S", "LF tailor " .. item("Pattern: Mooncloth Bag") },
+    { "S", "LF tailor who has pattern: mooncloth bag" },
+    { "A", "LF enchanter " .. item("Formula: Enchant Weapon - Fiery Weapon") }, -- known
+    { "A", "LF enchanter who got [Formula: Enchant Weapon - Fiery Weapon]" },
+    { "A", "LF enchanter " .. item("Formula: Enchant Bracer - Greater Agility") }, -- a better one is known
+    { "A", "LF tailor " .. item("Pattern: Runecloth Bag") }, -- known
+    { "A", "LF tailor " .. item("Formula: Enchant Weapon - Crusader") }, -- another profession's
+    { "A", "LF enchanter " .. item("Formula: Enchant Weapon - Nobody Listed It") },
+    { "A", "LF enchanter " .. item("Formula: Enchant Weapon - Crusader") .. item("Formula: Enchant Weapon - Fiery Weapon") },
+    { "A", "LF enchanter " .. item("Formula: Enchant Weapon - Spell Power") .. " for my staff" }, -- a known one fits a staff
+    { "A", "LF enchanter, have " .. item("Formula: Enchant Weapon - Crusader") }, -- may offer it
+    { "A", "LF enchanter, have formula crusader" },
+    { "A", "LF enchanter to learn " .. item("Formula: Enchant Weapon - Crusader") },
+    { "A", "LF enchanter with a formula" },
+    { "A", "LF enchanter crusader formula" }, -- the word after the name: no item name
+    { "A", "LF enchanter crusader formula pls" },
+    { "A", "LF enchanter formula for crusader" },
+    { "S", "im looking for an enchanter who has the " .. item("Formula: Enchant Weapon - Crusader") .. ", tip 10g" },
+    { "S", "LF enchanter with " .. item("Formula: Enchant Weapon - Crusader") .. ", my mats" },
+    { "S", "LF enchanter " .. item("Formula: Enchant Weapon - Crusader") .. ", mats ready" },
+    { "S", "LF enchanter with " .. item("Formula: Enchant Weapon - Crusader") .. ", my own mats" },
+    { "S", "any enchanter with " .. item("Formula: Enchant Weapon - Crusader") .. ", my materials" },
+    { "S", "LF enchanter crusader, mats, ready" }, -- names no item, and the line before it did
+    { "A", "LF enchanter " .. item("Crusader Enchant Weapon - Spell Power") }, -- its first word is no recipe word
+  })
+  for _, word in ipairs({ "recipe", "plans", "schematic", "design", "manual" }) do
+    expectAll(ns, { { "S", "LF tailor " .. word .. ": mooncloth bag" } })
+  end
+  -- The customer may hold or give the item: whoever learns it can serve them.
+  local crusader = item("Formula: Enchant Weapon - Crusader")
+  for _, line in ipairs({
+    "LF enchanter, i have the %s, tip 10g",
+    "LF enchanter, have my %s",
+    "LF enchanter, %s provided, tip 10g",
+    "LF enchanter, my %s",
+    "LF enchanter, mats and %s provided",
+    "LF enchanter, all mats and %s supplied",
+    "LF enchanter have mats and %s",
+    "LF enchanter have mats + %s",
+    "LF enchanter, own mats %s ready",
+    "LF enchanter, i can provide %s",
+    "LF enchanter crusader, %s provided",
+    "LF enchanter tipping %s",
+    "LF enchanter %s here",
+    "any enchanter want %s? 20g",
+    "any enchanters? free %s",
+    "LF enchanter, my mats, my %s",
+    "LF enchanter, my %s, mats ready", -- the word behind the item belongs to no word before it
+    "LF enchanter, i have my %s, mats ready",
+    "LF enchanter, my %s, own mats",
+    "LF enchanter, tip %s 10g",
+    "LF enchanter pls whisper u, got the %s", -- "u" asks nobody across the comma
+    "LF enchanter, i can come to you, have the %s",
+    "LF enchanter for crusader, have mats, %s", -- the craft is named, so the item may be what they bring
+    "LF enchanter crusader with %s",
+    "LF enchanter, %s for you",
+    "LF enchanter, the %s is for u",
+  }) do
+    expectAll(ns, {
+      { "A", (string.gsub(line, "%%s", crusader)) },
+      { "A", (string.gsub(line, "%%s", "formula: enchant weapon - crusader")) },
+    })
+  end
+  for _, word in ipairs({ "provide", "provided", "supplied", "ready", "rdy", "free", "here", "want", "wanting" }) do
+    expectAll(ns, { { "A", "LF enchanter, " .. crusader .. " " .. word } })
+  end
+  for _, word in ipairs({ "tip", "tips", "tipping", "pay", "paying" }) do
+    expectAll(ns, { { "A", "LF enchanter " .. word .. " " .. crusader }, { "S", "LF enchanter " .. crusader .. " " .. word .. " 10g" } })
+  end
+  expectAll(ns, { { "A", "LF tailor " .. item("Pattern: Mooncloth Bag") .. item("Mooncloth Bag") } }) -- craft and item, both linked
+  -- The word ends one thought, and the next one is an open request or a want.
+  expectAll(ns, {
+    { "A", "LF enchanter, with crusader formula, enchant weapon" },
+    { "A", "LF enchanter, all mats, crusader formula, enchant weapon" },
+    { "A", "LF enchanter have mats, formula, crusader" },
+    { "A", "LF tailor mooncloth bag pattern, felcloth bag" },
+  })
+  -- A second, open request behind the word.
+  expectAll(ns, {
+    { "A", "LF enchanter crusader or formula enchant weapon" },
+    { "A", "LF enchanter crusader / recipe enchant my weapon" },
+    { "A", "LF enchanter crusader with any formula enchant weapon" },
+  })
+  -- Muted is refused like unknown, also as an item.
+  ns = start(function(crafter)
+    crafter.recipes[FIERY].muted = true
+  end)
+  expectAll(ns, { { "S", "LF enchanter " .. item("Formula: Enchant Weapon - Fiery Weapon") } })
+  -- Two recipes of one name: the item may teach the +5 one, which the known +6 answers.
+  for low = 1, 2 do
+    local function agility(id, amount)
+      return { id, ENCH, "Enchant Bracer - Agility", "Permanently enchant bracers to increase agility by " .. amount .. ".", false }
+    end
+    local stats = { 3, ENCH, "Enchant Bracer - Greater Stats", "Permanently enchant bracers to increase all stats by 6.", true }
+    ns = start(nil, { agility(low, 5), agility(3 - low, 9), stats })
+    expectAll(ns, { { "A", "LF enchanter " .. item("Formula: Enchant Bracer - Agility") } })
+  end
+end
+
 -- Spec 7.3, the slot table: want +9 on `slot`, known +12 on `knownSlot`.
 local function testSlots()
   local function book(unlearned, known)
@@ -499,6 +609,7 @@ return function()
   testLineSets()
   testEveryKnownRecipe()
   testWants()
+  testRecipeItems()
   testSlots()
   testDoubtKeepsTheAlert()
   testSecondRequestAfterJoin()

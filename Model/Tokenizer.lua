@@ -352,6 +352,11 @@ function Tokenizer.SignBefore(k)
   return sub(line, at, at), at + 1 == starts[k]
 end
 
+-- "have mats + [link]": whether a sign follows the last token.
+function Tokenizer.SignAfterLast()
+  return count > 0 and find(line, SIGN, starts[count] + #tokens[count]) ~= nil
+end
+
 -- "-threat": whether a hyphen touches token k but not the token before it, so it reads as a minus.
 -- "off-hand" and "gloves - threat" have none.
 function Tokenizer.MinusBefore(k)

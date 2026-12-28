@@ -25,6 +25,9 @@ function CannotMakeWords.Set(text)
   return out
 end
 
+-- The first word of an item that teaches a recipe: "Formula: Enchant Weapon - Crusader".
+CannotMakeWords.recipeItem = CannotMakeWords.Set("recipe formula pattern plans schematic design manual")
+
 -- Slot word of a chat line -> slot class. Everyday words (back, hand, ring, head, hood, vest,
 -- hands, feet) are left out on purpose: they stay unexplained, and an unexplained word keeps the alert.
 local slotClass = {

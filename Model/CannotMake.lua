@@ -10,7 +10,8 @@ local Talk = ns.CannotMakeTalk or require("CraftAlert.Model.CannotMakeTalk")
 
 -- Forever: whether a line that is about to alert asks only for recipes nobody here can make. Every
 -- word must be explained: small talk, a request word, the lead's profession, one slot, a price, a
--- percentage of a want, or part of a want. One word that is not keeps the alert, and so does every doubt below.
+-- percentage of a want, part of a want, or the first word of an item that teaches one ("formula: ...").
+-- One word that is not keeps the alert, and so does every doubt below.
 -- Hot path: reads the Tokenizer buffers of the line and the lookup of CannotMakeLookup.Build. No
 -- saved data, no Blizzard API, no table or closure per line; only name() joins strings.
 local CannotMake = {}
@@ -19,9 +20,10 @@ local type, tonumber = type, tonumber
 local byte, sub, lower, find = string.byte, string.sub, string.lower, string.find
 local tokens, BreakBefore, PercentAfter = Tokenizer.tokens, Tokenizer.BreakBefore, Tokenizer.PercentAfter
 local SignBefore = Tokenizer.SignBefore
-local set, slotClass, canon = Words.Set, Words.slotClass, Words.canon
+local set, slotClass, canon, recipeItem = Words.Set, Words.slotClass, Words.canon, Words.recipeItem
 local handPair, price, percent = Amounts.HandPair, Amounts.Price, Amounts.Percent
 local filler, chatPhrase, possessionAt, asksNothing = Talk.filler, Talk.ChatPhrase, Talk.PossessionAt, Talk.AsksNothing
+local mayGiveItem = Talk.MayGiveItem
 
 local MAX_WORDS = 24 -- a longer line is no single clear want, and this bounds the cost
 local MAX_WANTS = 3
@@ -40,6 +42,7 @@ local slotEnd = 0 -- the token after its last slot word
 local namedAgain = false -- the same slot is named twice, the words apart
 local anyHand = { weapon = true, blade = true } -- classes a one- or two-hander word makes exact
 local mayBeTwoSlots = false -- "weapon" and a one- or two-hander word stand apart
+local namesItem = false -- the line names an item that teaches a recipe ("Formula: ...")
 local talkEnd = 0 -- tokens before it that joinsWants found to be small talk; what follows asks for no craft
 
 -- → whether ask could be noted; nil (nothing unmakeable) and a fourth want cannot.
@@ -126,6 +129,19 @@ local function name(lookup, i)
   return want(type(answers) == "table" and answers or found) and used or nil
 end
 
+-- "formula: enchant weapon - crusader", typed: the word right before a name or "enchant", which is
+-- read next. Not in "crusader formula, enchant weapon", where it ends the thought before. A name in a
+-- short spelling ("formula: lifesteal") keeps the alert.
+local function startsRecipeItem(lookup, i)
+  if not recipeItem[tokens[i]] or not Tokenizer.JoinedBefore(i + 1) then
+    return false
+  end
+  local after = tokens[i + 1]
+  local starts = after == "enchant" or lookup.starts[after] ~= nil
+  namesItem = namesItem or starts
+  return starts
+end
+
 -- Whether tokens[k] is a slot word or asks for a craft.
 local function asksForCraft(k)
   local token = tokens[k]
@@ -207,17 +223,30 @@ local function explain(index, lookup, i, prof, leadWord)
   if found then
     return slot(found, i, 2)
   end
-  return possessionAt(i) or (isPlain(index, token, prof, leadWord) and 1) or nil
+  local isTalk = isPlain(index, token, prof, leadWord) or startsRecipeItem(lookup, i)
+  return possessionAt(i) or (isTalk and 1) or nil
+end
+
+-- The recipe an item link's text teaches ("formula enchant weapon crusader"). → its ID, or nil.
+local function taughtRecipe(lookup, text)
+  local space = find(text, " ", 1, true)
+  return space and recipeItem[sub(text, 1, space - 1)] and lookup.ids[sub(text, space + 1)] or nil
 end
 
 -- Whether every link of the line is a recipe of prof nobody can make: an enchant link by its ID, an
--- item link by its text. A link without text says nothing.
+-- item link by its text, one to the item that teaches a recipe by that recipe. A link without text
+-- says nothing.
 local function linksAreWants(lookup, prof)
   if Tokenizer.itemCount > Tokenizer.linkNameCount then
     return false
   end
   for k = 1, Tokenizer.linkNameCount do
-    local id, text = Tokenizer.linkIDs[k], Tokenizer.linkNames[k]
+    local text = Tokenizer.linkNames[k]
+    local id = Tokenizer.linkIDs[k]
+    if not id then
+      id = taughtRecipe(lookup, text)
+      namesItem = namesItem or id ~= nil
+    end
     local linkedProf = id and lookup.links[id] or (not id and lookup.phrases[text])
     if linkedProf ~= prof or not want(id or text) then
       return false
@@ -283,6 +312,24 @@ local function percentsMatch()
   return true
 end
 
+-- A customer can own the item that teaches a recipe, and whoever learns it can serve them. So beside
+-- one, a word that may say so keeps the alert, and so does any "and", "or", sign or "any formula":
+-- it may join the item to the mats, or a second want to the first. In "crusader, have mats, [Formula:
+-- ...]" the craft is named already, so the item may be one more thing the customer brings.
+local function mayHoldItem()
+  if mentions > 1 then
+    return true
+  end
+  for i = 1, Tokenizer.tokenCount do
+    local token = tokens[i]
+    local isAnyItem = token == "any" and recipeItem[tokens[i + 1]]
+    if isAnyItem or joins[token] or signJoins(i) or mayGiveItem(i) then
+      return true
+    end
+  end
+  return Tokenizer.SignAfterLast()
+end
+
 -- index: the live index, whose .cannot holds CannotMakeLookup.Build's tables. result: the finished
 -- match of the line in the Tokenizer buffers. → whether nobody here can make what the line asks for.
 function CannotMake.Judge(index, result)
@@ -292,7 +339,7 @@ function CannotMake.Judge(index, result)
     return false
   end
   wantCount, mentions, talkEnd = 0, 0, 0
-  class, namedAgain, mayBeTwoSlots = nil, false, false
+  class, namedAgain, mayBeTwoSlots, namesItem = nil, false, false, false
   local prof, leadWord = result.prof, leadWordOf(index, result)
   if not linksAreWants(lookup, prof) then
     return false
@@ -308,7 +355,7 @@ function CannotMake.Judge(index, result)
     end
     i = i + used
   end
-  return allOutOfReach(lookup, prof) and percentsMatch()
+  return allOutOfReach(lookup, prof) and percentsMatch() and not (namesItem and mayHoldItem())
 end
 
 ns.CannotMake = CannotMake

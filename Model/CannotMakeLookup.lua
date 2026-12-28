@@ -34,6 +34,16 @@ local function currentLists(db, build)
   return lists
 end
 
+-- prof: the profession when a link to the recipe can be refused, else nil. Of two recipes of one name
+-- the one that cannot be refused stands for the item that teaches it: that may be the one asked for.
+local function addLink(out, id, phrase, prof)
+  local other = out.ids[phrase]
+  out.links[id] = prof
+  if other == nil or out.links[other] then
+    out.ids[phrase] = id
+  end
+end
+
 -- row = { name, prof, muted? }. Enchants get answers per slot class; any other recipe is asked for by
 -- its full name or a link, so its phrase holds just the profession. A muted recipe is refused by
 -- its full name even when that could be short for a known one.
@@ -43,10 +53,10 @@ local function addRecipe(out, book, id, row, text)
     return
   end
   if row.prof == ENCHANTING and Words.EnchantParts(row.name) then
-    out.links[id] = Answers.AddEnchant(out, book, row, text) and ENCHANTING or nil
+    addLink(out, id, phrase, Answers.AddEnchant(out, book, row, text) and ENCHANTING or nil)
     return
   end
-  out.links[id] = row.prof
+  addLink(out, id, phrase, row.prof)
   if out.phrases[phrase] == nil and (row.muted or not Answers.MayBeShort(book.withWord, phrase, false)) then
     out.phrases[phrase] = row.prof
   end
@@ -120,6 +130,7 @@ end
 --   starts   [first word of a phrase] -> the longest phrase from there, in words
 --   amounts  [family][amount] -> { prof, any = true?, [class] = true? }
 --   links    [recipeID] -> professionKey
+--   ids      [normalized name] -> recipeID, for the item that teaches the recipe
 -- `any` is the answer when the line names no slot.
 function CannotMakeLookup.Build(db, opts, pause)
   pause = pause or Slicer.NoPause
@@ -128,7 +139,7 @@ function CannotMakeLookup.Build(db, opts, pause)
   local enchanting = lists[ENCHANTING]
   book.offered = Known.Offered(book.known, enchanting and enchanting.texts, pause)
   book.withWord = Answers.KnownByWord(book.known, pause)
-  local out = { phrases = {}, starts = {}, amounts = {}, links = {} }
+  local out = { phrases = {}, starts = {}, amounts = {}, links = {}, ids = {} }
   addListed(out, book, lists, pause)
   addMuted(out, book, lists, pause)
   prune(out.phrases, pause)
