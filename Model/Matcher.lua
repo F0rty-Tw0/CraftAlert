@@ -471,8 +471,12 @@ local function hideTimes()
   lineCue, amountAsks = nil, 0
   for i = 1, tokenCount do
     local hidden = timeTokens[tokens[i]]
-    if hidden and isTime(i) then
-      tokens[i] = hidden
+    if hidden then
+      -- No time without one of these beside it: spares most of them the call.
+      local before = tokens[i - 1]
+      if (timeBefore[before] or timeLinks[before] or timeAfter[tokens[i + 1]]) and isTime(i) then
+        tokens[i] = hidden
+      end
     end
   end
 end

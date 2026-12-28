@@ -193,7 +193,7 @@ local function collectStatKeys(tokens, count)
     if key == nil then
       if token == digitToken then
         key = digitKey
-      else
+      elseif token ~= "1h" and token ~= "2h" then -- hand words, no stat: spares a line full of both the calls
         local first = byte(token, 1)
         if first >= DIGIT_0 and first <= DIGIT_9 then
           key = digitStatOf(token)
