@@ -43,6 +43,9 @@ StatSlot.statWords = {
 }
 local statWords = StatSlot.statWords
 
+-- What an enchant's name calls the defense its text gives. No statWords: only names say it so.
+local nameWords = { deflection = "defense", deflect = "defense" }
+
 -- Best enchant order: minor < lesser < (none) < greater < superior < major.
 local TIERS = { minor = 1, lesser = 2, greater = 4, superior = 5, major = 6 }
 
@@ -105,7 +108,7 @@ function StatSlot.Add(index, name, words, entry)
     index.enchantSlotWords[slot] = true
   end
   for k = 3, #words do
-    local stat = statWords[words[k]]
+    local stat = statWords[words[k]] or nameWords[words[k]]
     if stat then
       ranks[entry] = { tier = tierOf(words), name = name }
       for _, slot in ipairs(slotWords(words[2])) do
