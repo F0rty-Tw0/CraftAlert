@@ -4,6 +4,10 @@ Player-friendly release notes for Craft Alert.
 
 ## [Unreleased]
 
+- Requests without "LF" or "WTB" now alert too: "can someone make me a robe", "can you enchant my bracers", "How much is 10+ STR Gloves cost?", "buying runecloth bag" and "LFG enchanter".
+- Fixed: on WoW: Forever and Classic, "WTB Lionheart Helm" or "WTB black dragonscale helm" no longer alerts your tailor because of the word "helm". Items your crafters can make still alert.
+- "LF fiery" now alerts like "LF fiery weapon" when you know Fiery Weapon. "LF fiery belt" is still about a belt.
+- Misspelled words seen in chat are now read correctly, such as "cloack", "shiled", "iint" and "greaater": "LF +5agi cloack" alerts with Cloak - Agility.
 - Fixed: on WoW: Forever, one character could be saved twice, once with a realm and once without. A recipe you muted could still alert through the older copy, the greeting then called your own character "my alt", and the export under Linked accounts left out the character you play. The copies are merged at your next login: recipes, mutes and your main crafter are kept.
 - Fixed: a recipe you muted, or one Craft Alert leaves out, no longer alerts as another item with a similar name: "WTB Runecloth Bag" offered an Enchanted Runecloth Bag.
 - Fixed: times such as "raid in 1h" or "back in 2h" no longer count as weapon requests.
