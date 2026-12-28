@@ -245,7 +245,7 @@ local crafterNames = CannotMakeWords.Set(
 -- "Enchanters looking for work" asks who is: an ad speaks of one crafter.
 local manyCrafters = CannotMakeWords.Set([[enchanters tailors blacksmiths smiths leatherworkers lwers jewelcrafters alchemists engineers
   scribes crafters]])
-local skillWords = CannotMakeWords.Set("lvl level max maxed good skilled high decent 300 375 450")
+local skillWords = CannotMakeWords.Set("lvl level max maxed good skilled experienced trusted high decent 300 375 450")
 local MAX_SKILL_WORDS = 2 -- "need lvl 300 enchanter"
 local SEEKER_REACH = 8 -- the words read back from "looking": this bounds the cost
 
@@ -263,12 +263,17 @@ local function needsCrafter(k)
   return crafterNames[tokens[at]] == true
 end
 
--- Whether tokens k - 1 and k read as one thought: also "enchanter/tailor" and "enchanter (300) looking".
+-- Whether tokens k - 1 and k read as one thought: also "enchanter/tailor", "enchanter & tailor" and "enchanter
+-- (300) looking".
 local function goesOn(k)
   if not BreakBefore(k) or Tokenizer.BracketedNumber(k) or Tokenizer.BracketedNumber(k - 1) then
     return true
   end
-  return crafterNames[tokens[k - 1]] ~= nil and crafterNames[tokens[k]] ~= nil and Tokenizer.SignBefore(k) == "/"
+  if crafterNames[tokens[k - 1]] == nil or crafterNames[tokens[k]] == nil then
+    return false
+  end
+  local sign = Tokenizer.SignBefore(k)
+  return sign == "/" or sign == "&"
 end
 
 -- Whether the "looking for work" whose first word is tokens[looking] is said of somebody else. The nearest
@@ -698,6 +703,20 @@ local function matchEnchantmentBag()
   return false
 end
 
+-- After step 4.6: "enchanting bag and robe". The bag's name asks for no enchanter, and no recipe is both a bag and
+-- a robe, so nothing else answers such a line. Any bag may do.
+local function matchBagBesideGear()
+  local at, info = PhraseMatch.bagAt, index.wordInfo.bag
+  if at == nil or info == nil or PhraseMatch.IsForeign(info.entries, at, at) then
+    return false
+  end
+  if not Candidates.DecideWord(intentToken, info, NO_RECORDS, 0) then
+    return false
+  end
+  Candidates.Why(tokens[at])
+  return true
+end
+
 -- Whether step 4.2 hit anything, also a lone hit it set aside, a hit R4 dropped or a blocked name.
 local function phraseHit(hasSet)
   if hasSet or PhraseMatch.setAside ~= nil then
@@ -904,12 +923,12 @@ local function matchTokens()
   if matchWords(hasSet) or matchTypos(hasSet) or matchProfessionWord(hasSet) then
     return true
   end
-  -- Two enchants asked for at once ("minor speed boots and lesser deflection bracer"): the slot word
-  -- of one leaves step 4.4 nothing of the other. The names still count.
+  -- Two recipes asked for at once ("runecloth boots and runecloth gloves", "minor speed boots and lesser
+  -- deflection bracer"): the slot word of one leaves step 4.4 nothing of the other. The names still count.
   if hasSet and PhraseMatch.DecideSet(intentToken) then
     return true
   end
-  return matchBlockedAlias() or matchLfCrafter(hasSet)
+  return matchBagBesideGear() or matchBlockedAlias() or matchLfCrafter(hasSet)
 end
 
 -- Puts back the words that a first read of the line hid (HideRefusedSlots, hideNonGear), which the next one hides
@@ -923,26 +942,30 @@ local function showHidden()
   end
 end
 
-local MAX_LEAD_TOKENS = 18
+local MAX_LEAD_TOKENS, MAX_ITEM_TOKENS = 14, 12
 
--- Step 4, and once more without the counts and prices glued to words ("Fiery Weaponx3", "bracers5g") when
--- that named no recipe. The word before a count may be one intentStop has not seen. A lead for a profession
--- counts from the uncut line first: only a recipe beats it, else the line is read a third time, since the
--- reads share one result. CutAmounts bounds the length of a line read twice, MAX_LEAD_TOKENS that of one read
--- three times.
+-- Step 4, and once more without the counts and prices glued to words ("Fiery Weaponx3", "bracers5g"). The word
+-- before a count may be one intentStop has not seen. What the uncut line gave counts first. Only a recipe beats
+-- it ("heavy woolen cloakx2 and gloves" reads as the gloves before the cut), a lead for another profession than
+-- its own ("gloves enchantx2" asks the enchanter), or, when it named a recipe, a name the player does not listen
+-- to ("white linen shirtx2" is no robe). Else the line is read a third time, since the reads share one result.
+-- CutAmounts bounds the length of a line read twice, the two limits that of one read three times: finding
+-- recipes by name costs the most.
 local function matchLine()
-  local hasLead = matchTokens()
-  if hasLead and result.kind == "item" then
-    return true
-  elseif (hasLead and tokenCount > MAX_LEAD_TOKENS) or not Tokenizer.CutAmounts(misspelled) then
-    return hasLead
+  local isMatch = matchTokens()
+  local wasItem = isMatch and result.kind == "item"
+  local isLong = isMatch and tokenCount > (wasItem and MAX_ITEM_TOKENS or MAX_LEAD_TOKENS)
+  if isLong or not Tokenizer.CutAmounts(misspelled) then
+    return isMatch
   end
+  local leadProf = isMatch and not wasItem and result.prof or nil
   hasNonGear, hasFiery, hasEnchantment = true, true, true
   showHidden()
-  if matchTokens() and (not hasLead or result.kind == "item") then
+  local isCutMatch = matchTokens()
+  if not isMatch or (wasItem and PhraseMatch.OnlyBlocked()) then
+    return isCutMatch
+  elseif isCutMatch and (result.kind == "item" or (leadProf and result.prof ~= leadProf)) then
     return true
-  elseif not hasLead then
-    return false
   end
   Tokenizer.RestoreAmounts()
   showHidden()

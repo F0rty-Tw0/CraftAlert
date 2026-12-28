@@ -189,9 +189,15 @@ function WorstLines.cases(index)
     { "off_hand", fill("lf", "off-hand") },
     -- no match, then once more without the counts: 24 tokens at most (Tokenizer.CutAmounts)
     { "glued", "lf" .. string.rep(" fishingx2 cloaksx2", 11) .. " headx2" },
-    -- a lead for a profession each time, so three reads: the line, without the counts, and as it was
+    -- a lead for a profession first, then another one or a recipe without the counts: two reads
     { "glued_lead", "lf belt" .. string.rep(" fishingx2 cloaksx2", 8) },
     { "glued_fiery", "lf belt" .. string.rep(" fieryx2 enchantmentx2", 8) },
+    -- a recipe first and only a lead without the counts, so three reads: 12 tokens at most
+    { "glued_item", "lf blue iron belt" .. string.rep(" imperial ironx2 beltx2", 2) .. " imperial iron" },
+    -- the names of two recipes, a lead each time, so three reads: 14 tokens at most
+    { "glued_names", "lf blue iron imperial ironx2 for my alt have all mats and tip pst" },
+    { "glued_belt", "lf belt" .. string.rep(" cloaksx2 cloaksx2", 8) },
+    { "glued_enchanting", "lf belt" .. string.rep(" enchantingx2 bagx2", 8) },
     -- "enchantment" repeated, each read as a crafter's word and as a bag's
     { "enchantment", fill("lf", "enchantment") },
     { "enchantment_bag", fill("lf", "bag for enchantment on") },
@@ -223,6 +229,15 @@ function WorstLines.cases(index)
     -- and slot words behind and before an item's name (no names on Retail: they cost there what plain words do)
     { "someone", fill("a", "someone") },
     { "how_much", fill("a", "how much") },
+    -- every offer is read to the end of the line for the words of a customer
+    { "someone_want", fill("a", "someone want") },
+    { "someone_want_to", fill("a", "can someone want me to do") },
+    { "can_you", fill("a", "can you please") },
+    -- 4.3: "def" that may be "definitely", a list of slots read back for a make word, "armor" in a list of gear
+    { "will_def", fill("lf bracer", "will def") },
+    { "slot_list", fill("lf 40 sp weapon", "and cloak") },
+    { "gear_list", fill("lf", "armor shield helm") },
+    { "enchanting_bag", fill("lf", "bag for enchanting i have") },
     { "misspelled", fill("lf", "cloack") },
     { "fiery", fill("lf", "fiery") },
     { "fiery_weapon", fill("lf", "fiery and") },
