@@ -102,6 +102,9 @@ PhraseMatch.blockedAlias = nil
 -- The last rank word that kept a hit from naming its recipe, else nil: step 4.4 must not name the
 -- recipe either. Not for an enchant, which step 4.4 never names (RefuseSlot).
 PhraseMatch.refusedRank = nil
+-- The last profession word of the line that is part of a bag's name ("enchanting bag"), else nil. Known once a
+-- step has read the line's professions (readNamed).
+PhraseMatch.bagAt = nil
 -- The slot words of the enchants refused for their rank, by position (RefuseSlot).
 local refusedSlots, refusedCount = {}, 0
 -- The professions the line names, each once with its first and last token; -1: not read yet (Run
@@ -228,16 +231,25 @@ local function isOwnCharacter(i)
   return (tokens[k] == "my" or (isAlt and tokens[k] == "for" and tokens[k - 1] ~= "looking")) and not anyBreak(k, i)
 end
 
--- Whether the profession word at tokens[i] is the "enchantment" that says which bag is wanted, so the tailor
--- is: "enchantment bag", "enchantment mats bag", "reagent bag enchantment", "bag of the enchantment".
--- "Enchantment, bag" is two thoughts; a hyphen joins. Behind "bag for" it must end the thought or go on with
--- the materials: "bag for enchantment on bracers" asks for the enchant.
-local enchantmentWords, bagWords = { enchantment = true, enchantments = true }, { bag = true, bags = true }
+-- Whether the profession word at tokens[i] is the "enchantment" or "enchanting" that says which bag is wanted,
+-- so the tailor is: "enchantment bag", "enchantment mats bag", "reagent bag enchantment", "bag of the enchantment".
+-- "Enchantment, bag" is two thoughts; a hyphen joins. Behind "bag for" it must end the thought or go on with the
+-- materials or a count: "bag for enchantment on bracers" asks for the enchant.
+local enchantmentWords = { enchantment = true, enchantments = true, enchanting = true }
+local bagWords = { bag = true, bags = true }
 local matsWords = { reagent = true, reagents = true, mat = true, mats = true, material = true, materials = true }
+-- The words before a customer's own mats: "i have all the mats", "with my mats".
+local matsLeads = { i = true, have = true, got = true, with = true, my = true, all = true, own = true, the = true }
 
 local function endsBagWish(i)
-  local after = tokens[i + 1]
-  return after == nil or matsWords[after] or politeWords[after] or BreakBefore(i + 1, true) or find(after, "^%d+g$") ~= nil
+  local after, k = tokens[i + 1], i + 1
+  if after == nil or politeWords[after] or BreakBefore(k, true) then
+    return true
+  end
+  while matsLeads[tokens[k]] do
+    k = k + 1
+  end
+  return (matsWords[tokens[k]] and not anyBreak(i, k)) or find(after, "^%d+g$") ~= nil or find(after, "^x%d%d?$") ~= nil
 end
 
 local function isOfBag(i)
@@ -258,11 +270,18 @@ local function isOfBag(i)
   return isLinked and bagWords[tokens[k - 1]] == true and not anyBreak(k - 1, i)
 end
 
--- The "enchantment" of the last Run's line that names a bag as "enchantment bag" does, else nil. With "mats" or
--- "reagent" beside it any bag for materials may do.
+-- Whether "mats" or "reagent" is part of the name of the bag at tokens[i] ("bag for enchantment mats", "reagent
+-- bag enchantment"), so any bag for materials may do. "Bag of enchantment, mats ready" and "have mats for
+-- enchantment bag" say what the customer has.
+local function namesMats(i)
+  return (matsWords[tokens[i + 1]] and not BreakBefore(i + 1)) or (matsWords[tokens[i - 2]] and bagWords[tokens[i - 1]])
+end
+
+-- The "enchantment" of the last Run's line that names one bag as "enchantment bag" does, else nil. An
+-- "enchanting bag" may be any bag for materials.
 function PhraseMatch.EnchantmentBagAt()
   for i = 1, tokenCount do
-    if isOfBag(i) and not (matsWords[tokens[i + 1]] or matsWords[tokens[i - 2]]) then
+    if tokens[i] ~= "enchanting" and isOfBag(i) and not namesMats(i) then
       return i
     end
   end
@@ -278,8 +297,10 @@ local function readNamed()
   namedCount = 0
   for i = 1, tokenCount do
     local key = professionKeys[tokens[i]]
-    if key ~= nil and (isOwnCharacter(i) or isOfBag(i)) then
+    if key ~= nil and isOwnCharacter(i) then
       ownAt[i] = dropRun
+    elseif key ~= nil and isOfBag(i) then
+      ownAt[i], PhraseMatch.bagAt = dropRun, i
     elseif key ~= nil then
       local n = 1
       while n <= namedCount and namedKeys[n] ~= key do
@@ -820,7 +841,7 @@ function PhraseMatch.Run(newIndex, count, intentToken, afterNames)
   hitCount, hitLength, hitWhyCount, hitRun, blockedEnd = 0, 0, 0, hitRun + 1, 0
   dropRun = dropRun + 1
   PhraseMatch.dropRun, PhraseMatch.setAside = dropRun, nil
-  PhraseMatch.blockedAlias, PhraseMatch.refusedRank, namedCount, refusedCount = nil, nil, -1, 0
+  PhraseMatch.blockedAlias, PhraseMatch.refusedRank, PhraseMatch.bagAt, namedCount, refusedCount = nil, nil, nil, -1, 0
   local phraseIds, joinIndex = index.phraseIds, index.joinIndex
   local spans = false
   for i = 1, tokenCount do
@@ -872,23 +893,21 @@ function PhraseMatch.Run(newIndex, count, intentToken, afterNames)
   return "match"
 end
 
+-- Whether the last Run found no recipe but the name of one the player does not listen to.
+function PhraseMatch.OnlyBlocked()
+  return blockedEnd > 0 and hitCount == 0
+end
+
 -- Whether the last Run's "match" is one name written within tokens[first..last], not in a link.
 function PhraseMatch.IsWithin(first, last)
   local at = hitCount == 1 and hitAt[1]
   return at and at >= first and at + hitLength - 1 <= last or false
 end
 
--- The last Run's set as an Enchanting lead, when every recipe of it is an enchant (step 4.4 narrows
--- by worn pieces, which enchants are none of). -> whether there is one. Overwrites Candidates.
+-- The last Run's set as a lead for the profession of most of its recipes, once step 4.4 found nothing: that step
+-- looks for one recipe that fits every slot word of the line, and "runecloth boots and runecloth gloves" are
+-- two. -> whether there is one. Overwrites Candidates.
 function PhraseMatch.DecideSet(intentToken)
-  for h = 1, hitCount do
-    local entries = hits[h].entries
-    for k = 1, #entries do
-      if entries[k].prof ~= index.enchantingKey then
-        return false
-      end
-    end
-  end
   Candidates.FromRecords(index, hits, hitCount, hitSlot, hitRank)
   return Candidates.Decide(intentToken, hitWhy, hitWhyCount, nil, 0)
 end

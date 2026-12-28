@@ -82,9 +82,23 @@ local function testBags()
     { "WTB bag for enchantments pst", BIG_BAG },
     { "WTB bag for enchantments 10g", BIG_BAG },
     { "WTB bag for my enchantments, back in 5", BIG_BAG },
+    -- What the customer brings, or how many, ends the wish as well.
+    { "WTB bag for enchantment have mats", BIG_BAG },
+    { "LF bag for enchantment i have mats", BIG_BAG },
+    { "LF bag for enchantment i have all the mats pst", BIG_BAG },
+    { "LF bag for enchantment with my mats", BIG_BAG },
+    { "LF bag for enchantment got own mats, back in 5", BIG_BAG },
+    { "LF bag for enchantment have mats back in 5", BIG_BAG },
+    { "LF bag for enchantment x2", BIG_BAG },
     { "LF enchantment bag, back in 5", BIG_BAG },
     { "LF enchantment bag back in 5", BIG_BAG },
     { "LF tailor for enchantment bag", BIG_BAG },
+    -- The materials are the customer's, not part of the bag's name.
+    { "WTB bag of enchantment, mats ready", BIG_BAG },
+    { "LF bag of enchantment (reagents ready)", BIG_BAG },
+    { "LF bag of enchantment - mats ready", BIG_BAG },
+    { "LF tailor, have mats for enchantment bag", BIG_BAG },
+    { "have mats for enchantment bag LF tailor", BIG_BAG },
     { "LF fiery weapon and enchantment bag", "item:enchant weapon - fiery weapon" },
     { "LF minor speed, lesser deflection and enchantment bag", "item:enchant boots - minor speed" }, -- the enchants come first
     -- A bag for the materials of the job may be any reagent bag.
@@ -93,6 +107,7 @@ local function testBags()
     { "WTB enchantment mats bag", BAGS },
     { "LF bag for enchantment mats", BAGS },
     { "LF bag for enchantment materials, back in 5", BAGS },
+    { "WTB bag of enchantment mats", BAGS },
     { "LF runed silk or enchantment bag", "item:1003" }, -- two names read before the bag is
     { "LF enchantment, bag", LEAD }, -- two thoughts
     { "LF bag. of enchantment", LEAD },
@@ -105,9 +120,43 @@ local function testBags()
     { "LF enchantment for my bag", LEAD },
     { "WTB bag and enchantment on bracer", LEAD },
     { "LF bag for enchantment back in 5", LEAD },
+    { "LF bag for enchantment i need crusader", LEAD },
+    { "LF bag for enchantment with crusader", LEAD },
+    { "LF bag for enchantment i am at bank", LEAD },
+    { "LF bag for enchantment i have, mats", LEAD },
     { "LF bag for my enchantment alt", BAGS },
     -- The line names the crafter.
     { "LF enchanter for my enchantment bag", LEAD },
+  })
+end
+
+-- "Enchanting bag" is the everyday name for a bag that holds the enchanter's materials: any such bag may do.
+local function testEnchantingBag()
+  expectRows(load(), {
+    { "WTB enchanting bag", BAGS },
+    { "WTB enchanting bags", BAGS },
+    { "WTB enchanting bagx2", BAGS },
+    { "WTB big enchanting bag", BAGS },
+    { "LF enchanting bag 16 slot", BAGS },
+    { "LF enchanting bag have mats", BAGS },
+    { "LF enchanting bag, back in 5", BAGS },
+    { "LF enchanting bag back in 5", BAGS },
+    { "LF enchanting mats bag", BAGS },
+    { "WTB bag for enchanting mats", BAGS },
+    { "WTB bag for enchanting", BAGS },
+    { "LF bag of enchanting", BAGS },
+    { "LF tailor for enchanting bag", BAGS },
+    -- The work is wanted, with a bag beside it.
+    { "LF enchanting", LEAD },
+    { "LF enchanting, bag", LEAD },
+    { "LF bag enchanting", LEAD },
+    { "LF enchanting for bag", LEAD },
+    { "LF enchanting on bracers", LEAD },
+    { "LF enchanting bracers and bag", LEAD },
+    { "LF bag for enchanting on bracers", LEAD },
+    { "LF bag for enchanting back in 5", LEAD },
+    { "LF enchanter for enchanting bag", LEAD },
+    { "LF someone enchanting, have bag of mats", LEAD },
   })
 end
 
@@ -118,6 +167,21 @@ local function testBagBesideGear()
     { "LF bracers and enchantment bag", BIG_BAG },
     { "LF robe, enchantment bag", BIG_BAG },
   })
+  -- No recipe is both, whatever the sender wears, but the bag is still asked for.
+  local ns = load()
+  Fixture.stubClasses({ ["Player-1-W"] = "WARRIOR" })
+  for _, line in ipairs({
+    "LF enchanting bag and robe",
+    "LF enchanting bags and gloves",
+    "LF plate gloves and enchanting bag",
+    "LF gloves, enchanting bag, back in 5",
+    "LF gloves, enchanting bag back in 5",
+  }) do
+    expect(ns, line, BAGS, nil, "Player-1-W")
+    expect(ns, line, BAGS)
+  end
+  expect(ns, "LF blacksmith for plate gloves and enchanting bag", "stop:nomatch") -- another crafter is asked for
+  expect(load(true), "LF enchanting bag and robe", "stop:nomatch") -- no tailor here
 end
 
 -- Nobody makes that one: any bag may do.
@@ -133,6 +197,7 @@ local function testNoTailor()
   expectRows(load(true), {
     { "WTB enchantment bag", "stop:nomatch" },
     { "WTB bag of enchantment", "stop:nomatch" },
+    { "WTB enchanting bag", "stop:nomatch" },
     { "LF enchantment on bracer", LEAD },
   })
 end
@@ -140,6 +205,7 @@ end
 return function()
   testAsksForEnchant()
   testBags()
+  testEnchantingBag()
   testBagBesideGear()
   testOtherBags()
   testNoTailor()
