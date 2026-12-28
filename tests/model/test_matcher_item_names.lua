@@ -66,6 +66,15 @@ local FOREIGN = {
   "how much for helm of valor",
   "LF crafter for lionheart helm",
   "LF crafters for devilsaur gloves",
+  "LF crafter, searching for lionheart helm",
+  "LF crafter, seeking for lionheart helm",
+  "LF maker for lionheart helm",
+  "need mats for lionheart helm",
+  "need materials for helm of valor",
+  "LF plans for lionheart helm, back in 5",
+  "LF plans for lionheart helm back in 5",
+  "WTB pattern for devilsaur gloves",
+  "anyone have recipe for lionheart helm",
 }
 
 local function testNamedItems()
@@ -102,6 +111,7 @@ local function testStillAsked()
     "LF someone for lionheart helm",
     "LF someone who is looking, for lionheart helm",
     "looking for something for lionheart helm",
+    "LF someone with mats, for lionheart helm",
     "LF something onto devilsaur gloves",
     "LF something on my black dragonscale gloves",
     "LF something to my helm of valor",
@@ -128,6 +138,7 @@ local function testStillAsked()
     "WTB agility for gloves of valor",
     "looking for agility for devilsaur gloves",
     "how much for agility on devilsaur gloves",
+    "LF agility, have mats for devilsaur gloves",
   })
 end
 

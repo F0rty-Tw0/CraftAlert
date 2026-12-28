@@ -83,10 +83,13 @@ end
 -- "agility on my devilsaur gloves", "enchant for lionheart helm": the customer has the item and wants
 -- something done to it, so the slot word counts. "on" and "my" say so from further away as well ("on
 -- my black dragonscale helm"); "someone to make lionheart helm" does not, nor does the "for" of "looking for
--- lionheart helm" or "crafter for lionheart helm".
+-- lionheart helm", "crafter for lionheart helm" or "mats for lionheart helm".
 local ownedNear = { on = true, onto = true, my = true, to = true, ["for"] = true }
 local ownedFar = { on = true, onto = true, my = true }
-local asksFor = { looking = true, searching = true, seeking = true, much = true, crafter = true, crafters = true }
+local asksFor = {}
+for word in gmatch("looking searching seeking much crafter crafters maker mats materials recipe plans pattern", "%a+") do
+  asksFor[word] = true
+end
 local OWNED_REACH = 3
 
 local function isOwned(first)
