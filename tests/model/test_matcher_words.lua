@@ -144,7 +144,24 @@ local function testClothToCraftWith()
     expect(ns, "need linen cloth pants", "item:604", nil, guid)
     expect(ns, "LF pants, i have silk cloth", "item:604", nil, guid)
     expect(ns, "LF hood, have silk cloth", "item:603", nil, guid)
-    expect(ns, "LF silk cloth shirt", "profession:" .. TAILOR, "a piece no slot word names", guid)
+    local tailor = "profession:" .. TAILOR
+    expect(ns, "LF silk cloth shirt", tailor, "a piece no slot word names", guid)
+    local pieces = "headband headbands mask gown kilt circlet cord britches breeches pantaloons overalls mittens blouse jacket "
+      .. "vestments wraps shoulderpads epaulets tabard bandana"
+    for piece in string.gmatch(pieces, "%a+") do
+      expect(ns, "LF silk cloth " .. piece, tailor, nil, guid)
+      expect(ns, "LF " .. piece .. ", have silk cloth", tailor, nil, guid)
+      expect(ns, "LF " .. piece .. " have silk cloth pst", tailor, nil, guid)
+    end
+    -- An armor kit is no piece.
+    for _, kit in ipairs({ "and heavy armor kit", ", armor kits", "and wool cloth, heavy armor kits", ", armor-kit", ", armor kit, back in 5" }) do
+      expect(ns, "WTB silk cloth " .. kit, "stop:nomatch", nil, guid)
+    end
+    expect(ns, "WTB silk cloth armor", tailor, nil, guid)
+    expect(ns, "WTB silk cloth armor, kit later", tailor, "two thoughts", guid)
+    expect(ns, "WTB armor kit and silk cloth shirt", tailor, "another piece", guid)
+    expect(ns, "need someone to make armor, have silk cloth", tailor, nil, guid)
+    expect(ns, "LF good crafter, have silk cloth", tailor, nil, guid)
     -- Everyday words name no piece (.claude/rules/matcher-adjacent-words.md).
     for _, talk in ipairs({ "back in 5", "hand over", "ring me", "head to org" }) do
       expect(ns, "WTB silk cloth " .. talk, "stop:nomatch", nil, guid)

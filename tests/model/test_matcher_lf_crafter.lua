@@ -166,6 +166,33 @@ local function testNamedSomething()
     check(ns, offer .. ", everyday words", "LF crafter " .. offer .. " 5g, back in 5", W, "profession:" .. BS, 1)
     check(ns, offer .. ", everyday word", "LF crafter " .. offer .. " 5g, hand over", W, "profession:" .. BS, 1)
   end
+  -- What the customer pays, and whom, is no want.
+  for _, pay in ipairs({
+    "good tip",
+    "nice tip pst",
+    "big tip",
+    "gold",
+    "mats and tip",
+    "10g and mats",
+    "10g for your time",
+    "to pay 10g",
+    "good tip, back in 5",
+    "good tip back in 5",
+    "big tip, hand over mats",
+  }) do
+    check(ns, "pay", "LF crafter offer " .. pay, W, "profession:" .. BS, 1)
+  end
+  for _, want in ipairs({
+    "5g for your torch of light",
+    "good torch of light",
+    "big tip for flask",
+    "10g to make flask",
+    "to pay 10g for flask",
+    "good tip, flask",
+    "10g for",
+  }) do
+    check(ns, "pay and a want", "LF crafter offer " .. want, W, "stop:nomatch", 0)
+  end
   check(ns, "break before for", "LF crafter, for a friend", W, "profession:" .. BS, 1)
   check(ns, "uncounted slot word", "LF crafter pls, legs", W, "stop:nomatch", 0)
   check(ns, "uncounted slot word", "LF crafter, feet", W, "stop:nomatch", 0)

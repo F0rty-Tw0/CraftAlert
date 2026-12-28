@@ -206,8 +206,8 @@ end
 
 -- Who a "looking for work" is about. A word that asks for somebody makes it a customer's question ("any
 -- enchanter in org looking for work", "if u r looking for work"), a word of the writer's own makes it an
--- ad, and so does "need" ("anyone need enchants enchanter looking for work"), but for "need an enchanter"
--- and "need enchanter".
+-- ad, and so does "need" ("anyone need enchants enchanter looking for work"), but for the "need" of
+-- needsCrafter.
 local seekers = {
   any = "other",
   any1 = "other",
@@ -240,19 +240,43 @@ local crafterNames = CannotMakeWords.Set(
   "enchanter enchanters tailor tailors blacksmith blacksmiths smith smiths bs leatherworker leatherworkers lw lwer lwers "
     .. "jewelcrafter jewelcrafters jc jcer alchemist alchemists engineer engineers scribe scribes crafter crafters"
 )
+-- "Enchanters looking for work" asks who is: an ad speaks of one crafter.
+local manyCrafters = CannotMakeWords.Set([[enchanters tailors blacksmiths smiths leatherworkers lwers jewelcrafters alchemists engineers
+  scribes crafters]])
+local skillWords = CannotMakeWords.Set("lvl level max maxed good skilled high decent 300 375 450")
+local MAX_SKILL_WORDS = 2 -- "need lvl 300 enchanter"
 local SEEKER_REACH = 8 -- the words read back from "looking": this bounds the cost
 
--- "need an enchanter", "need enchanter", "need 1 enchanter": whether the "need" at tokens[k] asks for a crafter.
+-- "need an enchanter", "need enchanter", "need 1 enchanter", "need lvl 300 enchanter": whether the "need" at
+-- tokens[k] asks for a crafter.
 local function needsCrafter(k)
   local after = tokens[k + 1]
-  return articles[after] or crafterNames[after] or (fewWords[after] and crafterNames[tokens[k + 2]]) or false
+  if articles[after] or (fewWords[after] and crafterNames[tokens[k + 2]]) then
+    return true
+  end
+  local at = k + 1
+  while skillWords[tokens[at]] and at <= k + MAX_SKILL_WORDS do
+    at = at + 1
+  end
+  return crafterNames[tokens[at]] == true
+end
+
+-- Whether tokens k - 1 and k read as one thought: also "enchanter/tailor" and "enchanter (300) looking".
+local function goesOn(k)
+  if not BreakBefore(k) or Tokenizer.BracketedNumber(k) or Tokenizer.BracketedNumber(k - 1) then
+    return true
+  end
+  return crafterNames[tokens[k - 1]] ~= nil and crafterNames[tokens[k]] ~= nil and Tokenizer.SignBefore(k) == "/"
 end
 
 -- Whether the "looking for work" whose first word is tokens[looking] is said of somebody else. The nearest
 -- word of seekers decides, within one thought.
 local function isAskedOfOthers(looking)
+  if manyCrafters[tokens[looking - 1]] and not BreakBefore(looking) then
+    return true
+  end
   for k = looking - 1, looking - SEEKER_REACH, -1 do
-    if k < 1 or BreakBefore(k + 1) then
+    if k < 1 or not goesOn(k + 1) then
       return false
     end
     local token = tokens[k]
@@ -451,16 +475,20 @@ end
 -- the pieces they leave out. No everyday word ("silk cloth, back in 5"), though "hood" and "vest" beside
 -- cloth are pieces; no bag, which is no armor.
 local clothPieces = CannotMakeWords.Set([[hood vest cloak cloaks cape capes shirt shirts dress dresses hat hats cap caps sandals slippers
-  skirt sash trousers turban armor armour gear set crafter crafters]])
+  skirt sash trousers turban armor armour gear set crafter crafters headband headbands mask masks gown gowns kilt kilts
+  circlet circlets cord cords britches breeches pantaloons overalls mittens blouse blouses jacket jackets vestment vestments
+  wraps shoulderpads epaulets tabard tabards bandana bandanas]])
 for word, tag in pairs(Slang.armorTags) do
   if tag == "slot" and not Slang.everydaySlot[word] then
     clothPieces[word] = true
   end
 end
 
+local kits = { kit = true, kits = true } -- "heavy armor kit" is no piece
+
 local function wantsPiece()
   for i = 1, tokenCount do
-    if clothPieces[tokens[i]] then
+    if clothPieces[tokens[i]] and not (kits[tokens[i + 1]] and not BreakBefore(i + 1, true)) then
       return true
     end
   end
@@ -702,12 +730,17 @@ local namingWords = { ["for"] = true, to = true, who = true, that = true, ["2"] 
 -- "lmk if you can make ...", "how much for ...", "let me know ...": the want may follow, also after a break.
 local leadsToWant = { lmk = true, how = true, let = true }
 local offerWords = CannotMakeWords.Set("offer offers offering")
+-- What else an offer says of the pay ("good tip", "mats and gold"), and the words behind "for" or "to" that name
+-- no want: "10g for your time", "to pay 10g".
+local payTalk = CannotMakeWords.Set("good nice big decent great fat gold money silver reward and plus time")
+local payees = CannotMakeWords.Set("your ur you u time it me pay")
 
 -- Whether the words from tokens[k] on, behind "LF crafter offer", say what is wanted: "5g for torch of light",
 -- not "10g pst, back in 5".
 local function offersForWant(k)
-  while k <= tokenCount and not namingWords[tokens[k]] do
-    local used = Talk.AsksNothing(index, k)
+  while k <= tokenCount and not (namingWords[tokens[k]] and not payees[tokens[k + 1]]) do
+    local isPayTalk = payTalk[tokens[k]] or namingWords[tokens[k]]
+    local used = isPayTalk and 1 or Talk.AsksNothing(index, k)
     if not used then
       return not everydaySlot[tokens[k]]
     end
