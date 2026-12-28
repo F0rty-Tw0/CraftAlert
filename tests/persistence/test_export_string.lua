@@ -549,9 +549,26 @@ local function testManyCharactersRoundTrip()
   Assert.equal(#data.characters, 30)
 end
 
+-- Spec cannot-make §5.3: the string carries no catalog and no doubt mark, and storing an import
+-- builds a new record, so an import never holds one.
+local function testDoubtMarksStayHome()
+  local ExportString = load()
+  local db = sourceDb()
+  local text = ExportString.Encode(db, "retail")
+  db.catalog = { [ENCH] = { build = "70450", names = { [1] = "Bracer" }, texts = {} } }
+  db.characters["Smith-Area52"].learnt = { [5] = true }
+  db.characters["Smith-Area52"].professions[BS].unsure = true
+  Assert.equal(ExportString.Encode(db, "retail"), text)
+  db.characters["Smith-Area52"].source = "import"
+  ExportString.Apply(db, assert(ExportString.Decode(text, "retail")))
+  Assert.equal(db.characters["Smith-Area52"].learnt, nil)
+  Assert.equal(db.characters["Smith-Area52"].professions[BS].unsure, nil)
+end
+
 return function()
   testRoundTrip()
   testForeverKeys()
+  testDoubtMarksStayHome()
   testManyCharactersRoundTrip()
   testClassicNameKeys()
   testKeyOrder()

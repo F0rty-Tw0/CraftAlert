@@ -7,6 +7,7 @@ local FlavorCompat = ns.FlavorCompat or require("CraftAlert.Core.FlavorCompat")
 local Constants = ns.Constants or require("CraftAlert.Core.Constants")
 local Localization = ns.Localization or require("CraftAlert.Core.Localization")
 local ChatPrint = ns.ChatPrint or require("CraftAlert.Core.ChatPrint")
+local CatalogShape = ns.CatalogShape or require("CraftAlert.Persistence.CatalogShape")
 local Defaults = ns.Defaults or require("CraftAlert.Persistence.Defaults")
 
 -- Shape check for CraftAlertDB (spec §10), run once at load. Wrong types fall back to
@@ -25,7 +26,7 @@ local ipairs = ipairs
 local RANGES = { toastDuration = { 5, 120 }, leadTimeoutMin = { 1, 60 }, opacity = { 0.3, 1.0 } }
 local SETTING_OPTIONAL = { craftScanImported = "number", craftScanPrompted = "boolean" }
 local PROFESSION_SHAPE = { name = "", primary = false, read = false }
-local PROFESSION_OPTIONAL = { newestLine = "number" }
+local PROFESSION_OPTIONAL = { newestLine = "number", unsure = "boolean" }
 local RECIPE_FIELDS = {
   name = "string",
   prof = "key",
@@ -45,6 +46,7 @@ local CHARACTER_FIELDS = {
   realms = "table",
   linkedRealms = "table",
   professions = "table",
+  learnt = "table",
   recipes = "table",
   concentration = "table",
 }
@@ -103,6 +105,10 @@ end
 
 local function isScalar(value)
   return isNumber(value) or type(value) == "string" or type(value) == "boolean"
+end
+
+local function isTrue(value)
+  return value == true
 end
 
 local function isAny()
@@ -289,6 +295,8 @@ local function fixCharacter(record)
   local linked = record.linkedRealms and fixRealms(record.linkedRealms)
   record.linkedRealms = linked and #linked > 0 and linked or nil
   record.professions = fixRecords(record.professions, isKey, fixProfession)
+  local learnt = fixMap(record.learnt, isNumber, isTrue)
+  record.learnt = next(learnt) ~= nil and learnt or nil
   record.recipes = fixRecords(record.recipes, isKey, fixRecipe)
   record.concentration = fixConcentration(record.concentration)
   return record
@@ -373,6 +381,7 @@ function Schema.Validate(db)
   end
   db.settings = fixSettings(db.settings)
   db.characters = fixRecords(db.characters, isName, fixCharacter)
+  db.catalog = CatalogShape.Fix(db.catalog, keepUnknown)
   db.leads = fixLeads(db.leads)
   db.ledger = fixRecords(db.ledger, isDay, fixDay)
   db.recentGreeted = fixMap(db.recentGreeted, isName, isNumber)
