@@ -154,10 +154,29 @@ local function openWindow(event)
   runFrame()
 end
 
+-- The "cannot make" check is Forever's (spec cannot-make): on Classic no list, mark or lookup, and a
+-- rebuild starts no lookup job.
+local function assertNothingOfForever(ns, db, flavor)
+  ns.Index.Rebuild()
+  Assert.equal(ns.Slicer.IsRunning("lookup"), false, flavor)
+  Assert.equal(db.catalog, nil, flavor)
+  Assert.equal(ns.Index.Current().cannot, nil, flavor)
+  for _, record in pairs(db.characters) do
+    Assert.equal(record.learnt, nil, flavor)
+    for _, profession in pairs(record.professions) do
+      Assert.equal(profession.unsure, nil, flavor)
+    end
+  end
+end
+
 -- Fresh install → window open → request → toast, lead, left-click greets; WTS → nothing; a
 -- learn matches by name at once, and the next window open stores it with its profession.
 local function testFlow(flavor)
   local session, state = startClient(flavor)
+  -- In an English client only the flavor keeps the "cannot make" check off.
+  Wow.stub("GetLocale", function()
+    return "enUS"
+  end)
   local ns = login(session)
   local db = rawget(_G, "CraftAlertDB")
   Assert.truthy(db, flavor .. ": ADDON_LOADED created the account DB")
@@ -225,6 +244,7 @@ local function testFlow(flavor)
     Assert.same(recipes["enchant bracer - sim health"], { name = "Enchant Bracer - Sim Health", prof = "enchanting" })
     Assert.equal(db.characters[OWN_KEY].professions.enchanting.read, true)
   end
+  assertNothingOfForever(ns, db, flavor)
 end
 
 -- CHAT_MSG_SYSTEM is registered only where the flavor's learnSignal is the system message.

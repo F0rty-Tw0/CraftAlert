@@ -843,6 +843,35 @@ local function testLaterRebuildPrintsNothing()
   Assert.same(chatSince(before), {}, "nothing is owed after the first build")
 end
 
+-- The "cannot make" check is Forever's (spec cannot-make): in an English Retail client, so that only the
+-- flavor keeps it off, a read of the window and two learns save no list and no mark, and start no job.
+local function testNothingNewOffForever(db)
+  local session, state = startClient(db)
+  Wow.stub("GetLocale", function()
+    return "enUS"
+  end)
+  -- Not learned, and named by its own lookup: what a walk puts on the list where the check is on.
+  local boots = { id = 9009, name = "Sim Plate Boots", profession = { professionID = 2872, parentProfessionID = BS } }
+  state.recipes = { boots, unpack(RECIPES) }
+  local ns = login(session)
+  Wow.fireEvent("TRADE_SKILL_SHOW")
+  ns.Slicer.Drain()
+  Wow.fireEvent("NEW_RECIPE_LEARNED", 404)
+  Wow.fireEvent("NEW_RECIPE_LEARNED", Wow.secret(1))
+  Assert.equal(ns.Slicer.IsRunning("lookup"), false)
+  Assert.equal(ns.Slicer.IsRunning("texts"), false)
+  ns.Slicer.Drain()
+  local saved = rawget(_G, "CraftAlertDB")
+  Assert.equal(saved.catalog, nil)
+  Assert.equal(ns.Index.Current().cannot, nil)
+  for _, record in pairs(saved.characters) do
+    Assert.equal(record.learnt, nil)
+    for _, profession in pairs(record.professions) do
+      Assert.equal(profession.unsure, nil)
+    end
+  end
+end
+
 local function deepCopy(value)
   if type(value) ~= "table" then
     return value
@@ -888,5 +917,6 @@ return function()
   testCraftScanOffer(deepCopy(saved))
   testRecipeMarkers(deepCopy(saved))
   testNoMarkersOnClassic(deepCopy(saved))
+  testNothingNewOffForever(deepCopy(saved))
   Wow.reset()
 end

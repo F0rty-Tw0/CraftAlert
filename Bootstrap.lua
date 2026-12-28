@@ -14,6 +14,7 @@ local ForeverKeys = ns.ForeverKeys or require("CraftAlert.Persistence.ForeverKey
 local Schema = ns.Schema or require("CraftAlert.Persistence.Schema")
 local Index = ns.Index or require("CraftAlert.Model.Index")
 local Matcher = ns.Matcher or require("CraftAlert.Model.Matcher")
+local CannotMakeLookup = ns.CannotMakeLookup or require("CraftAlert.Model.CannotMakeLookup")
 local RealmTag = ns.RealmTag or require("CraftAlert.Model.RealmTag")
 local Leads = ns.Leads or require("CraftAlert.Model.Leads")
 local Ledger = ns.Ledger or require("CraftAlert.Model.Ledger")
@@ -24,6 +25,7 @@ local ProfessionList = ns.ProfessionList or require("CraftAlert.Professions.Prof
 local ModernReader = ns.ModernReader or require("CraftAlert.Professions.ModernReader")
 local ClassicReader = ns.ClassicReader or require("CraftAlert.Professions.ClassicReader")
 local CraftReader = ns.CraftReader or require("CraftAlert.Professions.CraftReader")
+local RecipeCatalog = ns.RecipeCatalog or require("CraftAlert.Professions.RecipeCatalog")
 local QualityReach = ns.QualityReach or require("CraftAlert.Professions.QualityReach")
 local LearnWatcher = ns.LearnWatcher or require("CraftAlert.Professions.LearnWatcher")
 local Status = ns.Status or require("CraftAlert.Core.Status")
@@ -199,6 +201,18 @@ local function wireIndex()
   Index.OnRebuilt(printOwedStatus)
 end
 
+-- Forever only: silences requests for recipes nobody here can make (spec cannot-make). After wireIndex,
+-- so the matcher has a new index before its lookup is built; before installReaders and buildIndex, so
+-- the first learn, window read and rebuild already find it. The language is not checked here: the
+-- marks of learned recipes are kept in all of them, and CannotMakeLookup.IsOn stops the rest.
+local function installCannotMake()
+  if not FlavorCompat.isForever then
+    return
+  end
+  RecipeCatalog.Configure(db)
+  CannotMakeLookup.Configure(db)
+end
+
 local function installScanGate()
   ScanGate.Install(db)
 end
@@ -243,6 +257,7 @@ local LOGIN_STEPS = {
   installProfessions,
   storeRealms,
   wireIndex,
+  installCannotMake,
   activateBridge,
   installLedger,
   installOrdersFilled,

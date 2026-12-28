@@ -272,6 +272,24 @@ return function()
     stepLines(Sim.Run({ "--event", "TRADE_SKILL_SHOW", "--event", "GET_ITEM_INFO_RECEIVED", "190005", "true" })),
     booted({ "read: prof=164 stored=3 pendingBind=1", "index: size=5", "bind: stored=1", "index: size=4" })
   )
+  -- The "cannot make" check (Forever only): nobody in the fixture knows the helm. The request alerts
+  -- until the window was opened, which lists the helm as not learned; Retail alerts both times.
+  local helm = "LF blacksmith sim plate helm"
+  local function helmOutcomes(flavor)
+    local found = {}
+    for _, line in ipairs(Sim.Run({ "--flavor", flavor, helm, "--event", "TRADE_SKILL_SHOW", helm })) do
+      local outcome = string.match(line, "^match: profession group=nil prof=164")
+        or string.match(line, "^read: prof=164")
+        or string.match(line, "^stop: .*")
+        or string.match(line, "^lead: %a+")
+      found[#found + 1] = outcome
+    end
+    return found
+  end
+  local alert = "match: profession group=nil prof=164"
+  Assert.same(helmOutcomes("forever"), { alert, "lead: new", "read: prof=164", "stop: cannotMake" })
+  Assert.same(helmOutcomes("retail"), { alert, "lead: new", "read: prof=164", alert, "lead: updated" })
+
   -- Newest expansion default: the window read mutes the older line of the seeded profession
   -- (8001, 8002 on line 2540) and leaves the newest line (9010 on 2872) on; chat stays silent.
   local seeded = Sim.Run({ "--db", "tools/sim_fixture_newest.lua", "--event", "TRADE_SKILL_SHOW" })

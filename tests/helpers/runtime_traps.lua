@@ -49,6 +49,7 @@ RuntimeTraps.BLIZZARD_GLOBALS = {
   "C_Timer",
   "C_ChatInfo",
   "C_Item",
+  "C_Spell",
   "C_TradeSkillUI",
   "C_FriendList",
   "C_AutoComplete",

@@ -28,6 +28,7 @@ Core/EventRouter.lua
 Core/Slicer.lua
 Core/PlayerName.lua
 Persistence/Defaults.lua
+Persistence/CatalogShape.lua
 Persistence/Schema.lua
 Persistence/SavedState.lua
 Persistence/ForeverKeys.lua
@@ -42,8 +43,15 @@ Model/PhraseMatch.lua
 Model/Aliases.lua
 Model/TypoPass.lua
 Model/WordGroups.lua
+Model/CannotMakeWords.lua
+Model/CannotMakeAmounts.lua
+Model/CannotMakeTalk.lua
+Model/CannotMake.lua
 Model/RealmTag.lua
 Model/Index.lua
+Model/CannotMakeKnown.lua
+Model/CannotMakeAnswers.lua
+Model/CannotMakeLookup.lua
 Model/Matcher.lua
 Model/CityMention.lua
 Model/MainCrafter.lua
@@ -62,6 +70,8 @@ Persistence/Base36.lua
 Persistence/ExportFields.lua
 Persistence/ExportString.lua
 Professions/RecipeStore.lua
+Professions/RecipeCatalog.lua
+Professions/RecipeTexts.lua
 Professions/ReadJob.lua
 Professions/ClassicReader.lua
 Professions/CraftReader.lua
@@ -71,6 +81,7 @@ Professions/ModernReader.lua
 Professions/LearnWatcher.lua
 Persistence/CraftScanImport.lua
 Core/Status.lua
+Core/SilencedLines.lua
 Core/ScanGate.lua
 Core/WhoCity.lua
 UI/Theme.lua
