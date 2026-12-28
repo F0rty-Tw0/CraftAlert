@@ -7,6 +7,7 @@ local Tokenizer = ns.Tokenizer or require("CraftAlert.Model.Tokenizer")
 local Candidates = ns.MatchCandidates or require("CraftAlert.Model.MatchCandidates")
 local Slang = ns.Slang or require("CraftAlert.Model.Slang")
 local Constants = ns.Constants or require("CraftAlert.Core.Constants")
+local Words = ns.CannotMakeWords or require("CraftAlert.Model.CannotMakeWords")
 
 -- Spec §6.3 step 4.2: full names and aliases (phrase records), join pairs and link names.
 -- Build side (Aliases calls Add per new record): phraseIds[firstWord] = id,
@@ -17,6 +18,7 @@ local PhraseMatch = {}
 local byte = string.byte
 local upper = string.upper
 local find = string.find
+local type = type
 
 -- phraseKeys key = (((phraseIds[firstWord] * KEY_LENGTHS + #phrase) * KEY_WORDS + wordCount)
 -- * KEY_LENGTHS + byte length of the second word, 0 for one word) * KEY_BYTES + last byte of
@@ -61,7 +63,7 @@ local politeWords = {
   anyone = true,
   ["and"] = true,
 }
-local everydayEnchants, weaponNouns = Constants.everydayEnchants, Slang.weaponNouns
+local everydayEnchants, weaponNouns, armorTags = Constants.everydayEnchants, Slang.weaponNouns, Slang.armorTags
 -- Weapon words that are no noun; a time ("in 2h") is out of the token buffer before Run.
 local handWords = { ["1h"] = true, ["2h"] = true, mh = true, mainhand = true, offhand = true, wep = true, weps = true, wpn = true }
 local handSides = { main = true, off = true }
@@ -195,6 +197,8 @@ local ownFillers = {
 local jobWords = {
   enchant = true,
   enchants = true,
+  enchantment = true,
+  enchantments = true,
   enchanting = true,
   tailoring = true,
   blacksmithing = true,
@@ -224,7 +228,21 @@ local function isOwnCharacter(i)
   return (tokens[k] == "my" or (isAlt and tokens[k] == "for" and tokens[k - 1] ~= "looking")) and not anyBreak(k, i)
 end
 
--- ownAt[i] == dropRun: the profession word at tokens[i] is the customer's own character (readNamed).
+-- Whether the profession word at tokens[i] is the "enchantment" that says which bag is wanted, so the tailor
+-- is: "enchantment bag", "bag of enchantment". "Enchantment, bag" is two thoughts; a hyphen joins.
+local enchantmentWords, bagWords = { enchantment = true, enchantments = true }, { bag = true, bags = true }
+
+local function isOfBag(i)
+  if not enchantmentWords[tokens[i]] then
+    return false
+  elseif bagWords[tokens[i + 1]] then
+    return not BreakBefore(i + 1, true)
+  end
+  return tokens[i - 1] == "of" and bagWords[tokens[i - 2]] == true and not anyBreak(i - 2, i)
+end
+
+-- ownAt[i] == dropRun: the profession word at tokens[i] asks for no crafter: it is the customer's own
+-- character, or part of a bag's name (readNamed).
 local ownAt = {}
 
 local function readNamed()
@@ -232,7 +250,7 @@ local function readNamed()
   namedCount = 0
   for i = 1, tokenCount do
     local key = professionKeys[tokens[i]]
-    if key ~= nil and isOwnCharacter(i) then
+    if key ~= nil and (isOwnCharacter(i) or isOfBag(i)) then
       ownAt[i] = dropRun
     elseif key ~= nil then
       local n = 1
@@ -248,7 +266,7 @@ local function readNamed()
   end
 end
 
--- isOwnCharacter for the profession word at tokens[i] of the last Run's line, each word read once.
+-- Whether the profession word at tokens[i] of the last Run's line asks for no crafter (ownAt), each word read once.
 function PhraseMatch.IsOwnCharacter(i)
   if namedCount < 0 then
     readNamed()
@@ -606,6 +624,54 @@ local function phrasesAt(i, token, id, found)
   end
 end
 
+-- The slot word right behind the lone short name of the last Run's line that says the name is not meant
+-- (misfitBehind), so it is no second word for it; 0: none.
+local misfitAt = 0
+
+-- Whether the line asks for profession key. For the line of the last Run.
+local function isNamed(key)
+  if namedCount < 0 then
+    readNamed()
+  end
+  for n = 1, namedCount do
+    if namedKeys[n] == key then
+      return true
+    end
+  end
+  return false
+end
+
+PhraseMatch.IsNamed = isNamed
+
+-- Whether an Enchanting recipe can be what "<its short name> <slot word>" asks for. Something nobody wears
+-- ("arcanite helm" and Runed Arcanite Rod) cannot; an enchant cannot on a slot no enchant goes on ("speed belt"),
+-- but "haste boots" may want one by its effect. Words.slotClass holds the slots with enchants.
+local function takesSlot(entry, word)
+  if entry.prof ~= index.enchantingKey or index.groupWords[entry.group] then
+    return true
+  end
+  local isEnchant = type(entry.group) == "string" and find(entry.group, "^enchant ") ~= nil
+  return isEnchant and Words.slotClass[word] ~= nil
+end
+
+-- The position of the slot word right behind the one-word hit at tokens[at] when none of its recipes takes that
+-- slot, else 0. Not behind punctuation, not an everyday word ("speed, back in 5", "arcane head"), and not
+-- "weapon", which an oil goes on. A line that asks for Enchanting keeps its recipe.
+local function misfitBehind(record, at)
+  local k = at + 1
+  local word = tokens[k]
+  local isPiece = armorTags[word] == "slot" or weaponNouns[word] or bagWords[word]
+  if not isPiece or everydaySlot[word] or word == "weapon" or word == "weapons" or BreakBefore(k, true) then
+    return 0
+  end
+  for n = 1, #record.entries do
+    if takesSlot(record.entries[n], word) then
+      return 0
+    end
+  end
+  return isNamed(index.enchantingKey) and 0 or k
+end
+
 -- → boolean, so two answers compare with ~=.
 local function isCompanion(wordIndex, enchantSlotWords, token)
   return (wordIndex[token] ~= nil and not wordGroupsOnly[token]) or enchantSlotWords[token] == true
@@ -614,7 +680,8 @@ end
 -- Whether a token of the last Run's line is a wordIndex word (except a Slang.wordGroupsOnly
 -- one) or an enchant slot word, the companions of §6.2 item 1. "off hand" counts as "offhand".
 -- HandWord costs a string search per "hand", so it is asked only when "offhand" and "hand"
--- differ as companions in this index; otherwise either reading gives the same answer.
+-- differ as companions in this index; otherwise either reading gives the same answer. The word at misfitAt is
+-- none, also for the typo pass, which would bring the name back.
 function PhraseMatch.HasCompanionWord()
   local wordIndex, enchantSlotWords = index.wordIndex, index.enchantSlotWords
   local handDiffers = isCompanion(wordIndex, enchantSlotWords, "offhand") ~= isCompanion(wordIndex, enchantSlotWords, "hand")
@@ -623,7 +690,7 @@ function PhraseMatch.HasCompanionWord()
     if handDiffers and token == "hand" then
       token = HandWord(tokens, i, BreakBefore) or token
     end
-    if (wordIndex[token] and not wordGroupsOnly[token]) or enchantSlotWords[token] then
+    if ((wordIndex[token] and not wordGroupsOnly[token]) or enchantSlotWords[token]) and i ~= misfitAt then
       return true
     end
   end
@@ -637,14 +704,9 @@ function PhraseMatch.HasOwnSecondWord(record)
   if kind == nil then
     return false
   end
-  if namedCount < 0 then
-    readNamed()
-  end
-  for n = 1, namedCount do
-    for k = 1, #record.entries do
-      if record.entries[k].prof == namedKeys[n] then
-        return true
-      end
+  for k = 1, #record.entries do
+    if isNamed(record.entries[k].prof) then
+      return true
     end
   end
   for i = 1, kind == "weapon" and tokenCount or 0 do
@@ -749,6 +811,7 @@ function PhraseMatch.Run(newIndex, count, intentToken, afterNames)
   -- typo pass may still pair with it). A join pair covers 2 tokens, and a line with a link-name
   -- hit has either that record as its hit, a longer hit, or two hits: never set aside.
   local lone = hitCount == 1 and hitLength == 1 and not linked
+  misfitAt = lone and index.needsSecondWord[hits[1]] and misfitBehind(hits[1], hitAt[1]) or 0
   if lone and index.needsSecondWord[hits[1]] and not PhraseMatch.HasCompanionWord() and not PhraseMatch.HasOwnSecondWord(hits[1]) then
     PhraseMatch.setAside, hitCount, hitWhyCount = hits[1], 0, 0
   end

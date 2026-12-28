@@ -39,11 +39,11 @@ Model/ProfessionWords.lua
 Model/ClassArmor.lua
 Model/StatSlot.lua
 Model/MatchCandidates.lua
+Model/CannotMakeWords.lua
 Model/PhraseMatch.lua
 Model/Aliases.lua
 Model/TypoPass.lua
 Model/WordGroups.lua
-Model/CannotMakeWords.lua
 Model/CannotMakeAmounts.lua
 Model/CannotMakeTalk.lua
 Model/CannotMake.lua
