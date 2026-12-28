@@ -18,10 +18,12 @@ local ITEMS = {
   [14] = { "INVTYPE_WAIST", 4, 4 },
   [21] = { "INVTYPE_BAG", 1, 0 },
   [22] = { "INVTYPE_ROBE", 4, 1 },
+  [23] = { "INVTYPE_ROBE", 4, 1 },
+  [31] = { "INVTYPE_WEAPON", 2, 7 },
+  [32] = { "INVTYPE_WEAPON", 2, 7 },
 }
 
-local function load()
-  local ns = Fixture.load()
+local function stubItems()
   Wow.stub("C_Item", {
     GetItemInfoInstant = function(itemID)
       local item = ITEMS[itemID]
@@ -30,6 +32,11 @@ local function load()
       end
     end,
   })
+end
+
+local function load()
+  local ns = Fixture.load()
+  stubItems()
   local db = ns.Defaults.Db()
   db.characters["Ench-Realm"] = character({ ENCH }, {
     [101] = { item = 1, name = "Runed Arcanite Rod", prof = ENCH },
@@ -38,6 +45,7 @@ local function load()
     [104] = { name = "Enchant Gloves - Minor Haste", prof = ENCH },
     [106] = { name = "Enchant Shield - Stamina", prof = ENCH },
     [105] = { name = "Enchant Cloak - Resistance", prof = ENCH },
+    [107] = { name = "Enchant Weapon - Lifestealing", prof = ENCH },
   })
   db.characters["Smith-Realm"] = character({ BS }, {
     [111] = { item = 11, name = "Old Steel Dome", prof = BS },
@@ -53,7 +61,68 @@ local function load()
   return ns
 end
 
+-- Every word for a slot that a known enchant goes on fits it, also those Words.slotClass leaves out, on every
+-- flavor; so does every weapon word. The tailor's robes and the smith's swords do not get such a line.
+local function testSlotSynonyms()
+  local STATS, STEPS, DEFLECT, SKIN = "chest - stats", "boots - speed", "bracer - deflection", "gloves - skinning"
+  local rows = {
+    { "LF stats tunic", STATS },
+    { "LF stats breastplate", STATS },
+    { "need stats robes", STATS },
+    { "LF stats chestguard, back in 5", STATS },
+    { "LF stats chestguard back in 5", STATS },
+    { "LF speed treads", STEPS },
+    { "LF speed sabatons", STEPS },
+    { "LF deflection cuffs", DEFLECT },
+    { "LF deflection bindings", DEFLECT },
+    { "LF skinning grips", SKIN },
+    { "LF skinning handguards", SKIN },
+    { "LF chill swords", "weapon - icy chill" },
+    { "LF leeching helm", "helm - hex of leeching" },
+    { "LF leeching helmet", "helm - hex of leeching" },
+    { "LF scavenger shoulder", "shoulder - boon of the scavenger" },
+    { "LF scavenger shoulders", "shoulder - boon of the scavenger" },
+  }
+  for _, flavor in ipairs({ "retail", "forever", "era" }) do
+    local ns = Fixture.load(flavor ~= "retail" and flavor or nil)
+    local isEra = flavor == "era" -- Classic keys a profession by its name
+    local ench, smith, tailor = isEra and "enchanting" or ENCH, isEra and "blacksmithing" or BS, isEra and "tailoring" or TAILOR
+    stubItems()
+    local db = ns.Defaults.Db()
+    local recipes = {}
+    for id, name in ipairs({
+      "Chest - Stats",
+      "Boots - Speed",
+      "Bracer - Deflection",
+      "Gloves - Skinning",
+      "Weapon - Icy Chill",
+      "Helm - Hex of Leeching",
+      "Shoulder - Boon of the Scavenger",
+    }) do
+      recipes[id] = { name = "Enchant " .. name, prof = ench }
+    end
+    db.characters["Ench-Realm"] = character({ ench }, recipes)
+    db.characters["Smith-Realm"] = character({ smith }, {
+      [111] = { item = 11, name = "Old Steel Dome", prof = smith },
+      [112] = { item = 12, name = "New Steel Dome", prof = smith },
+      [131] = { item = 31, name = "Old Steel Edge", prof = smith },
+      [132] = { item = 32, name = "New Steel Edge", prof = smith },
+    })
+    db.characters["Tailor-Realm"] = character({ tailor }, {
+      [122] = { item = 22, name = "Woven Gown", prof = tailor },
+      [123] = { item = 23, name = "Woven Dress", prof = tailor },
+    })
+    ns.Matcher.SetIndex(ns.Index.Build(db, db.settings, { ownKey = "Me-Realm" }))
+    for _, row in ipairs(rows) do
+      expect(ns, row[1], "item:enchant " .. row[2], flavor .. ": " .. row[1])
+    end
+    expect(ns, "LF leeching belt", "stop:nomatch", flavor) -- no known enchant goes on it
+    expect(ns, "LF stats helm", "item:enchant chest - stats", flavor) -- a helm takes enchants here
+  end
+end
+
 return function()
+  testSlotSynonyms()
   local ns = load()
   for _, row in ipairs({
     { "WTB arcanite helm", SMITH },
@@ -79,7 +148,17 @@ return function()
     { "WTB resistance shield", RESISTANCE },
     { "WTB speed robe", SPEED },
     { "LF brilliant weapon oil for my cloak", OIL },
+    { "LF brilliant weapon", OIL },
+    { "LF brilliant weapon oil", OIL },
     { "LF arcanite rod", ROD },
+    { "LF speed head", SPEED }, -- an everyday word, which fits every hit
+    -- A rod goes on no weapon.
+    { "LF arcanite weapon", "stop:nomatch" },
+    { "WTB arcanite weapons, back in 5", "stop:nomatch" },
+    { "WTB arcanite weapons back in 5", "stop:nomatch" },
+    { "LF arcanite rod weapon", ROD },
+    { "LF arcanite, weapon", ROD },
+    { "LF enchanter arcanite weapon", ROD },
     -- Everyday words, with and without punctuation.
     { "LF arcanite, back in 5", "stop:nomatch" },
     { "LF arcanite back", "stop:nomatch" },
