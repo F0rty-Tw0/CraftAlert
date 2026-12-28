@@ -114,6 +114,80 @@ local function testIntentAndAds()
   expect(ns, "fiery weapon enchanter looking for work, on now", "stop:blocker", "an ad: another thought after the comma")
 end
 
+-- "looking for work" asked of others ("any enchanters looking for work?") or about the customer's own gear
+-- is a request; said of the writer it stays an ad.
+local function testLookingForWork()
+  local ns = Fixture.load()
+  fixture(ns)
+  local fiery = "item:enchant weapon - fiery weapon"
+  for _, line in ipairs({
+    "any enchanters looking for work? need fiery weapon",
+    "any enchanters looking for work need fiery weapon",
+    "Any enchanter in org looking for work? Need fiery weapon",
+    "is any enchanter here looking for work? i got mats for fiery weapon",
+    "if any enchanter is looking for work, i need fiery weapon",
+    "anyone looking 4 work? need fiery weapon",
+    "need fiery weapon, any1 looking for work",
+    "anybody still looking for work? need fiery weapon",
+    "who is looking for work? need fiery weapon",
+    "need fiery weapon if u r still looking for work",
+    "are you looking for work? need fiery weapon",
+    "need fiery weapon if ur looking for work",
+    "LF enchanter looking for work, fiery weapon",
+    "looking for an enchanter looking for work, fiery weapon",
+    "need an enchanter looking for work, fiery weapon",
+    "need an enchanter who is looking for work, fiery weapon",
+    "wtb fiery weapon if any enchanter looking for work",
+    "looking for work to be done on my sword, fiery weapon",
+    "looking for work for my sword, fiery weapon",
+    "looking for work needed on my sword, fiery weapon",
+    "enchanters looking for work? need fiery weapon",
+    "need fiery weapon, enchanter looking for work ?",
+    "is there an enchanter looking for work, need fiery weapon",
+    "are there enchanters looking for work, need fiery weapon",
+    "need fiery weapon if an enchanter is looking for work",
+    "need fiery weapon, pst if looking for work",
+    "wtb fiery weapon from someone looking for work",
+    "lf1m enchanter looking for work, need fiery weapon",
+    "somebody looking for work, need fiery weapon",
+    "whoever is looking for work, need fiery weapon",
+    "which enchanter is looking for work, need fiery weapon",
+    "need enchanter looking for work, fiery weapon",
+    "need 1 enchanter looking for work, fiery weapon",
+    "need some enchanter looking for work, fiery weapon",
+  }) do
+    expect(ns, line, fiery)
+  end
+  expect(ns, "need enchanter, anyone looking for work?", "profession:" .. ENCH)
+  expect(ns, "anyone looking for work? need a tailor for some bags", "profession:" .. TAILOR)
+  for _, line in ipairs({
+    "Enchanting Looking for work! fiery weapon",
+    "Need enchants? Enchanter looking for work, fiery weapon",
+    "need enchants enchanter looking for work, fiery weapon",
+    "anyone need enchants enchanter looking for work, fiery weapon",
+    "anyone need enchants, enchanter looking for work, fiery weapon",
+    "need anything? any enchant. enchanter looking for work, fiery weapon",
+    "if you need enchants im looking for work, fiery weapon",
+    "if you need an enchanter im looking for work, fiery weapon",
+    "Enchanter looking for work, anyone need fiery weapon?",
+    "Enchanter looking for work anyone need fiery weapon?",
+    "Enchanter looking for work for tips, any fiery weapon",
+    "Enchanter looking for work, for my alt too, fiery weapon",
+    "Enchanter looking for work, needed gold, fiery weapon",
+    "Enchanter looking for work, to be clear: fiery weapon",
+    "hi there enchanter looking for work, need fiery weapon",
+    "need enchant enchanter looking for work, fiery weapon",
+    "need some enchants enchanter looking for work, fiery weapon",
+    "need enchanter? looking for work, fiery weapon",
+    "Enchanter looking for work, need fiery weapon?",
+    "Enchanter looking for work! ? fiery weapon wtb",
+    "any enchanters lfw? need fiery weapon",
+    "any enchanters lf work? need fiery weapon",
+  }) do
+    expect(ns, line, "stop:blocker")
+  end
+end
+
 -- §6.3 step 3: "need to skill up" is a crafter's ad, so that "need" asks for nothing. Any other request
 -- word still does.
 local function testSkillUpAds()
@@ -585,6 +659,7 @@ return function()
   testRepeatedDigitStat()
   testGate()
   testIntentAndAds()
+  testLookingForWork()
   testSkillUpAds()
   testRaidAds()
   testItemLinks()

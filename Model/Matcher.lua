@@ -164,16 +164,87 @@ local function namesCraft()
   return false
 end
 
+-- Who a "looking for work" is about. A word that asks for somebody makes it a customer's question ("any
+-- enchanter in org looking for work", "if u r looking for work"), a word of the writer's own makes it an
+-- ad, and so does "need" ("anyone need enchants enchanter looking for work"), but for "need an enchanter"
+-- and "need enchanter".
+local seekers = {
+  any = "other",
+  any1 = "other",
+  anyone = "other",
+  anybody = "other",
+  who = "other",
+  ["who's"] = "other",
+  whos = "other",
+  u = "other",
+  ur = "other",
+  you = "other",
+  ["you're"] = "other",
+  someone = "other",
+  somebody = "other",
+  whoever = "other",
+  which = "other",
+  ["if"] = "other",
+  lf = "other",
+  lf1m = "other",
+  wtb = "other",
+  looking = "other",
+  i = "writer",
+  im = "writer",
+  ["i'm"] = "writer",
+  need = "writer",
+}
+local articles = { a = true, an = true }
+local fewWords = { ["1"] = true, some = true }
+local crafterNames = CannotMakeWords.Set(
+  "enchanter enchanters tailor tailors blacksmith blacksmiths smith smiths bs leatherworker leatherworkers lw lwer lwers "
+    .. "jewelcrafter jewelcrafters jc jcer alchemist alchemists engineer engineers scribe scribes crafter crafters"
+)
+local SEEKER_REACH = 8 -- the words read back from "looking": this bounds the cost
+
+-- "need an enchanter", "need enchanter", "need 1 enchanter": whether the "need" at tokens[k] asks for a crafter.
+local function needsCrafter(k)
+  local after = tokens[k + 1]
+  return articles[after] or crafterNames[after] or (fewWords[after] and crafterNames[tokens[k + 2]]) or false
+end
+
+-- Whether the "looking for work" whose first word is tokens[looking] is said of somebody else. The nearest
+-- word of seekers decides, within one thought.
+local function isAskedOfOthers(looking)
+  for k = looking - 1, looking - SEEKER_REACH, -1 do
+    if k < 1 or BreakBefore(k + 1) then
+      return false
+    end
+    local token = tokens[k]
+    local seeker = seekers[token]
+    if seeker then
+      return seeker == "other" or (token == "need" and needsCrafter(k))
+    elseif token == "there" and (tokens[k - 1] == "is" or tokens[k - 1] == "are") then
+      return true -- "is there an enchanter ...", not "hi there"
+    end
+  end
+  return false
+end
+
+-- "Looking for work on my cloak", "... done", "... to be done", "... for my bracers": whether the words after
+-- the "work" at tokens[i] make it a customer's. "Looking for work, on now" is another thought.
+local customersWork = { on = true, done = true, needed = true }
+
+local function isCustomersWork(i)
+  local after, second = tokens[i + 1], tokens[i + 2]
+  local isTheirs = customersWork[after] or (after == "to" and second == "be") or (after == "for" and second == "my")
+  return isTheirs and not BreakBefore(i + 1)
+end
+
 -- "Enchanter looking for work": whether the "work" at tokens[i] ends the long form of "lfw". Not across
--- punctuation, nor in "looking for enchanter, work on 5 items". "Looking for work on my cloak" and
--- "... work done" are a customer's.
+-- punctuation, nor in "looking for enchanter, work on 5 items", nor where a customer writes it: only they
+-- ask "looking for work?".
 local function isLookingForWork(i)
-  local after = tokens[i + 1]
-  if (after == "on" or after == "done") and not BreakBefore(i + 1) then
+  local link = tokens[i - 1]
+  if not (link == "for" or link == "4") or tokens[i - 2] ~= "looking" or BreakBefore(i - 1) or BreakBefore(i) then
     return false
   end
-  local link = tokens[i - 1]
-  return (link == "for" or link == "4") and tokens[i - 2] == "looking" and not BreakBefore(i - 1) and not BreakBefore(i)
+  return not (Tokenizer.QuestionAfter(i) or isCustomersWork(i) or isAskedOfOthers(i - 2))
 end
 
 -- Step 3: an intent token, then no blocker token and no ad shape. "/w me" is an ad shape
