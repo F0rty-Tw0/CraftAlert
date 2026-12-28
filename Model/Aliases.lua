@@ -100,10 +100,14 @@ local function guarded(guard, words, first, last)
   return true
 end
 
+-- What customers call any piece ("plate armor and helm"), so no short name by itself. "Major armor" is one.
+local pieceWords = { armor = true, armour = true }
+
 -- Appends words[first..last] to list as (phrase, first word, word count, kind c) when it is a
 -- new, unguarded alias. A rank word names no recipe by itself ("Advanced Mining" is no "advanced").
 local function addAlias(list, seen, guard, words, first, last, kindC)
-  if guarded(guard, words, first, last) or (first == last and rankWords[words[first]]) then
+  local word = first == last and words[first]
+  if guarded(guard, words, first, last) or (word and (rankWords[word] or pieceWords[word])) then
     return
   end
   local phrase = first == last and words[first] or concat(words, " ", first, last)
@@ -114,8 +118,8 @@ local function addAlias(list, seen, guard, words, first, last, kindC)
   end
 end
 
--- "fiery weapon" -> "fiery wep": chat shortens the last word of a short name.
-local WEAPON_SHORTS = { "wep", "weap", "wpn" }
+-- "fiery weapon" -> "fiery wep", "fiery weapons": chat shortens the last word of a short name, or asks for several.
+local WEAPON_SHORTS = { "wep", "weap", "wpn", "weapons", "weps", "weaps" }
 
 local function addWeaponShorts(list, seen, guard, before)
   for _, short in ipairs(WEAPON_SHORTS) do

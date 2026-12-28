@@ -2,7 +2,7 @@ local Wow = require("tests.helpers.wow")
 local Fixture = require("tests.helpers.matcher_fixture")
 
 -- A profession named in the line beats a partial hit (an alias, a typo or stat + slot) on another
--- profession's recipe ("lf enchanter tb cloak 70 armor" was a tailor's Green Silk Armor). A full
+-- profession's recipe ("lf enchanter tb cloak mooncloth" and a tailor's Mooncloth Wraps). A full
 -- name and a link still win: they name the item itself.
 local BS, ENCH, TAILOR, LW = Fixture.BS, Fixture.ENCH, Fixture.TAILOR, Fixture.LW
 local character, expect = Fixture.character, Fixture.expect
@@ -66,17 +66,24 @@ return function()
     [31] = { name = "Green Silk Armor", prof = TAILOR },
     [32] = { name = "Bright Enchanting Hat", prof = TAILOR },
     [33] = { name = "Shadowweave", prof = TAILOR },
+    [34] = { name = "Mooncloth Wraps", prof = TAILOR },
   }
-  db.characters["Ench-Realm"].recipes[15] = { name = "Enchant Cloak - Defense", prof = ENCH } -- "cloak" lets "armor" count
+  db.characters["Ench-Realm"].recipes[15] = { name = "Enchant Cloak - Defense", prof = ENCH } -- "cloak" lets "mooncloth" count
   db.characters["Lw-Realm"] = character({ LW }, { [41] = { name = "Rugged Cloak Kit", prof = LW } })
   ns.Matcher.SetIndex(Fixture.index(ns, db))
-  expect(ns, "lf enchanter tb cloak 70 armor", "profession:" .. ENCH, "step 4.2, a one-word alias")
-  expect(ns, "lf enchanter tb helm 70 armro", "profession:" .. ENCH, "step 4.5, by typo")
+  expect(ns, "lf enchanter tb cloak mooncloth", "profession:" .. ENCH, "step 4.2, a one-word alias")
+  expect(ns, "lf enchanter tb helm moonclotj", "profession:" .. ENCH, "step 4.5, by typo")
   expect(ns, "LF BS, green silk", "profession:" .. BS, "a two-word alias")
   expect(ns, "LF tailor +8 stam to chest", "profession:" .. TAILOR, "step 4.3, stat + slot")
   expect(ns, "LF engineer green silk", "stop:nomatch", "a profession no character has")
   -- The hit's own profession, or no profession at all: as before.
-  expect(ns, "lf helm 70 armor", "item:green silk armor")
+  expect(ns, "lf helm mooncloth", "item:mooncloth wraps")
+  expect(ns, "lf cloak moonclotj", "item:mooncloth wraps", "step 4.5, by typo")
+  -- "Armor" alone names no recipe, whichever one has the word in its name.
+  expect(ns, "lf enchanter tb cloak 70 armor", "profession:" .. ENCH)
+  expect(ns, "lf cloak armor", "stop:nomatch")
+  expect(ns, "WTB green silk armor", "item:green silk armor")
+  expect(ns, "WTB silk armor", "item:green silk armor")
   expect(ns, "LF tailor green silk", "item:green silk armor")
   expect(ns, "LF tailor or enchanter, green silk", "item:green silk armor", "one of the two named")
   expect(ns, "LF enchanter +8 stam to chest", "item:enchant chest - greater stamina")

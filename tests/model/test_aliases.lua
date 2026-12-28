@@ -45,6 +45,9 @@ local function testAliasKinds()
     ["fiery wep"] = false, -- b, as chat shortens it
     ["fiery weap"] = false,
     ["fiery wpn"] = false,
+    ["fiery weapons"] = false,
+    ["fiery weps"] = false,
+    ["fiery weaps"] = false,
     ["fiery"] = false, -- c
     ["mongoose"] = false, -- a and c, one record
     ["weapon mongoose"] = false, -- b
@@ -105,6 +108,15 @@ local function testGuard()
   Assert.truthy(byPhrase["iron spike"])
   Assert.truthy(byPhrase["need iron"], "need guarded alone, iron is not")
   Assert.truthy(byPhrase.spike)
+  -- "Armor" is what a customer calls any piece, so it is no short name; with a rank word it is one.
+  db = Fixture.db(ns)
+  db.characters["Tailor-Realm"].recipes[31] = { name = "Green Silk Armor", prof = TAILOR }
+  db.characters["Ench-Realm"].recipes[15] = { name = "Enchant Cloak - Major Armor", prof = ENCH }
+  db.characters["Smith-Realm"].recipes[25] = { name = "Old Steel Armour", prof = BS }
+  byPhrase = records(Fixture.index(ns, db))
+  Assert.equal(byPhrase.armor, nil)
+  Assert.equal(byPhrase.armour, nil)
+  Assert.truthy(byPhrase["silk armor"] and byPhrase["major armor"] and byPhrase["steel armour"])
 end
 
 -- phraseSet holds full names only; records are shared by every character that knows the recipe.
