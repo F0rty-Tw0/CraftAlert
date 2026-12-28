@@ -3,7 +3,11 @@
 --   Wow.stub(name, value)   set _G[name] (restored by the next reset)
 --   Wow.fireEvent(e, ...)   fire e on every stub frame that registered it
 --   Wow.runTimers()         run queued C_Timer.After callbacks (lowest delay first)
+--   Wow.runTimer(d)         run the first queued callback with delay d; whether there was one
+--   Wow.runFrames()         run the delay-0 callbacks until none is left: frames until no Slicer job runs
+--   Wow.delays()            the delays above 0 of the queued callbacks, sorted
 --   Wow.pendingTimers(d)    how many queued C_Timer.After callbacks have delay d
+--   Wow.newTimers()         add C_Timer.NewTimer to the stub; its handle's Cancel drops the queued entry
 --   Wow.secret(v)           wrap v so issecretvalue(wrapper) is true
 --   Wow.itemRefs            the calls to the stubbed SetItemRef: { link, text, button, frame }
 --   Wow.menu                the last MenuUtil.CreateContextMenu: { owner, entries = { { kind, text, ... } } }
@@ -151,6 +155,51 @@ function Wow.runTimers()
     timer.fn()
   end
   error("Wow.runTimers: timers keep re-arming", 2)
+end
+
+function Wow.runTimer(delay)
+  for i, timer in ipairs(Wow.timers) do
+    if timer.delay == delay then
+      table.remove(Wow.timers, i).fn()
+      return true
+    end
+  end
+  return false
+end
+
+function Wow.runFrames()
+  while Wow.runTimer(0) do
+  end
+end
+
+function Wow.delays()
+  local result = {}
+  for _, timer in ipairs(Wow.timers) do
+    if timer.delay > 0 then
+      result[#result + 1] = timer.delay
+    end
+  end
+  table.sort(result)
+  return result
+end
+
+-- Not in the default stub: Core/WhoCity acts differently when the client has NewTimer.
+function Wow.newTimers()
+  local api = rawget(_G, "C_Timer") -- rawget: the language server knows no type for it, so no duplicate field
+  function api.NewTimer(delay, fn)
+    api.After(delay, fn)
+    local entry = Wow.timers[#Wow.timers]
+    return {
+      Cancel = function()
+        for i, timer in ipairs(Wow.timers) do
+          if timer == entry then
+            table.remove(Wow.timers, i)
+            return
+          end
+        end
+      end,
+    }
+  end
 end
 
 function Wow.pendingTimers(delay)
