@@ -4,6 +4,7 @@ if type(ns) ~= "table" then
 end
 
 local Slang = ns.Slang or require("CraftAlert.Model.Slang")
+local Tokenizer = ns.Tokenizer or require("CraftAlert.Model.Tokenizer")
 local ProfessionWords = ns.ProfessionWords or require("CraftAlert.Model.ProfessionWords")
 local StatSlot = ns.StatSlot or require("CraftAlert.Model.StatSlot")
 local PhraseMatch = ns.PhraseMatch or require("CraftAlert.Model.PhraseMatch")
@@ -23,6 +24,7 @@ local ipairs = ipairs
 local type = type
 local ProfessionKeyFor = ProfessionWords.KeyFor
 local statWords, slangWords = StatSlot.statWords, Slang.wordSet
+local BreakBefore = Tokenizer.BreakBefore
 
 local MIN_LETTERS = 5
 local MAX_TOKENS = 3 -- bounds the per-line worst case (§4.4)
@@ -149,6 +151,34 @@ local function eligible(index, token, length)
     and ProfessionKeyFor(token, false) == nil
 end
 
+-- "+4 starts on chest", "chest starts": whether an everyday word at tokens[i] is "stats" after all, by the chest
+-- beside it. Not across punctuation, and behind the chest only where the thought ends or a profession follows:
+-- "for chest state your price", "chest starts now". Only the chest, as "spend" beside boots is no "speed".
+local statsTypos = { state = true, starts = true, stays = true }
+local chestLinks = { to = true, on = true, onto = true, my = true, ["for"] = true, the = true, a = true }
+local MAX_LINKS = 3
+
+local function isChestStats(tokens, i, count)
+  if not statsTypos[tokens[i]] then
+    return false
+  elseif tokens[i - 1] == "chest" and not BreakBefore(i) then
+    return i == count or BreakBefore(i + 1) or ProfessionKeyFor(tokens[i + 1], false) ~= nil
+  end
+  local k = i + 1
+  while chestLinks[tokens[k]] and k <= i + MAX_LINKS do
+    k = k + 1
+  end
+  if tokens[k] ~= "chest" then
+    return false
+  end
+  for gap = i + 1, k do
+    if BreakBefore(gap) then
+      return false
+    end
+  end
+  return true
+end
+
 -- Keeps the token's hits; a kind-c alias or a one-word full name only with a companion (§6.2
 -- item 1), which the set-aside record is for every other record. The token is a why token
 -- when it kept something. i: the token's position, for the two step 4.2 rules a hit must pass
@@ -202,7 +232,7 @@ function TypoPass.Run(index, tokens, count, companion, aside)
     -- tested before eligible so such a token does not count toward MAX_TOKENS. The length test
     -- runs first too: most chat words are short, and it saves them the call.
     if length >= MIN_LETTERS and dropped[i] ~= dropRun and token ~= ineligible then
-      if eligible(index, token, length) then
+      if eligible(index, token, length) or isChestStats(tokens, i, count) then
         tried = tried + 1
         local byLength = typoBuckets[byte(token, 1)]
         if byLength and nearest(token, length, byLength) > 0 then
