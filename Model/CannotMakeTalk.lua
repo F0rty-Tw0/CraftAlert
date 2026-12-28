@@ -21,7 +21,7 @@ local filler = set([[a an the for to on in at of with w my me i im i'm u you you
   do does make craft put someone somebody there around here now atm asap pls plz please thanks ty thx pst pm whisper dm inv hi hello hey
   tip tips tipping pay paying price mats materials provided provide supplied ready crafter crafters it this
   org orgrimmar ogri orgri og sw stormwind ironforge tb uc undercity darnassus darn bluff thunder city enchantment know knows
-  normal quick quickly free able enchantress well want wanting anyone anybody any1 yo rdy]])
+  normal quick quickly free able enchantress well want wanting anyone anybody any1 yo rdy lmk]])
 -- "enchanter who has crusader" asks; "i have crusader" tells, and may offer.
 local askers = set("who that you u anyone anybody any1")
 local possession = set("have has got own")
@@ -35,7 +35,8 @@ CannotMakeTalk.filler = filler
 
 -- The everyday slot words back, hand and ring (and "come") explain something only in these whole
 -- phrases, with no punctuation inside; alone, or with head, hood, vest, hands or feet, they may name
--- a slot, so they keep the alert (.claude/rules/matcher-adjacent-words.md). → tokens used, or nil.
+-- a slot, so they keep the alert (.claude/rules/matcher-adjacent-words.md). "how much" and "let me know"
+-- are read whole too: "how" or "let" alone may start anything. → tokens used, or nil.
 function CannotMakeTalk.ChatPhrase(i)
   local token, second, third = tokens[i], tokens[i + 1], tokens[i + 2]
   local used = nil
@@ -43,6 +44,10 @@ function CannotMakeTalk.ChatPhrase(i)
     used = second == "me" and 2
   elseif token == "hand" then
     used = second == "over" and 2
+  elseif token == "how" then
+    used = second == "much" and 2
+  elseif token == "let" then
+    used = second == "me" and third == "know" and 3
   elseif token == "come" then
     used = second == "to" and (third == "you" or third == "u") and 3
   elseif token == "back" then

@@ -145,6 +145,25 @@ local function testPmAndPrice()
   })
 end
 
+-- "lmk how much" asks for nothing, but what stands beside it may.
+local function testLetMeKnow()
+  expectAll(start(), {
+    { "S", "WTB crusader enchant, lmk how much" },
+    { "S", "WTB crusader enchant how much?" },
+    { "S", "how much for crusader? LF enchanter" },
+    { "S", "LF enchanter crusader and lmk how much" },
+    { "S", "LF enchanter crusader, let me know how much" },
+    { "A", "WTB fiery weapon enchant, lmk how much" }, -- known
+    { "A", "WTB crusader enchant, lmk how much for fiery weapon" },
+    { "A", "LF enchanter crusader and how much for 2h" },
+    { "A", "LF enchanter crusader, lmk what you have" },
+    { "A", "LF enchanter crusader, lmk how much for others" },
+    { "A", "LF enchanter, lmk how much" }, -- names no want
+    { "A", "LF enchanter crusader how much back" },
+    { "A", "LF enchanter crusader lmk, ring" },
+  })
+end
+
 local function testRiding()
   expectAll(start(), {
     { "S", "lf enchanter riding gloves" },
@@ -246,6 +265,7 @@ return function()
   testMinus()
   testPercentageOfTheSlot()
   testPmAndPrice()
+  testLetMeKnow()
   testRiding()
   testSpellPower()
   testSpellPowerWithHealing()

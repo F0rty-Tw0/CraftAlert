@@ -387,6 +387,7 @@ end
 
 -- .claude/rules/matcher-adjacent-words.md, for the cannot-make check: back, hand, ring and head explain
 -- nothing next to a want nobody can make, except in four whole phrases without punctuation inside.
+-- "how much" and "let me know" need all their words the same way.
 -- "have" and "all" need their "mats" the same way, "main" and "1" their "hand", and "has" its "who".
 local function testEverydayWordsNextToAnUnmakeableWant()
   local ns, db = Book.load()
@@ -407,6 +408,14 @@ local function testEverydayWordsNextToAnUnmakeableWant()
     { "come to you", silent },
     { "come, to you", alert },
     { "come to, you", alert },
+    { "lmk", silent },
+    { "how much", silent },
+    { "how, much", alert },
+    { "how", alert },
+    { "much", alert },
+    { "let me know", silent },
+    { "let, me know", alert },
+    { "let me, know", alert },
     { "head", alert },
     { "hood", alert },
     { "have mats", silent },
