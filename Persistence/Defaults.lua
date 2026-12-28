@@ -18,7 +18,7 @@ function Defaults.Settings()
   return {
     enable = true,
     onlyResting = true,
-    channels = { trade = true, services = true, general = true, lfg = false, guild = false, communities = false, yell = true },
+    channels = { trade = true, services = true, general = true, lfg = false, guild = false, communities = false, yell = true, say = true },
     professionWordAlerts = true,
     includeUnbound = false,
     recipeMarkers = true,

@@ -27,6 +27,7 @@ local function testText()
     guild = "Guild",
     communities = "Communities",
     yell = "Yell",
+    say = "Say",
   }
   for key, name in pairs(channels) do
     Assert.equal(ns.LeadText.Channel({ channel = key }), name, key)
@@ -37,8 +38,8 @@ local function testText()
   for i, channel in ipairs(ns.ScanGate.CHANNELS) do
     keys[i], labels[i] = channel.key, channel.label
   end
-  Assert.same(keys, { "trade", "services", "general", "lfg", "guild", "communities", "yell" })
-  Assert.same(labels, { "Trade", "Services", "General", "LookingForGroup", "Guild", "Communities", "Yell" })
+  Assert.same(keys, { "trade", "services", "general", "lfg", "guild", "communities", "yell", "say" })
+  Assert.same(labels, { "Trade", "Services", "General", "LookingForGroup", "Guild", "Communities", "Yell", "Say" })
   Assert.equal(ns.LeadText.Channel({ channel = "weird" }), "weird")
   Assert.equal(ns.LeadText.Channel({}), nil)
   Assert.equal(ns.LeadText.RealmTag({ cannotOrder = true }), "Can't send an order (other realm)")
