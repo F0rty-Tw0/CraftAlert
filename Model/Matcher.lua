@@ -801,6 +801,19 @@ local function matchTokens()
   return matchBlockedAlias() or matchLfCrafter(hasSet)
 end
 
+-- Step 4, and once more without the counts and prices glued to words ("Fiery Weaponx3", "bracers5g") when
+-- nothing matched. The word before a count may be the "bag" or "cloth" intentStop has not seen.
+local function matchLine()
+  if matchTokens() then
+    return true
+  end
+  if not Tokenizer.CutAmounts() then
+    return false
+  end
+  hasNonGear = true
+  return matchTokens()
+end
+
 -- Steps 2-4 on the text. → result or nil; lastStop says why.
 local function matchText(text)
   if index == nil then
@@ -821,7 +834,7 @@ local function matchText(text)
   if hasHours then
     hideTimes()
   end
-  if not matchTokens() then
+  if not matchLine() then
     return stop("nomatch")
   end
   Candidates.Finish()

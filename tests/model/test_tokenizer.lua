@@ -264,7 +264,7 @@ end
 
 -- "+30 sp" and "spell power +30" (spec 2026-12-27-cannot-make 7.3): JoinedBefore(k) says only spaces
 -- and one "+" or ":" sit between tokens k - 1 and k; OpenBefore(k) says the gap before token k, or
--- the line start for k = 1, holds only spaces and + ( , . ! ? : -.
+-- the line start for k = 1, holds only spaces and + ( , . ! ? : - &, or a "/" that stands apart.
 local function testJoinedAndOpenBefore()
   local Tokenizer = load()
   for _, case in ipairs({
@@ -281,6 +281,13 @@ local function testJoinedAndOpenBefore()
     { "+30 sp", 1, false, true },
     { "~30 sp", 1, false, false },
     { "30 sp", 0, false, false },
+    { "crusader & 30", 2, false, true },
+    { "crusader &30", 2, false, true },
+    { "crusader / 30", 2, false, true },
+    { "crusader, / +30", 2, false, true },
+    { "crusader /30", 2, false, false },
+    { "1/ 30", 2, false, false },
+    { "crusader / / 30", 2, false, false },
     { "30 sp", 3, false, false },
   }) do
     Tokenizer.Tokenize(case[1])
@@ -288,6 +295,32 @@ local function testJoinedAndOpenBefore()
     Assert.equal(Tokenizer.JoinedBefore(case[2]), case[3], "joined: " .. label)
     Assert.equal(Tokenizer.OpenBefore(case[2]), case[4], "open: " .. label)
   end
+end
+
+-- "weaponx3", "bracers5g": CutAmounts takes the glued count or price off the tokens and says whether it did.
+local function testCutAmounts()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    { "fiery weaponx3, 4g", true, "fiery weapon 4g" },
+    { "bracers5g bagx10", true, "bracers bag" },
+    { "gloves140g", true, "gloves" },
+    { "fiery weapon x3 5g", false, "fiery weapon x3 5g" },
+    { "16sp x2 2x 10g", false, "16sp x2 2x 10g" },
+    { "bag16", false, "bag16" },
+    { "bagx100", false, "bagx100" },
+    { "bc2g", false, "bc2g" },
+    { "lf1m tank2x", false, "lf1m tank2x" },
+    { "", false, "" },
+    { string.rep("pls ", 23) .. "bagx2", true, string.rep("pls ", 23) .. "bag" },
+    { string.rep("pls ", 24) .. "bagx2", false, string.rep("pls ", 24) .. "bagx2" }, -- a longer line is read once
+  }) do
+    Tokenizer.Tokenize(case[1])
+    Assert.equal(Tokenizer.CutAmounts(), case[2], case[1])
+    Assert.equal(Tokenizer.Normalized(), case[3], case[1])
+  end
+  Tokenizer.Tokenize("fiery weaponx3 pst")
+  Tokenizer.CutAmounts()
+  Assert.truthy(Tokenizer.BreakBefore(3), "the count still stands between the words")
 end
 
 -- "16+ sp": OrMoreAfter(k) says one "+" touches token k and spaces part it from the next one.
@@ -466,6 +499,7 @@ end
 return function()
   testMeansOrMore()
   testJoinedAndOpenBefore()
+  testCutAmounts()
   testOrMoreAfter()
   testQuestionAfter()
   testPercentAfter()

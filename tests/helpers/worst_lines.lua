@@ -187,6 +187,8 @@ function WorstLines.cases(index)
     { "buyer_legs", fill("wtb", "legs wtb") },
     -- 4.4: "off-hand" repeated, each hand read through Slang.HandWord (BreakBefore with a hyphen)
     { "off_hand", fill("lf", "off-hand") },
+    -- no match, then once more without the counts: 24 tokens at most (Tokenizer.CutAmounts)
+    { "glued", "lf" .. string.rep(" fishingx2 cloaksx2", 11) .. " headx2" },
     -- step 3: every "need" is asked whether it wants skill points or players
     { "skill_up", fill("a", "need to skill-up") },
     { "raid_roles", fill("a", "need 3 tanks") },

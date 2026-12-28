@@ -34,7 +34,8 @@ local HYPHEN_SPACES = "^%-?%s*" -- always matches: one optional hyphen, then spa
 local AT_GAP = "^%s*@%s*" -- one `@` between optional spaces (AtBefore)
 local JOINED_GAP = "^%s*[+:]?%s*" -- always matches (JoinedBefore)
 local OR_MORE_GAP = "^%+%s+" -- (OrMoreAfter)
-local OPEN_GAP = "^[%s+(,.!?:%-]*" -- always matches (OpenBefore)
+local OPEN_GAP = "^[%s+(,.!?:%-&]*" -- always matches (OpenBefore)
+local OPEN_SLASH_GAP = "^[%s+(,.!?:%-&]*%s/%s[%s+(,.!?:%-&]*" -- (OpenBefore)
 local SIGN = "[&+/]" -- (SignBefore)
 local ITEM_LINK = "^|hitem:(%d+)"
 local ENCHANT_LINK = "^|henchant:(%d*)"
@@ -45,7 +46,7 @@ local HUGE = math.huge
 
 local BYTE_A, BYTE_C, BYTE_H, BYTE_K = 97, 99, 104, 107
 local BYTE_N, BYTE_R, BYTE_T, BYTE_BAR = 110, 114, 116, 124
-local BYTE_PERCENT, BYTE_HYPHEN, BYTE_DOT, BYTE_SPACE = 37, 45, 46, 32
+local BYTE_PERCENT, BYTE_HYPHEN, BYTE_DOT, BYTE_SLASH, BYTE_SPACE = 37, 45, 46, 47, 32
 -- Escapes that span to a closing code of the same letter: textures, atlases, protected names.
 local PAIRED_CLOSER = { [BYTE_T] = "|t", [BYTE_A] = "|a", [BYTE_K] = "|k" }
 -- Two-byte escapes: color reset, newline, a literal pipe.
@@ -273,6 +274,31 @@ function Tokenizer.Normalized()
   return concat(tokens, " ", 1, count)
 end
 
+-- "weaponx3", "bracers5g": takes a count or a price glued to a word off the last line's tokens. It stays in the
+-- gap, so BreakBefore still sees it. → whether it did. A line without one makes no string. Not for a long
+-- line, which is read a second time after a cut: this bounds the cost. The two searches of the line rule
+-- most lines out; "[0-9]g" costs a third of "%dg", as a class is a call into C per byte.
+local MAX_CUT_TOKENS = 24
+local COUNT_TAIL, PRICE_TAIL = "^%a%a%a+()x%d%d?$", "^%a%a%a+()%d%d?%d?g$"
+
+function Tokenizer.CutAmounts()
+  if count > MAX_CUT_TOKENS or not (find(line, "x[0-9]") or find(line, "[0-9]g")) then
+    return false
+  end
+  local isCut = false
+  for k = 1, count do
+    local token = tokens[k]
+    local _, _, at = find(token, COUNT_TAIL)
+    if not at then
+      _, _, at = find(token, PRICE_TAIL)
+    end
+    if at then
+      tokens[k], isCut = sub(token, 1, at - 1), true
+    end
+  end
+  return isCut
+end
+
 -- §6.4 cue adjacency: whether anything but spaces (punctuation, an escape, a link) sits
 -- between tokens k - 1 and k of the last line; never before the first. Asked only for the few
 -- tokens an ambiguous word needs, so Tokenize pays one store per token, not a search.
@@ -333,15 +359,18 @@ function Tokenizer.OrMoreAfter(k)
 end
 
 -- "(+30 sp": whether the gap before token k (from the line start, for k = 1) holds only spaces and
--- + ( , . ! ? : -, so a number there stands alone. "1/30" and "~30" do not, nor does one after an
--- escape or a link.
+-- + ( , . ! ? : - &, so a number there stands alone, as it does after a "/" with spaces around it
+-- ("crusader / 30 sp"). "1/30" and "~30" do not, nor does one after an escape or a link.
 function Tokenizer.OpenBefore(k)
   local gapStart = gapStartOf(k)
   if not gapStart then
     return false
   end
   local _, gapEnd = find(line, OPEN_GAP, gapStart)
-  return gapEnd + 1 == starts[k]
+  if gapEnd + 1 ~= starts[k] and byte(line, gapEnd + 1) == BYTE_SLASH then
+    _, gapEnd = find(line, OPEN_SLASH_GAP, gapStart)
+  end
+  return gapEnd ~= nil and gapEnd + 1 == starts[k]
 end
 
 -- "1%": whether a "%" stands right after token k of the last line. Not for the digits after a
