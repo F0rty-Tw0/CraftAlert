@@ -32,7 +32,7 @@ ProfessionWords.entries = {
     englishName = "jewelcrafting",
   },
   {
-    words = { "enchanting", "enchanter", "enchanters", "ench", "enchs", "enchant", "enchants" },
+    words = { "enchanting", "enchanter", "enchanters", "ench", "enchs", "enchant", "enchants", "enchantment", "enchantments" },
     skillLineID = 333,
     englishName = "enchanting",
   },

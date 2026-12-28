@@ -29,9 +29,9 @@ local MAX_WORDS = 24 -- a longer line is no single clear want, and this bounds t
 local MAX_WANTS = 3
 
 local joins = set("and or")
-local craftPlurals = set("enchants enchs leatherworks jewelcrafts")
+local craftPlurals = set("enchants enchs enchantments leatherworks jewelcrafts")
 -- After "and", "or", a sign or "any" these ask for a craft of their own, which may be one somebody here can make.
-local craftWords = set("enchant enchantment enchants craft make do put service help")
+local craftWords = set("enchant enchantment enchants enchantments craft make do put service help")
 
 -- The line in flight. A want is a string (the full name of a recipe that is no enchant), a number
 -- (the ID of a linked recipe) or a table (the lookup's answers for an enchant's name or amount).
