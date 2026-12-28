@@ -10,6 +10,7 @@ local Index = ns.Index or require("CraftAlert.Model.Index")
 local Known = ns.CannotMakeKnown or require("CraftAlert.Model.CannotMakeKnown")
 local Answers = ns.CannotMakeAnswers or require("CraftAlert.Model.CannotMakeAnswers")
 local Words = ns.CannotMakeWords or require("CraftAlert.Model.CannotMakeWords")
+local EnchantAsk = ns.EnchantAsk or require("CraftAlert.Model.EnchantAsk")
 
 -- Forever: the saved recipe lists minus what the enabled characters can make, as the small tables
 -- the "nobody here can make it" check reads. Every answer is worked out here, so a chat line only
@@ -131,15 +132,17 @@ end
 --   amounts  [family][amount] -> { prof, any = true?, [class] = true? }
 --   links    [recipeID] -> professionKey
 --   ids      [normalized name] -> recipeID, for the item that teaches the recipe
+--   given    what the known enchants give, for EnchantAsk.Find (see EnchantAsk.Given)
 -- `any` is the answer when the line names no slot.
 function CannotMakeLookup.Build(db, opts, pause)
   pause = pause or Slicer.NoPause
   local lists = currentLists(db, opts.build)
   local book = Known.Read(db, lists, opts.now, pause)
   local enchanting = lists[ENCHANTING]
-  book.offered = Known.Offered(book.known, enchanting and enchanting.texts, pause)
+  local texts = enchanting and enchanting.texts
+  book.offered = Known.Offered(book.known, texts, pause)
   book.withWord = Answers.KnownByWord(book.known, pause)
-  local out = { phrases = {}, starts = {}, amounts = {}, links = {}, ids = {} }
+  local out = { phrases = {}, starts = {}, amounts = {}, links = {}, ids = {}, given = EnchantAsk.Given(book.known, texts, pause) }
   addListed(out, book, lists, pause)
   addMuted(out, book, lists, pause)
   prune(out.phrases, pause)

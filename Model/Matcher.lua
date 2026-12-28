@@ -14,8 +14,10 @@ local StatSlot = ns.StatSlot or require("CraftAlert.Model.StatSlot")
 local TypoPass = ns.TypoPass or require("CraftAlert.Model.TypoPass")
 local Candidates = ns.MatchCandidates or require("CraftAlert.Model.MatchCandidates")
 local WordGroups = ns.WordGroups or require("CraftAlert.Model.WordGroups")
+local CannotMakeWords = ns.CannotMakeWords or require("CraftAlert.Model.CannotMakeWords")
 local CannotMake = ns.CannotMake or require("CraftAlert.Model.CannotMake")
 local Talk = ns.CannotMakeTalk or require("CraftAlert.Model.CannotMakeTalk")
+local EnchantAsk = ns.EnchantAsk or require("CraftAlert.Model.EnchantAsk")
 
 -- Hot path, spec §6.3 steps 1-4: gate, prefilter + tokenize, intent, match. Reads only the
 -- index (never CraftAlertDB or settings), calls no Blizzard API but issecretvalue (except one
@@ -249,11 +251,19 @@ local function hasCue()
   return lineCue
 end
 
+local MAX_AMOUNT_ASKS = 4 -- per line: more "for 2h" than that are no request, and this bounds the cost
+local amountAsks = 0
+
 -- Whether the "for" at tokens[i] is about a weapon: "looking for 2h", a stat or a recipe's word
--- before it ("agility for 2h", "fiery for 2h"), or a line with a cue.
+-- before it ("agility for 2h", "fiery for 2h"), an amount on Forever ("65 sp for 2h"), or a line with a cue.
 local function wantsHand(i)
   local before = tokens[i - 1]
-  return (before and (before == "looking" or StatSlot.statWords[before] or index.phraseIds[before])) or hasCue()
+  local isNamed = before and (before == "looking" or StatSlot.statWords[before] or index.phraseIds[before])
+  if isNamed or hasCue() then
+    return true
+  end
+  amountAsks = amountAsks + 1
+  return index.readsAmounts and amountAsks <= MAX_AMOUNT_ASKS and EnchantAsk.EndsAt(i - 1)
 end
 
 -- The first token of the time phrase that ends at tokens[i]: over "1-" or "1h-" ("in 1-2h"; the
@@ -294,7 +304,7 @@ end
 
 -- Takes the times out of the token buffer, so every step below reads the line without them.
 local function hideTimes()
-  lineCue = nil
+  lineCue, amountAsks = nil, 0
   for i = 1, tokenCount do
     local hidden = timeTokens[tokens[i]]
     if hidden and isTime(i) then
@@ -346,6 +356,54 @@ local function matchStatSlot()
   Candidates.Why(slot)
   Candidates.Why(tokens[statAt])
   return true
+end
+
+local ENCHANTER = { { prof = CannotMakeWords.ENCHANTING } } -- stands for an enchant nobody here knows (IsForeign)
+
+-- The tokens of the ask EnchantAsk.Find found: the slot from token slotFrom on, then the stat without a
+-- bare number.
+local function whyAsk(slotFrom)
+  for k = slotFrom, EnchantAsk.slotLast do
+    Candidates.Why(tokens[k])
+  end
+  for k = EnchantAsk.first, EnchantAsk.last do
+    if not tonumber(tokens[k]) then
+      Candidates.Why(tokens[k])
+    end
+  end
+end
+
+-- Step 4.3 on Forever: a known enchant asked for by amount, stat and slot ("16sp bracer"), unless the line
+-- names another profession or a rank word rules the enchant out.
+local function matchAsk(entries)
+  local first, last = EnchantAsk.first, EnchantAsk.last
+  if PhraseMatch.IsForeign(entries, first, last) then
+    return false
+  end
+  local rank = PhraseMatch.RankNear(first, last)
+  if rank and not Candidates.HasRank(index.ranksOf, entries[1].group, rank) then
+    return false
+  end
+  Candidates.FromList(entries)
+  Candidates.Item(intentToken)
+  whyAsk(EnchantAsk.slotFirst)
+  return true
+end
+
+-- An ask that no known enchant gives exactly: the best known one of its stat and slot, else a lead for the
+-- enchanter without a recipe. Not once a rank word refused an enchant (PhraseMatch.RefuseSlot).
+-- → whether it matched, and whether the line asks for an enchant, so for no gear.
+local function matchNearAsk(best)
+  if PhraseMatch.HasRefusedSlot() or PhraseMatch.IsForeign(ENCHANTER, EnchantAsk.first, EnchantAsk.last) then
+    return false, false
+  elseif best and matchAsk(best) then
+    return true, true
+  elseif index.professionWords.enchanter == nil then
+    return false, true -- no enabled character enchants
+  end
+  Candidates.Profession(intentToken, CannotMakeWords.ENCHANTING, tokens[EnchantAsk.slotFirst])
+  whyAsk(EnchantAsk.slotFirst + 1)
+  return true, true
 end
 
 -- The sender's armor word and why label, from their class. → armorWord, whyLabel or nil. Handed
@@ -534,8 +592,15 @@ local function matchTokens()
     return true
   end
   local hasSet = phrases == "set"
-  if matchStatSlot() then
+  local ask, known = EnchantAsk.Find(index, tokenCount)
+  if (ask == "exact" and matchAsk(known)) or matchStatSlot() then
     return true
+  end
+  if ask == "near" and not hasSet then
+    local isMatch, isEnchant = matchNearAsk(known)
+    if isEnchant then
+      return isMatch
+    end
   end
   PhraseMatch.HideRefusedSlots()
   if matchWords(hasSet) or matchTypos(hasSet) or matchProfessionWord(hasSet) then

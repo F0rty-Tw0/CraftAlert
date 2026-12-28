@@ -39,6 +39,7 @@ local MODULES = {
   "Model.CannotMakeAmounts",
   "Model.CannotMakeTalk",
   "Model.CannotMake",
+  "Model.EnchantAsk",
   "Model.Index",
   "Model.CannotMakeKnown",
   "Model.CannotMakeAnswers",

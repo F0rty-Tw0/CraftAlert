@@ -309,6 +309,7 @@ return function()
   plainDb.catalog = Synthetic.catalog(plainDb, GAME_BUILD)
   index.cannot = ns.CannotMakeLookup.Build(db, { build = GAME_BUILD, now = 0 })
   plain.cannot = ns.CannotMakeLookup.Build(plainDb, { build = GAME_BUILD, now = 0 })
+  index.readsAmounts, plain.readsAmounts = true, true -- as on Forever, the only client with a lookup
   Matcher.SetIndex(index)
   for _, line in ipairs({ WorstLines.cannotMake(index), WorstLines.cannotMakeSigns(index) }) do
     Assert.equal(Matcher.Match("trade", line, SENDER, GUID), nil)

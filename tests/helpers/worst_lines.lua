@@ -206,6 +206,11 @@ function WorstLines.cases(index)
     -- after step 4: every word explained, three wants, nobody can make them
     { "cannot_make", WorstLines.cannotMake(index) },
     { "cannot_make_signs", WorstLines.cannotMakeSigns(index) },
+    -- 4.3 on Forever (EnchantAsk): asks no enchant answers, slots with a stat but no amount, and long
+    -- walks over the words between a slot and its amount
+    { "asks", fill("lf", "9sp bracer") },
+    { "ask_stats", fill("lf", "sp bracer") },
+    { "ask_reach", fill("lf", "belt for my") },
   }
 end
 

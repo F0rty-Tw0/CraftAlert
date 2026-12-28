@@ -47,6 +47,7 @@ Model/CannotMakeWords.lua
 Model/CannotMakeAmounts.lua
 Model/CannotMakeTalk.lua
 Model/CannotMake.lua
+Model/EnchantAsk.lua
 Model/RealmTag.lua
 Model/Index.lua
 Model/CannotMakeKnown.lua

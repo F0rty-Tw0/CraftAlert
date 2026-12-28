@@ -6,9 +6,9 @@ end
 local Tokenizer = ns.Tokenizer or require("CraftAlert.Model.Tokenizer")
 local Words = ns.CannotMakeWords or require("CraftAlert.Model.CannotMakeWords")
 
--- For CannotMake: reads the numbers of a chat line in the Tokenizer buffers: a price, the hand of
--- "1 hand", a percentage, and an amount with its stat. It only says what stands there; CannotMake decides what it
--- means for the line. Hot path: no table or closure per line.
+-- For CannotMake and EnchantAsk: reads the numbers of a chat line in the Tokenizer buffers: a price, the hand of
+-- "1 hand", a percentage, and an amount with its stat. It only says what stands there; the
+-- caller decides what it means for the line. Hot path: no table or closure per line.
 local CannotMakeAmounts = {}
 
 local tonumber = tonumber
@@ -16,12 +16,13 @@ local sub, find = string.sub, string.find
 local tokens, BreakBefore, JoinedBefore = Tokenizer.tokens, Tokenizer.BreakBefore, Tokenizer.JoinedBefore
 local OpenBefore, PercentAfter, HyphenBefore = Tokenizer.OpenBefore, Tokenizer.PercentAfter, Tokenizer.HyphenBefore
 local set, handSide, handWord = Words.Set, Words.handSide, Words.handWord
-local canon, family = Words.canon, Words.family
+local canon, family, schools = Words.canon, Words.family, Words.schools
 
 local priceWords = set("tip tips tipping pay paying price in at")
 local money = set("g gold s silver c copper")
 local afterSpell = set("power damage dmg")
 local afterHealing = set("power spells")
+local resWords = set("res resist resists resistance resistances")
 
 -- "1 hand", "off-hand": the slot class of the pair at tokens[i], or nil.
 function CannotMakeAmounts.HandPair(i)
@@ -38,6 +39,7 @@ local function statAt(i)
   local stat = (token == "spell" and afterSpell[after] and "sp")
     or (token == "all" and after == "stats" and "stats")
     or (token == "healing" and afterHealing[after] and "healing")
+    or (resWords[after] and (schools[token] or (token == "all" and "resistance")))
   if stat and not BreakBefore(i + 1) then
     return stat, 2
   end

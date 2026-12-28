@@ -393,6 +393,11 @@ function PhraseMatch.RefuseSlot(first, last)
   end
 end
 
+-- Whether RefuseSlot found one on the last Run's line.
+function PhraseMatch.HasRefusedSlot()
+  return refusedCount > 0
+end
+
 -- Takes those slot words out of the token buffer, once step 4.3 has read it: as long, so BreakBefore
 -- holds, and not lowercase, so no later step knows them. Marked as dropped: the line still names a
 -- want (Matcher's "LF crafter" step).

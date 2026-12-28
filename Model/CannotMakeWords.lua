@@ -108,6 +108,20 @@ local family = {
   herbalism = "herbalism",
   skinning = "skinning",
   mining = "mining",
+  -- Read in chat lines only (EnchantAsk): no effect text is searched for these, so they never silence.
+  mana = "mana",
+  mp = "mana",
+  health = "health",
+  hp = "health",
+  mp5 = "mp5",
+}
+-- The first word of "fire res" -> its family, read in chat lines only as well.
+local schools = {
+  fire = "fire resistance",
+  nature = "nature resistance",
+  frost = "frost resistance",
+  shadow = "shadow resistance",
+  arcane = "arcane resistance",
 }
 -- Family asked for -> the families of a known enchant that answer it. Wider than the stat itself:
 -- "sp" may mean spirit, "healing" may mean spell power, and "all stats" gives each single one. Healing
@@ -315,6 +329,7 @@ end
 CannotMakeWords.slotClass, CannotMakeWords.handSide, CannotMakeWords.handWord = slotClass, handSide, handWord
 CannotMakeWords.wants, CannotMakeWords.offers, CannotMakeWords.CLASSES = wants, offers, CLASSES
 CannotMakeWords.canon, CannotMakeWords.family, CannotMakeWords.near = canon, family, near
+CannotMakeWords.schools = schools
 CannotMakeWords.BASE_TIER = BASE_TIER
 
 ns.CannotMakeWords = CannotMakeWords
