@@ -4,15 +4,15 @@ Player-friendly release notes for Craft Alert.
 
 ## [Unreleased]
 
-- Requests without "LF" or "WTB" now alert too: "can someone make me a robe", "can you enchant my bracers", "How much is 10+ STR Gloves cost?", "buying runecloth bag" and "LFG enchanter".
-- Fixed: on WoW: Forever and Classic, "WTB Lionheart Helm" or "WTB black dragonscale helm" no longer alerts your tailor because of the word "helm". Items your crafters can make still alert.
-- "LF fiery" now alerts like "LF fiery weapon" when you know Fiery Weapon. "LF fiery belt" is still about a belt.
+- Requests without "LF" or "WTB" now alert too: "can someone make me a robe", "can you please enchant my bracers", "How much is 10+ STR Gloves cost?", "buying runecloth bag" and "LFG enchanter".
+- Fixed: on WoW: Forever and Classic, "WTB Lionheart Helm" or "WTB black dragonscale helm" no longer alerts your tailor because of the word "helm". Items your crafters can make still alert. "Need mats for lionheart helm" no longer alerts either.
+- "LF fiery" and "LF fiery x2 swords" now alert like "LF fiery weapon" when you know Fiery Weapon. "LF fiery belt" is still about a belt.
 - Misspelled words seen in chat are now read correctly, such as "cloack", "shiled", "iint" and "greaater": "LF +5agi cloack" alerts with Cloak - Agility.
 - Fixed: on WoW: Forever, one character could be saved twice, once with a realm and once without. A recipe you muted could still alert through the older copy, the greeting then called your own character "my alt", and the export under Linked accounts left out the character you play. The copies are merged at your next login: recipes, mutes and your main crafter are kept.
 - Fixed: a recipe you muted, or one Craft Alert leaves out, no longer alerts as another item with a similar name: "WTB Runecloth Bag" offered an Enchanted Runecloth Bag.
 - Fixed: times such as "raid in 1h" or "back in 2h" no longer count as weapon requests.
 - Fixed: on WoW: Forever, an enchant asked for by its amount and slot, such as "LF 16sp bracer", "LF 70 armor cloak" or "LF 65sp 2h", now alerts your enchanter with that enchant. It used to alert your tailor, or nobody. "16+ sp" and "9agil" are read too, "65 spellpower 2h" names the right enchant, and "lvl 40 healing gloves" is no enchant.
-- WoW: Forever: when nobody can make the exact enchant of such a request, the rest of the line counts: "LF 30sp weapon and bag" now alerts your tailor. "LF mp5 bracer and bag" still alerts your enchanter when you know that enchant, and "LF 20 sp gloves and resist cloak" does too, since both wants are enchants. A list of slots such as "LF 30sp weapon + gloves + cloak" also goes to your enchanter.
+- WoW: Forever: when nobody can make the exact enchant of such a request, the rest of the line counts: "LF 30sp weapon and bag" now alerts your tailor. "LF mp5 bracer and bag" still alerts your enchanter when you know that enchant, and "LF 20 sp gloves and resist cloak" does too, since both wants are enchants. A list of slots such as "LF 30sp weapon + gloves + cloak" also goes to your enchanter, unless the customer wants the pieces made, as in "need someone to craft gloves" or "gloves and cloak crafted".
 - WoW: Forever: with "Profession-word alerts" off, a request for an enchant you do not know, such as "LF 20 sp gloves", no longer alerts your enchanter. It still does while Craft Alert cannot tell what your enchants give, for example after a game patch until you open the Enchanting window, and in game clients that are not in English.
 - WoW: Forever: only the exact enchant alerts. "WTB +7 agi bracer" no longer alerts when you only know the +9, and "greater agility bracer" no longer alerts for Superior. "7+ agi" and "agility bracer" still do.
 - Fixed: on WoW: Forever, a request for two enchants you do not know, such as "LF crusader +10 stam on chest", no longer alerts. "Superior def to bracer" beside another want still alerts when you know Superior Deflection.
@@ -25,9 +25,9 @@ Player-friendly release notes for Craft Alert.
 - Fixed: "any sleeping bag service?" no longer alerts tailors.
 - Fixed: "WTB silk cloth" no longer alerts tailors. The customer wants the material, not cloth armor.
 - "LF fiery weap", "fiery wep" and "fiery wpn" now alert like "fiery weapon" does, and so do "weapons", "weps" and "weaps".
-- "LF enchantment on bracer" now alerts your enchanter. "Bag of enchantment" still goes to your tailor.
-- Fixed: a count or price written against the word, such as "Fiery Weaponx3" or "bracers5g", no longer hides the request.
-- Fixed: everyday words such as "spend", "status" or "starts" are no longer read as a misspelled item or stat, except beside "chest": "+4 starts on chest" still asks for stats.
+- "LF enchantment on bracer" now alerts your enchanter. "Bag of enchantment" still goes to your tailor, and so does "enchanting bag" now.
+- Fixed: a count or price written against the word, such as "Fiery Weaponx3" or "bracers5g", no longer hides the request or makes the alert name another recipe.
+- Fixed: everyday words such as "spend", "status" or "starts" are no longer read as a misspelled item or stat, except beside "chest": "LF enchanter +4 starts on chest" still asks for stats.
 - WoW: Forever: the British spellings "defence" and "armour" are now read like "defense" and "armor".
 - Fixed: the word "armor" alone no longer alerts as one of your armor recipes.
 - WoW: Forever: "crusader & 30 sp weapon" and "crusader / 9 str bracer" are now read as two enchants, like "crusader and 9 str bracer".
@@ -43,6 +43,7 @@ Player-friendly release notes for Craft Alert.
 - Fixed: "LF crafter torch of light" no longer alerts your tailor because the customer wears cloth. The guess from the customer's armor is for a plain "LF crafter" only.
 - Fixed: raid ads such as "Need 3 tanks 3 healers" no longer alert because of an item in their loot rules, such as "1 bag HR".
 - A request for two armor pieces, such as "LFC plate boots helm", now alerts when you can craft at least one of them.
+- Fixed: a request for two items by name, such as "LF Runecloth Boots and Runecloth Gloves", made no alert at all.
 - "LF bags", "LF cloaks", "LFC plate wrists" and other plurals now alert like the single word does.
 - Fixed: greeting one of a customer's requests no longer marks their newest request greeted too.
 - Fixed: requests from a Battle.net community no longer make a lead, since there is no character to whisper.
