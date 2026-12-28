@@ -151,6 +151,11 @@ local function testNamedSomething()
   check(ns, "own mats", "LF crafter have mats", W, "profession:" .. BS, 1)
   check(ns, "another request word", "LF crafter anyone?", W, "profession:" .. BS, 1)
   check(ns, "pst is no naming word", "LF crafter pst", W, "profession:" .. BS, 1)
+  -- What follows these may name the want, also after a break.
+  for _, talk in ipairs({ "lmk", "how much", "let me know" }) do
+    check(ns, talk, "LF crafter " .. talk .. " for torch of light", W, "stop:nomatch", 0)
+    check(ns, talk .. " after a break", "LF crafter, " .. talk .. " if you can make torch of light", W, "stop:nomatch", 0)
+  end
   check(ns, "break before for", "LF crafter, for a friend", W, "profession:" .. BS, 1)
   check(ns, "uncounted slot word", "LF crafter pls, legs", W, "stop:nomatch", 0)
   check(ns, "uncounted slot word", "LF crafter, feet", W, "stop:nomatch", 0)

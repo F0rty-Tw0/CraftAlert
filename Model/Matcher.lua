@@ -507,13 +507,15 @@ local lfFillerWords = { a = true, any = true, some = true }
 -- names something, even when nothing here can read what. "2" and "4" are chat shorthand for to
 -- and for ("LF crafter 2 make", "LF crafter 4 my alt").
 local namingWords = { ["for"] = true, to = true, who = true, that = true, ["2"] = true, ["4"] = true }
+-- "lmk if you can make ...", "how much for ...", "let me know ...": the want may follow, also after a break.
+local leadsToWant = { lmk = true, how = true, let = true }
 
 -- Whether the word after the "crafter" at tokens[at] names what the customer wants: a naming word with
 -- no break before it, or one that is no small talk, also when nothing here knows it ("LF crafter torch
 -- of light"). Everyday slot words are read by WordGroups.NamedWant.
 local function namesWant(at)
   local word = tokens[at + 1]
-  if word == nil or (namingWords[word] and not BreakBefore(at + 1)) then
+  if word == nil or leadsToWant[word] or (namingWords[word] and not BreakBefore(at + 1)) then
     return word ~= nil
   end
 
