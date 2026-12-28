@@ -17,7 +17,7 @@ local ForeverKeys = {}
 local CopyMap = TableKit.CopyMap
 local ipairs = ipairs
 local match = string.match
-local max = math.max
+local max, min = math.max, math.min
 local pairs = pairs
 
 -- A key without a usable name ("-Realm") stays as it is: its record is kept, not guessed at.
@@ -63,14 +63,52 @@ local function fillMissing(into, from)
   end
 end
 
+-- Spec cannot-make §5.2 case 2: the joined record is local, and a local list never expires. So each
+-- profession the import brings is in doubt, unless the local record's own window of it was read.
+-- Either record can be the import; two of a kind set no mark.
+local function markImported(into, from)
+  if (into.source == "import") == (from.source == "import") then
+    return
+  end
+  local own, import = into, from
+  if into.source == "import" then
+    own, import = from, into
+  end
+  for key, profession in pairs(import.professions) do
+    local mine = own.professions[key]
+    if not (mine and mine.read == true) then
+      profession.unsure = true
+    end
+  end
+end
+
+-- → the `importedAt` of the joined record. The recipes of two imports are as old as the older one,
+-- and of unknown age when either has no date or one in the future: the other's fresh date must not
+-- stand for them. A local record has none: it is no copy that ages.
+local function joinedImportedAt(into, from)
+  local first, second = into.importedAt, from.importedAt
+  if into.source == "local" or from.source == "local" or first == nil or second == nil then
+    return nil
+  end
+  if max(first, second) > _G["time"]() then
+    return nil
+  end
+  return min(first, second)
+end
+
 -- Adds a second record of the same character to `into`, whose own values win. The player's choices
--- (a mute, a main crafter, listening switched off) hold when either record has them.
+-- (a mute, a main crafter, listening switched off) and the doubt marks hold when either record has
+-- them. The marks and the date of an import are worked out first: the join below changes `read`,
+-- `source` and `importedAt`.
 local function foldInto(into, from)
+  markImported(into, from)
+  local importedAt = joinedImportedAt(into, from)
   for key, profession in pairs(from.professions) do
     local mine = into.professions[key]
     if mine then
       mine.primary = mine.primary or profession.primary
       mine.read = mine.read or profession.read
+      mine.unsure = mine.unsure or profession.unsure
       fillMissing(mine, profession)
     end
   end
@@ -84,14 +122,17 @@ local function foldInto(into, from)
   end
   fillMissing(into.professions, from.professions)
   fillMissing(into.recipes, from.recipes)
+  if into.learnt and from.learnt then
+    -- A new table: copyRecord shares the stored one, which stays as it was if the merge raises.
+    into.learnt = CopyMap(into.learnt)
+    fillMissing(into.learnt, from.learnt)
+  end
   into.enabled = into.enabled ~= false and from.enabled ~= false
   if from.source == "local" then
     into.source = "local"
   end
   fillMissing(into, from)
-  if into.source == "local" then
-    into.importedAt = nil
-  end
+  into.importedAt = importedAt
 end
 
 -- Sorted, so a key without a realm, the newest record, comes before its "-Realm" copies and wins.

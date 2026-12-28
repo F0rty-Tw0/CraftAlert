@@ -1,6 +1,8 @@
 local Assert = require("tests.helpers.assert")
 local Wow = require("tests.helpers.wow")
 local Fresh = require("tests.helpers.fresh")
+local Fixture = require("tests.helpers.matcher_fixture")
+local Book = require("tests.helpers.cannot_make_fixture")
 
 -- The Forever merge of "First Last-Realm" keys into "First Last" (Persistence/ForeverKeys).
 local BS, TAILOR = 164, 197
@@ -172,6 +174,7 @@ end
 -- One local record makes the character this account's own.
 local function testSource()
   local ForeverKeys = load("forever", nil)
+  Wow.clock.time = 9
   local db = {
     characters = {
       ["Own Alt"] = character({ source = "import", importedAt = 9 }),
@@ -183,7 +186,7 @@ local function testSource()
     recentGreeted = {},
   }
   ForeverKeys.Merge(db)
-  Assert.same(db.characters, { ["Own Alt"] = character(), ["Their Alt"] = character({ source = "import", importedAt = 9 }) })
+  Assert.same(db.characters, { ["Own Alt"] = character(), ["Their Alt"] = character({ source = "import", importedAt = 8 }) })
 end
 
 -- Whatever the load's Schema check lets through merges without raising, and a key without a name
@@ -215,6 +218,83 @@ local function testOddValues()
   Assert.same(broken, before, "nothing is written when the merge raises")
 end
 
+-- Spec cannot-make §5.2 case 2 and §5.3: the doubt marks of two records of one character, and the age
+-- of what they join to: a fresh date must not make the recipes of an older import count as fresh.
+local function testMarks()
+  local function pair(first, second)
+    return { characters = { ["First Last"] = first, ["First Last-OldRealm"] = second }, leads = {}, recentGreeted = {} }
+  end
+  local function smith(source, read, unsure, importedAt)
+    local record = profession("Blacksmithing", false, read)
+    record.unsure = unsure
+    return character({ source = source, importedAt = importedAt, professions = { [BS] = record } })
+  end
+  -- { what, first record, second record, unsure after it, importedAt after it }
+  local cases = {
+    { "import into an unread local", smith("local", false), smith("import", true), true },
+    { "import into a read local", smith("local", true), smith("import", true, nil, 9), nil },
+    { "import into a local without the profession", character(), smith("import", true), true },
+    { "the import has the bare key", smith("import", true), smith("local", false), true },
+    { "the import has the bare key, the local one was read", smith("import", true), smith("local", true), nil },
+    { "the profession is the local record's alone", smith("local", true), character({ source = "import" }), nil },
+    { "two imports, the second is older", smith("import", true, nil, 9), smith("import", true, nil, 8), nil, 8 },
+    { "two imports, the first is older", smith("import", true, nil, 8), smith("import", true, nil, 9), nil, 8 },
+    { "two imports, the first has no date", smith("import", true), smith("import", true, nil, 8), nil, nil },
+    { "two imports, the second has no date", smith("import", true, nil, 8), smith("import", true), nil, nil },
+    { "two imports, the first is dated in the future", smith("import", true, nil, 11), smith("import", true, nil, 8), nil, nil },
+    { "two imports, the second is dated in the future", smith("import", true, nil, 8), smith("import", true, nil, 11), nil, nil },
+    { "two imports, one is dated now", smith("import", true, nil, 10), smith("import", true, nil, 8), nil, 8 },
+    { "the first record is in doubt", smith("local", true, true), smith("local", true), true },
+    { "the second record is in doubt", smith("local", true, false), smith("local", true, true), true },
+  }
+  for _, case in ipairs(cases) do
+    local ForeverKeys = load("forever", nil)
+    Wow.clock.time = 10
+    local db = pair(case[2], case[3])
+    for _, run in ipairs({ "merge", "second merge" }) do
+      ForeverKeys.Merge(db)
+      local merged = db.characters["First Last"]
+      Assert.equal(merged.professions[BS].unsure, case[4], case[1] .. ", " .. run)
+      Assert.equal(merged.importedAt, case[5], case[1] .. ", " .. run)
+    end
+  end
+
+  local ForeverKeys = load("forever", nil)
+  local mine, other = { [5] = true }, { [6] = true }
+  local db = pair(character({ learnt = mine }), character({ learnt = other }))
+  ForeverKeys.Merge(db)
+  Assert.same(db.characters["First Last"].learnt, { [5] = true, [6] = true })
+  Assert.same({ mine, other }, { { [5] = true }, { [6] = true } }, "the stored maps are not edited: a merge that raises leaves the db as it was")
+  db = pair(character(), character({ learnt = other }))
+  ForeverKeys.Merge(db)
+  Assert.same(db.characters["First Last"].learnt, { [6] = true })
+end
+
+-- The same in chat: the import with the enchanting recipe decides how old the joined list is.
+local function testJoinedImportsInChat()
+  local DAY = 86400
+  local function answer(age)
+    local ns, db = Book.load()
+    Wow.clock.time = Book.NOW
+    local function import(seconds, recipes)
+      local record = Fixture.character({ Fixture.ENCH }, recipes)
+      record.source, record.importedAt = "import", Book.NOW - seconds
+      return record
+    end
+    db.characters = {
+      ["X-A"] = import(60, {}),
+      ["X-B"] = import(age, { [1] = { name = "Enchant Boots - Speed", prof = Fixture.ENCH } }),
+    }
+    Fresh.require("Persistence.ForeverKeys").Merge(db)
+    Assert.equal(db.characters.X.enabled, true)
+    Book.start(ns, db)
+    return Book.answer(ns, "lf enchanter crusader")
+  end
+  Assert.equal(answer(DAY), "S", "both are fresh")
+  Assert.equal(answer(30 * DAY), "A")
+  Assert.equal(answer(-DAY), "A", "a date in the future says nothing about the age")
+end
+
 return function()
   testMergesTwins()
   testHalfMerged()
@@ -222,5 +302,7 @@ return function()
   testOtherRealmAltStaysQuiet()
   testSource()
   testOddValues()
+  testMarks()
+  testJoinedImportsInChat()
   Wow.reset()
 end
