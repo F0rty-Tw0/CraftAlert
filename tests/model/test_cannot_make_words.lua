@@ -187,7 +187,7 @@ local function testSpellPower()
     { "A", "LF enchanter +16 spellpower bracer" },
     { "A", "LF Enchanter with Enchant Bracer - Greater Spellpower" },
   })
-  expectAll(start(), { { "A", "LF enchanter 30 sp weapon" } }) -- 2H Mighty Spell Power gives 55 of both
+  expectAll(start(), { { "A", "LF enchanter 30 sp 2h weapon" } }) -- 2H Mighty Spell Power gives 55 of both
   -- Only a name with "spell power" asks for spell power: healing answers this one.
   expectAll(
     start(nil, {

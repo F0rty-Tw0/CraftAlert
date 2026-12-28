@@ -52,7 +52,7 @@ local function testBook()
   Assert.equal(lookup.phrases["runecloth bag"], nil, "known")
   Assert.equal(lookup.phrases["flame gown"], nil, "may be short for the known Filigreed Flame Gown")
   local thirty = lookup.amounts.sp[30]
-  Assert.same({ thirty.any, thirty["1h"], thirty.weapon, thirty["2h"] }, { true, true, nil, nil }, "+55 is known for two-handers only")
+  Assert.same({ thirty.any, thirty["1h"], thirty.weapon, thirty["2h"] }, { true, true, true, nil }, "+55 is known for two-handers only")
 end
 
 -- Spec 11 point 8: a linked enchant asks for its slot, so a known one that gives more keeps the alert.
@@ -63,17 +63,18 @@ local function testLinkedEnchant()
     crafter.recipes[SUPERIOR_AGILITY] = nil
   end)
   Assert.equal(lookup.links[GREATER_AGILITY], ENCH)
+  Assert.equal(lookup.links[SPELL_POWER], ENCH, "the known +55 is for two-handers only")
 end
 
--- No link is refused here, only "30 sp to my 1h": the lookup must not be dropped as empty.
+-- No link is refused here, only "9 spirit" without a slot: the lookup must not be dropped as empty.
 local function testLookupWithoutLinks()
   local _, lookup = built(nil, {
-    { SPELL_POWER, ENCH, "Enchant Weapon - Spell Power", "Permanently enchant a Melee Weapon to add up to 30 damage to spells.", false },
-    { 1248607, ENCH, "Enchant 2H Weapon - Mighty Spell Power", "Increase damage and healing by up to 55.", true },
+    { 1, ENCH, "Enchant Off-Hand - Superior Spirit", "Permanently enchant it to add 9 to spirit.", false },
+    { 2, ENCH, "Enchant Shield - Radiance", "Permanently enchant it to add 12 to spirit.", true },
   })
   Assert.truthy(lookup, "a lookup without links")
   Assert.equal(next(lookup.links), nil)
-  Assert.equal(lookup.amounts.sp[30]["1h"], true)
+  Assert.equal(lookup.amounts.spirit[9].any, true)
 end
 
 -- Spec 11 point 1: `learnt` is per character, and only enabled ones count.
@@ -511,6 +512,9 @@ local KNOWN_ANSWERS = {
     { "phrases", "spell power", "boots" },
   },
   { "a weapon enchant goes on a two-hander", { SP_30_2H }, { SP_55 }, { "amounts", "sp", 30, "2h" } },
+  { "weapon: more on a weapon", { SP_30 }, { SP_55 }, { "amounts", "sp", 30, "weapon" } },
+  { "weapon: more on a weapon, also asked for a two-hander", { SP_30, SP_30_2H }, { SP_55 }, { "amounts", "sp", 30, "weapon" } },
+  { "weapon: only two-handers have it", { SP_30_2H }, { SP_55_2H }, { "amounts", "sp", 30, "weapon" } },
 }
 -- A known enchant that gives 9 answers a request for 5 across these slots and stats as well.
 for _, pair in ipairs({

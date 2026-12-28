@@ -60,7 +60,8 @@ end
 local handSide = { ["1"] = "1h", one = "1h", main = "1h", ["2"] = "2h", two = "2h", off = "offhand" }
 local handWord = CannotMakeWords.Set("h hand hander handed")
 -- wants: class -> the recipe slots a line of that class can ask for ("Enchant Weapon" goes on a
--- two-hander as well). offers: class -> the slots whose known enchants answer it. Where offers is
+-- two-hander as well). A plain "weapon" means a one-hander wherever an "Enchant Weapon" recipe fits the
+-- request, and only else a two-hander: CannotMakeAnswers.SettleWeapon. offers: class -> the slots whose known enchants answer it. Where offers is
 -- wider, a known enchant on the other slot keeps the alert (an off-hand can be a shield or a weapon).
 local wants = { weapon = { "weapon", "2h" }, ["2h"] = { "weapon", "2h" }, ["1h"] = { "weapon" }, offhand = { "offhand" } }
 local offers = { offhand = { "offhand", "shield", "weapon" }, shield = { "shield", "offhand" } }

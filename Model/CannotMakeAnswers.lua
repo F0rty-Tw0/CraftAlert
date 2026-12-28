@@ -46,6 +46,15 @@ local function answer(want, class, cannot)
   end
 end
 
+-- "weapon" takes the answer of "1h" when that has one, so a stronger enchant that goes on two-handers
+-- only does not count: "30 sp to weapon" with only the +55 for two-handers known is silent (the user's
+-- rule, 2026-12-28). Without one ("weapon impact") only two-handers have it, and the answer stays.
+function CannotMakeAnswers.SettleWeapon(want)
+  if want["1h"] ~= nil then
+    want.weapon = want["1h"]
+  end
+end
+
 -- → the amounts and the percentages of an effect text; none while it loads.
 local function readText(text)
   local amounts, percents = {}, {}
@@ -181,7 +190,7 @@ local function addAmounts(amounts, offered, enchant)
 end
 
 -- → whether a link to it can be refused. A link names its slot, so it is judged like the name with
--- that slot.
+-- that slot: "Enchant Weapon" as a one-hander (SettleWeapon).
 function CannotMakeAnswers.AddEnchant(out, book, row, text)
   local slot, suffix = Words.EnchantParts(row.name)
   local tier, core = Words.RankOf(suffix)
@@ -190,7 +199,7 @@ function CannotMakeAnswers.AddEnchant(out, book, row, text)
   enchant.forSpellPower = isForSpellPower(suffix, enchant.amounts)
   addName(out.phrases, book, enchant)
   addAmounts(out.amounts, book.offered, enchant)
-  return not isMet(book.offered, enchant, offers[slot] or { slot })
+  return not isMet(book.offered, enchant, offers[slot == "weapon" and "1h" or slot] or { slot })
 end
 
 ns.CannotMakeAnswers = CannotMakeAnswers

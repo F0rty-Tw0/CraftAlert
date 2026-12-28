@@ -81,6 +81,7 @@ end
 
 -- → whether an answer is left once the false ones are gone.
 local function keepTrue(want)
+  Answers.SettleWeapon(want)
   local useful = false
   for class, value in pairs(want) do
     if value == true then

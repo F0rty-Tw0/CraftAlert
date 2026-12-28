@@ -26,10 +26,10 @@ local ACCEPTED = {
 }
 -- Lines that alert without a lookup, by wanted result, and how many silent ones may still alert.
 local LIMITS = {
-  shared = { A = 237, S = 161, alerting = 21 },
+  shared = { A = 236, S = 162, alerting = 21 },
   holdout = { A = 36, S = 25, alerting = 9 },
   blind = { A = 20, S = 15, alerting = 1 },
-  critic = { A = 117, S = 30, alerting = 6 },
+  critic = { A = 116, S = 31, alerting = 6 },
 }
 
 local function testLineSets()
@@ -90,7 +90,17 @@ local function testWants()
     { "S", "LF enchanter superior strength bracer" },
     { "A", "LF enchanter greater agility" }, -- known for the bracer only
     { "S", "LF enchanter superior defense" },
-    { "A", "LF enchanter 30 sp to weapon" }, -- +55 for two-handers
+    { "S", "LF enchanter 30 sp to weapon" }, -- the known +55 is for two-handers
+    { "S", "lf enchanter with 30sp on weapon" },
+    { "S", "LF Enchant Weapon Spell Power" },
+    { "S", "LF Enchant Weapon - Spell Power" },
+    { "S", "LF enchanter weapon spell power" },
+    { "A", "LF Enchant 2H Weapon Spell Power" },
+    { "A", "LF Enchant Weapon Spell Power for my staff" },
+    { "A", "LF enchanter 30 sp to weapon 2h" },
+    { "A", "LF enchanter 30 sp to 2h weapon" },
+    { "A", "LF enchanter spell power" }, -- no slot named
+    { "S", "LF enchanter |cffffd000|Henchant:22749|h[Enchanting: Enchant Weapon - Spell Power]|h|r" },
     { "S", "LF enchanter 22 int to weapon" },
     { "S", "LF enchanter 30 sp" }, -- +55 is for another slot
     { "A", "LF enchanter 9 int" }, -- Bracer - Superior Intellect gives exactly that
@@ -122,7 +132,9 @@ local function testSlots()
   end
   for _, case in ipairs({
     -- wanted slot words, the unlearned one's slot, the known one's slot, result
-    { "weapon", "Weapon", "2H Weapon", "A" },
+    { "weapon", "Weapon", "2H Weapon", "S" },
+    { "weapon", "2H Weapon", "2H Weapon", "A" }, -- only two-handers have it
+    { "mace", "Weapon", "2H Weapon", "S" },
     { "sword", "2H Weapon", "Weapon", "A" },
     { "2h", "Weapon", "2H Weapon", "A" },
     { "staff", "2H Weapon", "Weapon", "A" },
@@ -425,7 +437,7 @@ local function testRequestsInEachState()
     "LF enchanter crusader",
     "LF enchanter |cffffd000|Henchant:20034|h[Enchanting: Enchant Weapon - Crusader]|h|r",
     "LF enchanter 30 sp",
-    "LF enchanter 22 int to weapon",
+    "LF enchanter 22 int to 2h weapon",
     "LF enchanter 77 sp", -- no text gives that amount
     "LF tailor 30 sp", -- amounts are for Enchanting only
   }
