@@ -35,6 +35,7 @@ StatSlot.statWords = {
   spi = "spirit",
   defense = "defense",
   def = "defense",
+  defence = "defense",
   health = "health",
   hp = "health",
   mana = "mana",

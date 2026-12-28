@@ -395,6 +395,9 @@ local function testSecondRequestAfterJoin()
     { "S", "LF enchanter crusader and have mats" },
     { "S", "LF enchanter crusader and tip 5g" },
     { "S", "LF enchanter crusader and 22 int to weapon" },
+    { "S", "LF enchanter crusader & 22 int to weapon" },
+    { "S", "LF enchanter crusader / 22 int to weapon" },
+    { "A", "LF enchanter crusader & 2h" },
     -- A slot word that also starts a recipe name nobody can make (Gloves of Spell Mastery, Robe of the Void).
     { "S", "LF enchanter threat" },
     { "A", "LF enchanter threat or gloves enchant" },

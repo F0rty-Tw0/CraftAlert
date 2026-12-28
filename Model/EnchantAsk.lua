@@ -8,6 +8,7 @@ local Slang = ns.Slang or require("CraftAlert.Model.Slang")
 local Words = ns.CannotMakeWords or require("CraftAlert.Model.CannotMakeWords")
 local Amounts = ns.CannotMakeAmounts or require("CraftAlert.Model.CannotMakeAmounts")
 local Talk = ns.CannotMakeTalk or require("CraftAlert.Model.CannotMakeTalk")
+local PhraseMatch = ns.PhraseMatch or require("CraftAlert.Model.PhraseMatch")
 
 -- Forever: enchants asked for by amount, stat and slot ("LF 16sp bracer", "LF 70 armor cloak"). Players
 -- write the amount of the effect text, which no recipe name holds, so without this step the slot word
@@ -22,6 +23,7 @@ local max, min = math.max, math.min
 local tokens, BreakBefore, JoinedBefore = Tokenizer.tokens, Tokenizer.BreakBefore, Tokenizer.JoinedBefore
 local set, slotClass, handSide, family, canon = Words.Set, Words.slotClass, Words.handSide, Words.family, Words.canon
 local offers = Words.offers
+local OpenBefore = Tokenizer.OpenBefore
 local HandPair, NumberThenStat, StatThenNumber = Amounts.HandPair, Amounts.NumberThenStat, Amounts.StatThenNumber
 local filler = Talk.filler
 
@@ -99,8 +101,6 @@ local slotsOfWord = {
   speed = set("boots"),
   runspeed = set("boots"),
   ac = slotsOf.armor,
-  armour = slotsOf.armor,
-  defence = slotsOf.defense,
 }
 for word, stat in pairs(bareStats) do
   slotsOfWord[word] = slotsOf[stat]
@@ -108,9 +108,22 @@ end
 for word in pairs(endsStat) do
   slotsOfWord[word] = slotsOf[family[canon[word] or word]] or (find(word, "^res") and slotsOf.resistance or slotsOf.sp)
 end
+-- The damage of one school -> its stat in Given. Only an amount that a known enchant gives is an ask for one
+-- ("20 holy dmg on gloves"): "20 nature gloves" may be gear. The words that may follow the school, and those
+-- after which it is a resistance.
+local schoolDamage = {
+  fire = "fire dmg",
+  frost = "frost dmg",
+  shadow = "shadow dmg",
+  arcane = "arcane dmg",
+  nature = "nature dmg",
+  holy = "holy dmg",
+}
+local damageWords, resistWords = set("power damage dmg"), set("res resist resists resistance resistances")
+local NO_SLOTS = {}
 -- What may stand between an amount and its slot ("16 sp enchant on my bracer"). Any other word may start
 -- another thought or name another slot ("30 sp helm and gloves").
-local reach = set("to on onto for of a an the my your enchant enchants enchantment ench")
+local reach = set("to on onto for of a an the my your enchant enchants enchantment enchantments ench")
 -- "20 healing potions" after a slot word is no enchant.
 local goods = set("potion potions pot pots elixir elixirs oil oils kit kits")
 -- Slot words that name gear as often as an enchant: a lead for them needs an enchant that gives the amount.
@@ -121,8 +134,12 @@ local levelWords = set("lvl level lv ilvl req")
 local ownBefore = set("on for to in")
 local articles = set("a an the")
 local bagWords = set("bag bags")
--- Weapon kinds are gear of a smith; only "weapon" and the hand words name the slot.
+-- Weapon kinds are gear of a smith; only "weapon" and the hand words name the slot, but see weaponKindAsk.
 local weaponNouns = Slang.weaponNouns
+local kindLinks = set("on onto to for my your")
+-- "Back" is the cloak only behind an amount and one of these: "5 agi on back" (slotAt).
+local backLinks = set("on to for")
+slotWords.back = true
 
 -- The last ask Find returned: its tokens, and the slot's.
 EnchantAsk.first, EnchantAsk.last, EnchantAsk.slotFirst, EnchantAsk.slotLast = 0, 0, 0, 0
@@ -148,6 +165,10 @@ local function eachMore(text, fn)
   end
   if find(text, " mana ", 1, true) then
     note("mp5", match(text, "(%d+) mana every") or match(text, "(%d+) mana per"))
+  end
+  if find(text, " damage by up to ", 1, true) then
+    local kind, damage = match(text, "(%a+) damage by up to (%d+)")
+    note(schoolDamage[kind], schoolDamage[kind] and damage)
   end
   if not find(text, "resist", 1, true) then
     return -- most texts: spares the searches below
@@ -315,10 +336,23 @@ local function handBeside(k)
   return k > 2 and not BreakBefore(k, true) and HandPair(k - 2) or HandPair(k + 1)
 end
 
--- The slot class named at tokens[k] and its last token; or nil. The everyday slot words (back, hand,
--- head) are none: Words.slotClass leaves them out.
+-- Whether the "back" at tokens[k] is the cloak: "+5 agi to back", not "5 agi on, back soon", "back in 5" or
+-- "60 armor back".
+local function isCloak(k)
+  if not backLinks[tokens[k - 1]] or tokens[k + 1] == "in" or BreakBefore(k) or BreakBefore(k - 1) then
+    return false
+  end
+  local _, _, n = amountEndingAt(k - 2)
+  return n ~= nil
+end
+
+-- The slot class named at tokens[k] and its last token; or nil. The other everyday slot words (hand, head)
+-- are none: Words.slotClass leaves them out.
 local function slotAt(k)
   local token = tokens[k]
+  if token == "back" then
+    return isCloak(k) and "cloak" or nil, k
+  end
   local class = slotClass[token]
   if class == nil then
     class = handSide[token] and HandPair(k)
@@ -329,6 +363,9 @@ local function slotAt(k)
   return not weaponNouns[token] and class or nil, k
 end
 
+-- Where the last askFor stopped before and behind its slot: the first words that are none of reach.
+local stopBefore, stopBehind = 0, 0
+
 -- The ask for the slot at tokens[first..last]: the amount before it, else the one after it.
 -- → first token, last token, stat, amount or nil, whether it stands after the slot; or nil.
 local function askFor(first, last)
@@ -336,6 +373,7 @@ local function askFor(first, last)
   while reach[tokens[k]] do
     k = k - 1
   end
+  stopBefore, stopBehind = k, 0
   local from, stat, n = amountEndingAt(k)
   if from and levelWords[tokens[from - 1]] and isJoined(from - 1, from) then
     return nil
@@ -346,9 +384,33 @@ local function askFor(first, last)
   while reach[tokens[k]] do
     k = k + 1
   end
+  stopBehind = k
   local to
   to, stat, n = amountStartingAt(k)
   if to and isJoined(last, k) then
+    return k, to, stat, n, true
+  end
+  return nil
+end
+
+-- The ask for one school's damage on the slot at tokens[first..last], in the same form as askFor's. Right after
+-- an askFor that found none: it goes on from where that one stopped, as most lines hold no school.
+local function schoolAskFor(first, last)
+  local k = stopBefore
+  local at = damageWords[tokens[k]] and k - 1 or k
+  local stat = schoolDamage[tokens[at]]
+  local n = stat and tonumber(tokens[at - 1])
+  if n and OpenBefore(at - 1) and not levelWords[tokens[at - 2]] and isJoined(at - 1, first) then
+    return at - 1, k, stat, n, false
+  end
+  k = stopBehind
+  stat = k > last and schoolDamage[tokens[k + 1]]
+  n = stat and tonumber(tokens[k]) or nil
+  if not n then
+    return nil
+  end
+  local to = damageWords[tokens[k + 2]] and k + 2 or k + 1
+  if OpenBefore(k) and not resistWords[tokens[to + 1]] and isJoined(last, to) then
     return k, to, stat, n, true
   end
   return nil
@@ -396,6 +458,33 @@ local function isBlind(index, class)
   return false
 end
 
+local function setAsk(first, last, slotFirst, slotLast)
+  EnchantAsk.first, EnchantAsk.last = first, last
+  EnchantAsk.slotFirst, EnchantAsk.slotLast = slotFirst, slotLast
+end
+
+-- The entries of a known enchant that gives exactly the amount asked for on the weapon kind at tokens[k], with
+-- the ask set (setAsk), its stat and its slot class; or nil. A smith makes a "65 sp sword", so a linking word
+-- must stand before the kind ("65 sp on staff"), or the line asks for Enchanting.
+local function weaponKindAsk(index, k)
+  local class = slotClass[tokens[k]]
+  class = class == "blade" and "weapon" or class -- a sword, mace or axe is one- or two-handed
+  local first, last, stat, n, isAfter = askFor(k, k)
+  local entries = first and entriesFor(index, stat, class, n)
+  if not entries then
+    return nil
+  end
+  local isLinked = false
+  for i = isAfter and k or last + 1, k - 1 do
+    isLinked = isLinked or kindLinks[tokens[i]] == true
+  end
+  if not isLinked and not PhraseMatch.IsNamed(ENCHANTING) then
+    return nil
+  end
+  setAsk(first, last, k, k)
+  return entries, stat, class
+end
+
 -- The recipe slot an ask for a slot class means in slotsOf: every hand word is a "weapon" there.
 local function slotName(class)
   return (class == "1h" or class == "2h") and "weapon" or class
@@ -427,11 +516,6 @@ local function isClear(index, class, stat, n, isAfter)
   return slots ~= nil and slots[slotName(class)] == true
 end
 
-local function setAsk(first, last, slotFirst, slotLast)
-  EnchantAsk.first, EnchantAsk.last = first, last
-  EnchantAsk.slotFirst, EnchantAsk.slotLast = slotFirst, slotLast
-end
-
 local function noteTokens(first, last)
   for k = first, last do
     askTokenCount = askTokenCount + 1
@@ -449,7 +533,7 @@ local function noteAsk(index, stat, class)
   noteTokens(EnchantAsk.first, EnchantAsk.last)
   noteTokens(EnchantAsk.slotFirst, EnchantAsk.slotLast)
   askCount = askCount + 1
-  askSlots[askCount] = slotsOf[stat]
+  askSlots[askCount] = slotsOf[stat] or NO_SLOTS -- none for one school's damage
   isForWeapon = isForWeapon or slotName(class) == "weapon"
 end
 
@@ -474,6 +558,16 @@ function EnchantAsk.Find(index, count)
       local first, last, stat, n, isAfter = nil, nil, nil, nil, nil
       if class and index.armorTags[tokens[k - 1]] ~= "type" then
         first, last, stat, n, isAfter = askFor(k, slotLast)
+        if not first then
+          first, last, stat, n, isAfter = schoolAskFor(k, slotLast)
+        end
+      elseif class == nil and weaponNouns[token] then
+        local entries
+        entries, stat, class = weaponKindAsk(index, k)
+        if entries then
+          noteAsk(index, stat, class)
+          return "exact", entries
+        end
       end
       if first then
         setAsk(first, last, k, slotLast)

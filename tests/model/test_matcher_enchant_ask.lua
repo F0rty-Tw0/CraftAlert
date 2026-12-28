@@ -57,6 +57,11 @@ local ROWS = {
   },
   { 21, ENCH, "Enchant Weapon - Agility", "Permanently enchant a melee weapon to increase agility by 15.", true },
   { 22, ENCH, "Enchant 2H Weapon - Agility", "Permanently enchant a two-handed melee weapon to increase agility by 25.", true },
+  { 23, ENCH, "Enchant Cloak - Lesser Agility", "Permanently enchant a cloak to give 5 Agility.", true },
+  { 24, ENCH, "Enchant Gloves - Fire Power", "Permanently enchant gloves to increase fire damage by up to 20.", true },
+  { 25, ENCH, "Enchant Gloves - Holy Power", "Permanently enchant gloves to increase Holy damage by up to 20.", true },
+  { 26, ENCH, "Enchant Gloves - Shadow Power", "Permanently enchant gloves to increase shadow damage by up to 20.", false },
+  { 27, ENCH, "Enchant Gloves - Lesser Fire Power", "Permanently enchant gloves to increase fire damage by up to 5.", false },
   { 31, TAILOR, "Runed Wraps", false, true },
   { 32, TAILOR, "Woven Mitts", false, true },
   { 33, TAILOR, "Woven Drape", false, true },
@@ -106,7 +111,7 @@ end
 local function openWithoutEnchanter()
   return open(function(crafter)
     crafter.professions[ENCH] = nil
-    for id = 1, 22 do
+    for id = 1, 27 do
       crafter.recipes[id] = nil
     end
   end)
@@ -560,6 +565,127 @@ local function testBreaksAndEverydayWords()
   })
 end
 
+-- The British spelling asks for the same enchants.
+local function testBritishSpelling()
+  expectRows(open(), {
+    { "LF 9 defence bracer", enchant(5) },
+    { "LF 60 armour cloak", enchant(11) },
+    { "LF cloak 60 armour, back in 5", enchant(11) },
+    { "LF greater defence cloak", enchant(11) },
+    { "LF greater defence cloak back in 5", enchant(11) },
+    { "LF enchanter 70 armour cloak", "stop:cannotMake" },
+    { "LF defence tank", "stop:nomatch" },
+    { "LF armour, back in 5", "stop:nomatch" },
+  })
+end
+
+-- "&" and a "/" that stands apart open an amount as "and" does; "1/16" is no 16.
+local function testSignBeforeAmount()
+  expectRows(open(), {
+    { "LF arcanite rod & 16 sp bracer", enchant(1) },
+    { "LF arcanite rod &16sp bracer", enchant(1) },
+    { "LF arcanite rod / 16 sp bracer", enchant(1) },
+    { "LF arcanite rod and 16 sp bracer", enchant(1) },
+    { "LF 1/16 sp bracer", GEAR },
+    { "LF arcanite rod & 20 sp, gloves", GEAR },
+  })
+end
+
+-- A count or a price glued to the last word is read as if it stood apart, once nothing else matched.
+local function testGluedAmounts()
+  local ns = open()
+  expectRows(ns, {
+    { "LF 16sp bracerx2", enchant(1) },
+    { "LF 16 sp bracers5g", enchant(1) },
+    { "LF 16sp bracerx2, back in 5", enchant(1) },
+    { "LF 16sp bracerx2 back in 5", enchant(1) },
+    { "WTB Crusader Weaponx3, 4g, your mats", enchant(20) },
+    { "LF bracersx10", GEAR },
+    { "LF bagx2", "item:35" },
+    { "LF bag10g", "item:35" },
+    { "LF tailor5g", GEAR },
+    { "WTB sleeping bagx2", "stop:nomatch" },
+    { "WTB silk clothx20", "stop:nomatch" },
+    { "WTB portalx2", "stop:nomatch" },
+    { "LF handx2", "stop:nomatch" },
+    { "LF bagsale2", "stop:nomatch" },
+    { "LF bag16", "stop:nomatch" }, -- a number alone is no count and no price
+  })
+end
+
+-- "Back" is the cloak only behind an amount and "on", "to" or "for": it is an everyday word far more often.
+local function testBack()
+  expectRows(open(), {
+    { "WTB +5 agi to back", enchant(23) },
+    { "LF 5 agi on back", enchant(23) },
+    { "LF 60 armor for back, tip 5g", enchant(11) },
+    { "LF agi +5 to back pls", enchant(23) },
+    { "WTB +15 agi to back", enchant(23) }, -- the best known one, as for "cloak"
+    { "LF 5 agi, on back", "stop:nomatch" },
+    { "LF 5 agi on, back soon", "stop:nomatch" },
+    { "LF 5 agi back", "stop:nomatch" },
+    { "need 5 agi for back in 10", "stop:nomatch" },
+    { "LF 9 def bracer, on back later", enchant(5) },
+    { "LF 60 armor back", "stop:nomatch" },
+    { "LF agi on back", "stop:nomatch" }, -- no amount
+    { "LF someone, on back", "stop:nomatch" },
+    { "LF 5 str to back", "stop:nomatch" }, -- no enchant puts strength on a cloak
+  })
+end
+
+-- A weapon kind names the slot of a known amount behind a linking word or beside an enchanting word.
+local function testWeaponKindAsSlot()
+  local ns = open(function(crafter)
+    for id in pairs(SWORDS) do
+      crafter.recipes[id] = { name = "Old Blade " .. id, prof = Fixture.BS, item = id }
+    end
+    crafter.professions[Fixture.BS] = crafter.professions[TAILOR]
+  end)
+  local SMITH = "profession:" .. Fixture.BS
+  expectRows(ns, {
+    { "LF 65sp on staff", enchant(8) },
+    { "LF 65 sp to my staff, back in 5", enchant(8) },
+    { "LF 65 sp to my staff back in 5", enchant(8) },
+    { "LF 25 agi for polearm", enchant(22) },
+    { "LF 15 agi on sword", enchant(21) },
+    { "LF 15 agi on my daggers", enchant(21) },
+    { "LF 65 sp enchant staff", enchant(8) },
+    { "LF enchanter 65 sp staff", enchant(8) },
+    { "LF enchanter staff 65 sp", enchant(8) },
+    { "WTB 65 sp sword", SMITH },
+    { "WTB sword 15 agi", SMITH },
+    { "LF 15 agi, on sword", SMITH },
+    { "LF 30 sp on sword", SMITH }, -- nobody knows it, so the smith may be meant
+    { "LF 14 agi on sword", SMITH },
+    { "LF 25 agi on dagger", "stop:nomatch" }, -- a two-hander's enchant
+    { "LF sword for my alt", SMITH },
+  })
+end
+
+-- "20 holy dmg on gloves": the damage of one school, only where a known enchant gives exactly that.
+local function testSchoolDamage()
+  local ns = open()
+  expectRows(ns, {
+    { "LF 20 fire gloves", enchant(24) },
+    { "LF 20 fire damage gloves", enchant(24) },
+    { "LF 20 holy dmg on gloves", enchant(25) },
+    { "LF +20 holy to my gloves, back in 5", enchant(25) },
+    { "LF +20 holy to my gloves back in 5", enchant(25) },
+    { "LF gloves 20 fire dmg", enchant(24) },
+    { "LF gloves with 20 fire", GEAR },
+    { "LF gloves 20 fire res", GEAR },
+    { "LF 20 fire res gloves", GEAR },
+    { "LF 12 fire res cloak", enchant(14) },
+    { "LF 19 fire gloves", GEAR },
+    { "LF 20 fire, gloves", GEAR },
+    { "LF 1/20 fire gloves", GEAR },
+    { "LF lvl 20 fire gloves", GEAR },
+    { "LF 20 fire cloak", GEAR },
+    { "LF tailor 20 fire gloves", GEAR },
+    { "LF 20 fire gloves and bag", enchant(24) },
+  })
+end
+
 -- A crafter who has no Enchanting: the line asks for no bracer either.
 local function testNoEnchanter()
   local ns = openWithoutEnchanter()
@@ -596,6 +722,12 @@ return function()
   testUnknown()
   testGear()
   testBreaksAndEverydayWords()
+  testBritishSpelling()
+  testSignBeforeAmount()
+  testGluedAmounts()
+  testBack()
+  testWeaponKindAsSlot()
+  testSchoolDamage()
   testNoEnchanter()
   testOtherFlavors()
   Wow.reset()
