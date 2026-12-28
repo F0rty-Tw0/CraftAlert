@@ -18,6 +18,9 @@ local CannotMakeWords = ns.CannotMakeWords or require("CraftAlert.Model.CannotMa
 local CannotMake = ns.CannotMake or require("CraftAlert.Model.CannotMake")
 local Talk = ns.CannotMakeTalk or require("CraftAlert.Model.CannotMakeTalk")
 local EnchantAsk = ns.EnchantAsk or require("CraftAlert.Model.EnchantAsk")
+local ItemNames = ns.ItemNames or require("CraftAlert.Model.ItemNames")
+local RequestWords = ns.RequestWords or require("CraftAlert.Model.RequestWords")
+local FieryName = ns.FieryName or require("CraftAlert.Model.FieryName")
 
 -- Hot path, spec §6.3 steps 1-4: gate, prefilter + tokenize, intent, match. Reads only the
 -- index (never CraftAlertDB or settings), calls no Blizzard API but issecretvalue (except one
@@ -30,7 +33,7 @@ local Matcher = {}
 
 local find = string.find
 local byte = string.byte
-local type, tonumber = type, tonumber
+local type, tonumber, pairs, ipairs = type, tonumber, pairs, ipairs
 local issecretvalue = FlavorCompat.issecretvalue
 local Normalize = PlayerName.Normalize
 local Scan, Tokenize = Tokenizer.Scan, Tokenizer.Tokenize
@@ -43,6 +46,8 @@ local tokenCount = 0
 local intentToken = nil
 local hasHours = false -- whether the line holds "1h" or "2h" (intentStop sets it, for hideTimes)
 local hasNonGear = false -- whether the line holds "sleeping bag" or "silk cloth" (intentStop sets it)
+local hasItemName = false -- whether the line holds a word of ItemNames (intentStop sets it)
+local hasFiery = false -- whether the line holds "fiery" (intentStop sets it)
 local lineGuid = nil -- the sender GUID of the line in flight; nil for MatchUngated (the Settings Test page)
 
 Matcher.lastStop = "nomatch"
@@ -72,8 +77,16 @@ local timeTokens = { ["1h"] = "1H", ["2h"] = "2H" }
 -- "bag" after "sleeping" and "cloth" after its material -> what they become, in the same way (hideNonGear).
 local nonGearTokens = { bag = "BAG", bags = "BAGS", cloth = "CLOTH" }
 local clothMaterials = CannotMakeWords.Set("linen wool woolen silk mageweave rune fel moon netherweave frostweave")
--- The tokens intentStop reads an ad shape from, or that may be a time or no gear.
-local noticedWords = { crafting = true, pst = true, craft = true, work = true, ["1h"] = true, ["2h"] = true, bag = true, bags = true, cloth = true }
+-- The tokens intentStop reads an ad shape from, or that may be a time, no gear, "fiery", the name of an item
+-- or a misspelled word.
+local noticedWords = CannotMakeWords.Set("crafting pst craft work 1h 2h bag bags cloth fiery")
+local misspelled = Slang.misspelled
+for _, words in ipairs({ ItemNames.words, misspelled }) do
+  for word in pairs(words) do
+    noticedWords[word] = true
+  end
+end
+local MAX_CORRECTIONS = 4 -- per line: each builds a string
 
 -- A byte of Tokenizer.WORD (letters, digits, apostrophe, bytes 128-255) in lowercase text.
 local function isWordByte(b)
@@ -283,13 +296,14 @@ local function isNonGear(i)
   return before == "sleeping"
 end
 
--- Step 3: an intent token, then no blocker token and no ad shape. "/w me" is an ad shape
+-- Step 3: an intent token (else a request of RequestWords), then no blocker token and no ad shape. "/w me" is an ad shape
 -- unless a buyer's word asks (user ruling 2026-10-24: "lfc [item] /w me" is a request).
 local function intentStop(lower)
   local intentSet, blockerSet = index.intentSet, index.blockerSet
   local blocked, crafting, pst, ad, canCraft, buyer = false, false, false, false, false, false
   local intent, playersIntent = nil, nil
-  hasHours, hasNonGear, isOffer = false, false, nil
+  hasHours, hasNonGear, hasItemName, hasFiery, isOffer = false, false, false, false, nil
+  local corrections = 0
   for i = 1, tokenCount do
     local token = tokens[i]
     if intent == nil and intentSet[token] and not needsSkillUp(i, lower) and not offersAnything(i) then
@@ -307,6 +321,13 @@ local function intentStop(lower)
         hasHours = true
       elseif nonGearTokens[token] then
         hasNonGear = hasNonGear or isNonGear(i)
+      elseif misspelled[token] then
+        if corrections < MAX_CORRECTIONS then
+          corrections = corrections + 1
+          Tokenizer.Correct(i, misspelled[token])
+        end
+      elseif token == "fiery" then
+        hasFiery = true
       elseif token == "crafting" then
         crafting = true
       elseif token == "pst" then
@@ -316,11 +337,17 @@ local function intentStop(lower)
         canCraft = true
       elseif token == "work" and tokens[i + 1] ~= "order" and (tokens[i - 1] == "lf" or isLookingForWork(i)) then
         ad = true -- "Enchanter LF work /w me" (user ruling 2026-10-24); "LF work order" is a buyer
+      elseif ItemNames.words[token] then
+        hasItemName = true
       end
     end
   end
   if intent == nil and playersIntent and namesCraft() then
     intent = playersIntent
+  end
+  if intent == nil then
+    intent = RequestWords.Find(index, tokenCount)
+    buyer = buyer or intent == "buying"
   end
   intentToken = intent
   if intentToken == nil then
@@ -574,7 +601,15 @@ end
 -- Step 4.4 (WordGroups). hasSet: step 4.2 left several recipes in Candidates. One recipe that
 -- lacks the rank asked for ("superior boots" and Green Iron Boots) is a lead for its profession.
 local function matchWords(hasSet)
-  if not WordGroups.Match(index, tokens, tokenCount, intentToken, hasSet, PhraseMatch.why, PhraseMatch.whyCount, senderArmor, BreakBefore) then
+  local hidesNames = hasItemName and not hasSet
+  if hidesNames then
+    ItemNames.Hide(index, tokenCount)
+  end
+  local isMatch = WordGroups.Match(index, tokens, tokenCount, intentToken, hasSet, PhraseMatch.why, PhraseMatch.whyCount, senderArmor, BreakBefore)
+  if hidesNames then
+    ItemNames.Show()
+  end
+  if not isMatch then
     return false
   end
   if result.kind == "item" then
@@ -596,6 +631,18 @@ local function matchTypos(hasPhrase)
   end
   Candidates.FromRecords(index, TypoPass.records, TypoPass.recordCount, NO_SLOTS, TypoPass.ranks)
   return Candidates.Decide(intentToken, nil, 0, TypoPass.why, TypoPass.whyCount)
+end
+
+-- Step 4.3, "fiery" (FieryName): the one word of a name that counts without a second one.
+local function matchFiery()
+  local record, at = FieryName.Find(index, tokenCount)
+  if record == nil then
+    return false
+  end
+  Candidates.FromList(record.entries)
+  Candidates.Item(intentToken)
+  Candidates.Why(tokens[at])
+  return true
 end
 
 -- Whether step 4.2 hit anything, also a lone hit it set aside, a hit R4 dropped or a blocked name.
@@ -775,6 +822,9 @@ local function matchTokens()
   end
   local hasSet = phrases == "set"
   if (ask == "exact" and matchAsk(known)) or matchStatSlot() then
+    return true
+  end
+  if hasFiery and not hasSet and matchFiery() then
     return true
   end
   if ask and not hasSet then
