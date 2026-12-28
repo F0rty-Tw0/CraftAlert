@@ -42,7 +42,7 @@ local index = nil
 local tokenCount = 0
 local intentToken = nil
 local hasHours = false -- whether the line holds "1h" or "2h" (intentStop sets it, for hideTimes)
-local hasSleepingBag = false -- whether the line holds "sleeping bag" (intentStop sets it)
+local hasNonGear = false -- whether the line holds "sleeping bag" or "silk cloth" (intentStop sets it)
 local lineGuid = nil -- the sender GUID of the line in flight; nil for MatchUngated (the Settings Test page)
 
 Matcher.lastStop = "nomatch"
@@ -69,10 +69,11 @@ local buyerWords = Constants.buyerWords
 -- "1h" and "2h" -> what a time ("back in 2h") becomes in the token buffer: as long, so token
 -- positions hold, and not lowercase, so no step knows it.
 local timeTokens = { ["1h"] = "1H", ["2h"] = "2H" }
--- "bag" after "sleeping" -> what it becomes, in the same way (hideSleepingBags).
-local bagTokens = { bag = "BAG", bags = "BAGS" }
--- The tokens intentStop reads an ad shape from, or that may be a time or a sleeping bag.
-local noticedWords = { crafting = true, pst = true, craft = true, work = true, ["1h"] = true, ["2h"] = true, bag = true, bags = true }
+-- "bag" after "sleeping" and "cloth" after its material -> what they become, in the same way (hideNonGear).
+local nonGearTokens = { bag = "BAG", bags = "BAGS", cloth = "CLOTH" }
+local clothMaterials = { linen = true, wool = true, silk = true, mageweave = true, netherweave = true, frostweave = true }
+-- The tokens intentStop reads an ad shape from, or that may be a time or no gear.
+local noticedWords = { crafting = true, pst = true, craft = true, work = true, ["1h"] = true, ["2h"] = true, bag = true, bags = true, cloth = true }
 
 -- A byte of Tokenizer.WORD (letters, digits, apostrophe, bytes 128-255) in lowercase text.
 local function isWordByte(b)
@@ -176,13 +177,22 @@ local function isLookingForWork(i)
   return (link == "for" or link == "4") and tokens[i - 2] == "looking" and not BreakBefore(i - 1) and not BreakBefore(i)
 end
 
+-- Whether the "bag" or "cloth" at tokens[i] is no gear by the word before it: "sleeping bag", "silk cloth".
+local function isNonGear(i)
+  local before = tokens[i - 1]
+  if tokens[i] == "cloth" then
+    return clothMaterials[before] == true
+  end
+  return before == "sleeping"
+end
+
 -- Step 3: an intent token, then no blocker token and no ad shape. "/w me" is an ad shape
 -- unless a buyer's word asks (user ruling 2026-10-24: "lfc [item] /w me" is a request).
 local function intentStop(lower)
   local intentSet, blockerSet = index.intentSet, index.blockerSet
   local blocked, crafting, pst, ad, canCraft, buyer = false, false, false, false, false, false
   local intent, playersIntent = nil, nil
-  hasHours, hasSleepingBag, isOffer = false, false, nil
+  hasHours, hasNonGear, isOffer = false, false, nil
   for i = 1, tokenCount do
     local token = tokens[i]
     if intent == nil and intentSet[token] and not needsSkillUp(i, lower) then
@@ -198,8 +208,8 @@ local function intentStop(lower)
     elseif noticedWords[token] then -- one lookup for most tokens, not four compares
       if timeTokens[token] then
         hasHours = true
-      elseif bagTokens[token] then
-        hasSleepingBag = hasSleepingBag or tokens[i - 1] == "sleeping"
+      elseif nonGearTokens[token] then
+        hasNonGear = hasNonGear or isNonGear(i)
       elseif token == "crafting" then
         crafting = true
       elseif token == "pst" then
@@ -313,13 +323,14 @@ local function hideTimes()
   end
 end
 
--- "any sleeping bag service?" wants a camp item, not a tailor's bag: takes the "bag" out of the
--- token buffer once step 4.2 has read the names, so a recipe called "... Sleeping Bag" still matches
--- and no later step reads a bag. "sleeping? bag needed" is two thoughts; a hyphen joins.
-local function hideSleepingBags()
+-- "any sleeping bag service?" wants a camp item, not a tailor's bag, and "WTB silk cloth" a material:
+-- takes the "bag" or "cloth" out of the token buffer once step 4.2 has read the names, so a recipe called
+-- "... Sleeping Bag" still matches and no later step reads gear. "sleeping? bag needed" is two thoughts; a
+-- hyphen joins.
+local function hideNonGear()
   for i = 2, tokenCount do
-    local hidden = bagTokens[tokens[i]]
-    if hidden and tokens[i - 1] == "sleeping" and not BreakBefore(i, true) then
+    local hidden = nonGearTokens[tokens[i]]
+    if hidden and isNonGear(i) and not BreakBefore(i, true) then
       tokens[i] = hidden
     end
   end
@@ -589,7 +600,7 @@ local function matchTokens()
   if matchItemLink() then
     return true
   end
-  local phrases = PhraseMatch.Run(index, tokenCount, intentToken, hasSleepingBag and hideSleepingBags or nil)
+  local phrases = PhraseMatch.Run(index, tokenCount, intentToken, hasNonGear and hideNonGear or nil)
   if phrases == "match" then
     return true
   end
