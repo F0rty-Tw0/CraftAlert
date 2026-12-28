@@ -58,12 +58,14 @@ local starts = {} -- starts[k]: where token k begins in the line (BreakBefore)
 local itemIDs = {}
 local linkNames = {}
 local linkIDs = {} -- linkIDs[k]: the enchant or spell link's spell ID, or false
+local linkItems = {} -- linkItems[k]: the item link's item ID, or false
 local linkTails = {} -- linkTails[k]: an enchant or spell link name's words after its first colon, or false
 Tokenizer.WORD = WORD -- Index normalizes recipe phrases with the same word class
 Tokenizer.tokens = tokens
 Tokenizer.itemIDs = itemIDs
 Tokenizer.linkNames = linkNames
 Tokenizer.linkIDs = linkIDs
+Tokenizer.linkItems = linkItems
 Tokenizer.linkTails = linkTails
 Tokenizer.tokenCount = 0
 Tokenizer.itemCount = 0
@@ -77,6 +79,8 @@ local linkEnd = nil -- position of the open named link's closing `|h`
 local linkFirst = 0 -- first token index of the open named link's text
 ---@type number|false
 local linkID = false -- the open enchant or spell link's spell ID
+---@type number|false
+local linkItem = false -- the open item link's item ID
 local linkColon = nil -- position of the first colon in the open enchant or spell link's text
 local line = "" -- the lowercase text of the last Tokenize call (BreakBefore)
 
@@ -123,7 +127,7 @@ local function closeLink(p)
   if count >= linkFirst then
     names = names + 1
     linkNames[names] = concat(tokens, " ", linkFirst, count)
-    linkIDs[names] = linkID
+    linkIDs[names], linkItems[names] = linkID, linkItem
     linkTails[names] = tail()
     for k = linkFirst, count do
       tokens[k] = nil
@@ -149,10 +153,11 @@ local function link(s, p)
   end
   local textEnd = find(s, "|h", dataEnd + 2, true) or #s + 1
   local _, _, id = find(s, ITEM_LINK, p)
-  linkID, linkColon = false, nil
+  linkID, linkItem, linkColon = false, false, nil
   if id then
     items = items + 1
-    itemIDs[items] = tonumber(id)
+    linkItem = tonumber(id) or false
+    itemIDs[items] = linkItem
   else
     local _, _, spellID = find(s, ENCHANT_LINK, p)
     if not spellID then
@@ -201,7 +206,7 @@ local function finish()
     itemIDs[k] = nil
   end
   for k = names + 1, lastNames do
-    linkNames[k], linkIDs[k], linkTails[k] = nil, nil, nil
+    linkNames[k], linkIDs[k], linkItems[k], linkTails[k] = nil, nil, nil, nil
   end
   lastCount, lastItems, lastNames = count, items, names
   Tokenizer.tokenCount = count

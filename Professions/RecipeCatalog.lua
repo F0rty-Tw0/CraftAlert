@@ -66,21 +66,32 @@ local function markAllUnsure(character)
   end
 end
 
--- names = { [recipeID] = name } from a finished walk. A current list keeps its texts and gets the
--- names merged into a new table, since a job may still read the old one. Any other list is replaced
--- whole: another build can have changed names and texts.
-function RecipeCatalog.Save(professionKey, names)
+-- → a copy of `old` with the rows of `new` on top.
+local function merge(old, new)
+  local merged = TableKit.CopyMap(old or {})
+  for recipeID, value in pairs(new) do
+    merged[recipeID] = value
+  end
+  return merged
+end
+
+-- names = { [recipeID] = name } and items = { [recipeID] = itemID it makes } or nil, from a finished
+-- walk. A current list keeps its texts and gets both merged into new tables, since a job may still read
+-- the old ones. Any other list is replaced whole: another build can have changed names and texts.
+function RecipeCatalog.Save(professionKey, names, items)
   local build = FlavorCompat.GameBuild()
   if db == nil or build == nil or not Lookup.IsOn() then
     return
   end
   local old = currentList(professionKey)
-  local merged = old and TableKit.CopyMap(old.names) or {}
-  for recipeID, name in pairs(names) do
-    merged[recipeID] = name
-  end
+  local allItems = merge(old and old.items, items or {})
   db.catalog = db.catalog or {}
-  db.catalog[professionKey] = { build = build, names = merged, texts = old and old.texts or {} }
+  db.catalog[professionKey] = {
+    build = build,
+    names = merge(old and old.names, names),
+    texts = old and old.texts or {},
+    items = next(allItems) and allItems or nil,
+  }
 end
 
 -- The listed enchants without a saved text, sorted by ID. Known ones too: the check compares the

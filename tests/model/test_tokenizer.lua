@@ -70,6 +70,9 @@ local function testLinkShapes()
     { "thunderfury blessed blade", "red linen shirt", "enchant bracer minor health" }
   )
   Assert.same({ unpack(Tokenizer.linkIDs, 1, Tokenizer.linkNameCount) }, { false, false, 7418 })
+  Assert.same({ unpack(Tokenizer.linkItems, 1, Tokenizer.linkNameCount) }, { 19019, 2575, false })
+  Tokenizer.Tokenize("lf |hspell:1|h[a]|h")
+  Assert.same({ Tokenizer.linkItems[1], Tokenizer.linkItems[2] }, { false, nil }, "nothing left of the line before")
 end
 
 -- §6.3 step 2: an enchant link (Classic/TBC) gives its bracketed name as a link name, no item

@@ -233,10 +233,20 @@ local function taughtRecipe(lookup, text)
   return space and recipeItem[sub(text, 1, space - 1)] and lookup.ids[sub(text, space + 1)] or nil
 end
 
+-- The recipe that makes the item of link k when its text names none: the text is in the sender's language
+-- ("[Antorcha de luz]"). Not an item the index has: somebody here makes it. → the recipe's ID, or nil.
+local function madeBy(index, lookup, k)
+  local itemID = Tokenizer.linkItems[k]
+  if lookup.phrases[Tokenizer.linkNames[k]] or not itemID or index.itemIndex[itemID] then
+    return nil
+  end
+  return lookup.items[itemID]
+end
+
 -- Whether every link of the line is a recipe of prof nobody can make: an enchant link by its ID, an
--- item link by its text, one to the item that teaches a recipe by that recipe. A link without text
--- says nothing.
-local function linksAreWants(lookup, prof)
+-- item link by its text or its item, one to the item that teaches a recipe by that recipe. A link without
+-- text says nothing.
+local function linksAreWants(index, lookup, prof)
   if Tokenizer.itemCount > Tokenizer.linkNameCount then
     return false
   end
@@ -246,6 +256,7 @@ local function linksAreWants(lookup, prof)
     if not id then
       id = taughtRecipe(lookup, text)
       namesItem = namesItem or id ~= nil
+      id = id or madeBy(index, lookup, k)
     end
     local linkedProf = id and lookup.links[id] or (not id and lookup.phrases[text])
     if linkedProf ~= prof or not want(id or text) then
@@ -349,7 +360,7 @@ function CannotMake.Judge(index, result)
   wantCount, mentions, talkEnd = 0, 0, 0
   class, namedAgain, mayBeTwoSlots, namesItem = nil, false, false, false
   local prof, leadWord = result.prof, leadWordOf(index, result)
-  if not linksAreWants(lookup, prof) then
+  if not linksAreWants(index, lookup, prof) then
     return false
   end
   local i = 1

@@ -280,6 +280,50 @@ local function testSlots()
   end
 end
 
+-- An item link in another language is known by its item; the recipes that make it all have to be out of reach.
+local function testItemLinksByID()
+  local BAG, MOONCLOTH = 14046, 14155
+  local function link(item, text)
+    return "|cff1eff00|Hitem:" .. item .. "::::|h[" .. text .. "]|h|r"
+  end
+  local mooncloth = nil
+  local function items(crafter, db)
+    local list = db.catalog[Fixture.TAILOR]
+    list.items = { [RUNECLOTH_BAG] = BAG }
+    for id, name in pairs(list.names) do
+      if name == "Mooncloth Bag" then
+        mooncloth, list.items[id] = id, MOONCLOTH
+      end
+    end
+    Assert.truthy(mooncloth and not crafter.recipes[mooncloth] and crafter.recipes[RUNECLOTH_BAG], "the book")
+  end
+  expectAll(start(items), {
+    { "S", "LF tailor " .. link(MOONCLOTH, "Bolsa de tela lunar") },
+    { "S", "LF tailor " .. link(MOONCLOTH, "Mooncloth Bag") },
+    { "A", "LF tailor " .. link(BAG, "Bolsa de tela runica") }, -- known
+    { "A", "LF tailor " .. link(99, "Bolsa") }, -- in no list
+    { "A", "LF enchanter " .. link(MOONCLOTH, "Bolsa de tela lunar") }, -- another profession's
+    { "A", "LF tailor " .. link(MOONCLOTH, "Bolsa de tela lunar") .. link(BAG, "Bolsa de tela runica") },
+    { "A", "LF tailor " .. link(MOONCLOTH, "Bolsa de tela lunar") .. " and robe" },
+  })
+  -- Somebody can make the same item by another recipe.
+  expectAll(
+    start(function(crafter, db)
+      items(crafter, db)
+      db.catalog[Fixture.TAILOR].items[RUNECLOTH_BAG] = MOONCLOTH
+    end),
+    { { "A", "LF tailor " .. link(MOONCLOTH, "Bolsa de tela lunar") } }
+  )
+  -- A doubt about the profession.
+  expectAll(
+    start(function(crafter, db)
+      items(crafter, db)
+      crafter.professions[Fixture.TAILOR].unsure = true
+    end),
+    { { "A", "LF tailor " .. link(MOONCLOTH, "Bolsa de tela lunar") } }
+  )
+end
+
 -- Spec 7.1: links the check does not know, a slot next to a full name, long lines, too many wants.
 local function testDoubtKeepsTheAlert()
   local crusaderLink = "|Henchant:20034|h[Enchanting: Enchant Weapon - Crusader]|h"
@@ -744,6 +788,7 @@ return function()
   testWants()
   testRecipeItems()
   testSlots()
+  testItemLinksByID()
   testDoubtKeepsTheAlert()
   testSecondRequestAfterJoin()
   testExactOnly()

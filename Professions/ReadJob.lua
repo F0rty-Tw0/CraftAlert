@@ -24,12 +24,13 @@ local ReadJob = {}
 
 local ipairs, pairs, next, type = ipairs, pairs, next, type
 
--- base: { db, charKey, key, recipeIDs, ops = { usableInfo, storeKey, readFields, store,
+-- base: { db, charKey, key, recipeIDs, ops = { usableInfo, storeKey, readFields, outputItem, store,
 -- professionInfo } }. → the base table, with the walk's counters added (`lineless`: a stored
 -- recipe had no expansion line; `newIDs`: the recipes this read stored first) and, for Publish:
 --   noteListed  the "nobody here can make it" check is on, so the walk notes unlearned recipes too
 --   listed      [recipeID] -> name: every recipe whose own lookup named the window's profession,
 --               learned or not
+--   listedItems [recipeID] -> the ID of the item it makes, for those of `listed` that make one
 --   firstRead   [professionKey] -> true: Finish set its `read` for the first time
 --   dropped     [recipeID] -> true: phase 2 dropped it, so isIntact does not miss it
 --   changing    the game said during the walk that its list is changing (Forever only)
@@ -54,6 +55,7 @@ function ReadJob.New(base)
   base.steps = 0
   base.noteListed = Lookup.IsOn()
   base.listed = {}
+  base.listedItems = {}
   base.firstRead = {}
   base.dropped = {}
   base.changing = false
@@ -124,9 +126,10 @@ ReadJob.RecipeIDsOf = recipeIDsOf
 -- one. Any other can be a leftover of the window before, also one whose data has not loaded, though it
 -- is stored under the window: a name on the wrong list stays there and can silence a request, while a
 -- missing one only alerts.
-local function noteListed(job, recipeID, name, ownNamed)
+local function noteListed(job, api, recipeID, name, ownNamed)
   if job.noteListed and ownNamed then
     job.listed[recipeID] = name
+    job.listedItems[recipeID] = job.ops.outputItem(api, recipeID)
   end
 end
 
@@ -155,7 +158,7 @@ local function readRecipe(job, api, character)
     return
   end
   local professionKey, ownNamed, profInfo = ops.storeKey(job.charKey, recipeID, job.key)
-  noteListed(job, recipeID, info.name, ownNamed)
+  noteListed(job, api, recipeID, info.name, ownNamed)
   if not info.learned then
     return
   end
@@ -320,7 +323,7 @@ end
 -- built also when no recipe changed: the first open after the update brings only the list.
 function ReadJob.Publish(job)
   if next(job.listed) ~= nil then
-    RecipeCatalog.Save(job.key, job.listed)
+    RecipeCatalog.Save(job.key, job.listed, job.listedItems)
   end
   forgetOtherProfessions(job)
   RecipeCatalog.Settle(job)

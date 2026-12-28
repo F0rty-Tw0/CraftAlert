@@ -17,6 +17,15 @@ local function testGoodListIsUntouched()
   Assert.same(catalog, good())
 end
 
+-- The output items came later than the names, so a list without them is good.
+local function testItems()
+  local catalog = good()
+  catalog[ENCH].items = { [2] = 16054, [3] = "16055", [4] = 0, [5] = -1, x = 7 }
+  Assert.same(fix(catalog)[ENCH].items, { [2] = 16054 })
+  catalog[ENCH].items = "junk"
+  Assert.same(fix(catalog), good())
+end
+
 local function testNoTableIsNil()
   for _, value in ipairs({ "junk", 5, true, {} }) do
     Assert.equal(fix(value), nil)
@@ -52,6 +61,7 @@ end
 
 return function()
   testGoodListIsUntouched()
+  testItems()
   testNoTableIsNil()
   testWrongListsAndRowsGo()
   testNewerSchemaKeepsUnknownFields()

@@ -121,6 +121,16 @@ local function testSaveMergesTheSameBuild()
   Assert.truthy(db.catalog[ENCH], "the other profession's list stays")
 end
 
+local function testSaveMergesItems()
+  local _, Catalog, db = setup({})
+  Catalog.Save(ENCH, { [OIL] = NAMES[OIL] }, { [OIL] = 20744 })
+  Assert.same(db.catalog[ENCH].items, { [OIL] = 20744 })
+  local before = db.catalog[ENCH].items
+  Catalog.Save(ENCH, { [5] = "Runed Rod" }, { [5] = 6218 })
+  Assert.same(db.catalog[ENCH].items, { [OIL] = 20744, [5] = 6218 })
+  Assert.same(before, { [OIL] = 20744 }, "a job may still read the old table")
+end
+
 local function testNewBuildReplacesTheList()
   local _, Catalog, db = setup({ list = true, texts = true })
   Wow.stub("GetBuildInfo", function()
@@ -564,6 +574,7 @@ end
 
 return function()
   testSaveMergesTheSameBuild()
+  testSaveMergesItems()
   testNewBuildReplacesTheList()
   testUnknownBuildSavesNothing()
   testTexts()

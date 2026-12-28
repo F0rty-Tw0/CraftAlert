@@ -111,6 +111,13 @@ local function lineOf(profInfo)
   return nil
 end
 
+-- The ID of the item a recipe makes, or nil: an enchant makes none.
+local function outputItem(api, recipeID)
+  local schematic = api.GetRecipeSchematic(recipeID, false)
+  local itemID = schematic and schematic.outputItemID
+  return type(itemID) == "number" and itemID > 0 and itemID or nil
+end
+
 -- → { item, ranks, name, line } of a usable recipe (usableInfo); `profInfo` is its
 -- GetProfessionInfoByRecipeID answer, nil when there was none.
 local function readFields(api, recipeID, info, profInfo)
@@ -191,6 +198,7 @@ local OPS = {
   usableInfo = usableInfo,
   storeKey = storeKey,
   readFields = readFields,
+  outputItem = outputItem,
   store = RecipeStore.Store,
   professionInfo = professionInfo,
 }

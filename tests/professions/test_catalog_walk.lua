@@ -66,6 +66,20 @@ local function testFirstOpen()
   Fixture.expect(ns, "LF enchanter health bracer", "item:enchant bracer - health")
 end
 
+-- A link carries the sender's language and the list only English names, so the item an unlearned recipe
+-- makes is saved too.
+local function testForeignItemLink()
+  local ns, state, db = setup()
+  state.recipes[3] = enchant(3, "Torch of Light", false)
+  state.recipes[3].item = 777
+  local line = "LF enchanter to craft |cff0070dd|Hitem:777::::|h[Antorcha de luz]|h|r"
+  Fixture.expect(ns, line, "profession:333")
+  walk(ns)
+  Assert.same(db.catalog[ENCH].items, { [3] = 777 })
+  Fixture.expect(ns, line, "stop:cannotMake")
+  Fixture.expect(ns, "LF enchanter to craft |Hitem:778|h[Antorcha de luz]|h", "profession:333", "an item no list has")
+end
+
 -- A leftover of the window before whose data has not loaded names no profession, so it is not listed as
 -- the window's own. On the wrong list it would hide, once learned, that it answers a weaker request.
 local function testUnloadedLeftoverIsNotListed()
@@ -632,6 +646,7 @@ end
 
 return function()
   testFirstOpen()
+  testForeignItemLink()
   testUnloadedLeftoverIsNotListed()
   testUnloadedLeftoverStaysWhereItIsStored()
   testUnloadedLeftoverMovesToItsWindow()

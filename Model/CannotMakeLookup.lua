@@ -112,6 +112,19 @@ local function prune(map, pause)
   end
 end
 
+-- The items that only refused recipes make. Another recipe for the same item keeps it out: somebody here
+-- may make it by that one.
+local function addItems(out, lists, pause)
+  local taken = {}
+  for _, listed in pairs(lists) do
+    for id, itemID in pairs(listed.items or {}) do
+      taken[itemID] = taken[itemID] or out.links[id] == nil
+      out.items[itemID] = not taken[itemID] and id or nil
+      pause()
+    end
+  end
+end
+
 -- First word -> the most words of a phrase that begins with it.
 local function addStarts(out, pause)
   for phrase in pairs(out.phrases) do
@@ -130,6 +143,7 @@ end
 --   amounts  [family][amount] -> { prof, any = answer, [class] = answer? }
 --   links    [recipeID] -> professionKey
 --   ids      [normalized name] -> recipeID, for the item that teaches the recipe
+--   items    [itemID] -> recipeID, for a link to the item in any language
 --   given    what the known enchants give, for EnchantAsk.Find (see EnchantAsk.Given)
 -- An answer is true (nobody can make it) or false, and nil for a class no such enchant goes on. `any` is
 -- the answer when the line names no slot.
@@ -141,9 +155,10 @@ function CannotMakeLookup.Build(db, opts, pause)
   local texts = enchanting and enchanting.texts
   book.offered = Known.Offered(book.known, texts, pause)
   book.withWord = Answers.KnownByWord(book.known, pause)
-  local out = { phrases = {}, starts = {}, amounts = {}, links = {}, ids = {}, given = EnchantAsk.Given(book.known, texts, pause) }
+  local out = { phrases = {}, starts = {}, amounts = {}, links = {}, ids = {}, items = {}, given = EnchantAsk.Given(book.known, texts, pause) }
   addListed(out, book, lists, pause)
   addMuted(out, book, lists, pause)
+  addItems(out, lists, pause)
   prune(out.phrases, pause)
   for _, byAmount in pairs(out.amounts) do
     prune(byAmount, pause)

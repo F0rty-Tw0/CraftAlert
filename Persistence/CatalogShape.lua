@@ -5,7 +5,8 @@ end
 
 -- Shape check for CraftAlertDB.catalog (spec cannot-make §5.3): the recipes the game lists for
 -- each profession, also those no character of the player knows.
---   catalog[professionKey] = { build = string, names = { [recipeID] = string }, texts = { [recipeID] = string } }
+--   catalog[professionKey] = { build = string, names = { [recipeID] = string }, texts = { [recipeID] = string },
+--                              items = { [recipeID] = itemID }? }
 -- Schema.Validate calls it at load. Pure data, like Schema. Dropping a bad list is safe: the
 -- check can only silence a line with a list, so without one every line alerts.
 local CatalogShape = {}
@@ -14,7 +15,7 @@ local type = type
 local pairs = pairs
 local next = next
 
-local LIST_FIELDS = { build = true, names = true, texts = true }
+local LIST_FIELDS = { build = true, names = true, texts = true, items = true }
 
 -- An empty name or text says nothing about a recipe, so it goes like a wrong type.
 local function fixRows(rows)
@@ -26,6 +27,15 @@ local function fixRows(rows)
   return rows
 end
 
+local function fixItems(items)
+  for recipeID, itemID in pairs(items) do
+    if type(recipeID) ~= "number" or type(itemID) ~= "number" or itemID <= 0 then
+      items[recipeID] = nil
+    end
+  end
+  return items
+end
+
 -- The build says which game version the list is from and the names are the list itself: without
 -- either it is useless. The texts are read later than the names, so a list without them is good.
 local function isList(list)
@@ -35,6 +45,7 @@ end
 local function fixList(list, keepUnknown)
   fixRows(list.names)
   list.texts = type(list.texts) == "table" and fixRows(list.texts) or {}
+  list.items = type(list.items) == "table" and fixItems(list.items) or nil
   if keepUnknown then
     return
   end
