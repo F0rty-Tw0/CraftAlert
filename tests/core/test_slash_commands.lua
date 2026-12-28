@@ -3,13 +3,16 @@ local Wow = require("tests.helpers.wow")
 local Widgets = require("tests.helpers.widgets")
 local UiFixture = require("tests.helpers.ui_fixture")
 local SlashFixture = require("tests.helpers.slash_fixture")
+local Fixture = require("tests.helpers.matcher_fixture")
 
+local ENCH = Fixture.ENCH
 local LEADS_WINDOW, TOAST = "CraftAlertLeadsWindow", "CraftAlertToast"
 local GREETING = "Hi! My alt Ench can craft Enchant Weapon - Mongoose, send the order there."
 
--- The loaded chain with /ca registered on a fresh SlashCmdList. → ns, db, calls, handler.
-local function setup()
-  local ns, db, calls = SlashFixture.load()
+-- The loaded chain with /ca registered on a fresh SlashCmdList, on Retail unless `flavor` says
+-- otherwise. → ns, db, calls, handler.
+local function setup(flavor)
+  local ns, db, calls = SlashFixture.load({ flavor = flavor })
   Wow.stub("SlashCmdList", {})
   Wow.stub("SLASH_CRAFTALERT1", nil)
   Wow.stub("SLASH_CRAFTALERT2", nil)
@@ -157,6 +160,50 @@ local function testPerfAndHelp()
   Assert.equal(ns.Perf.IsRunning(), false)
 end
 
+-- The lines one command prints.
+local function printedBy(handler, message)
+  Wow.chat = {}
+  handler(message)
+  return SlashFixture.chat()
+end
+
+-- `/ca silenced` is a Forever command: elsewhere the word is unknown and the help line leaves it out.
+local function testSilencedPerFlavor()
+  local HELP = "Commands: /ca (leads window), /ca config, /ca test <line>, "
+  local _, _, _, handler = setup("retail")
+  Assert.same(printedBy(handler, "silenced"), { HELP .. "/ca perf" })
+
+  _, _, _, handler = setup("forever")
+  Assert.same(printedBy(handler, "silenced"), { "Nothing was silenced since login." })
+  Assert.same(printedBy(handler, "nope"), { HELP .. "/ca silenced, /ca perf" })
+  Wow.stub("IsInInstance", function()
+    return true, "party"
+  end)
+  Assert.same(printedBy(handler, "silenced"), { "Off in instances; it works again when you leave." })
+  Wow.stub("IsInInstance", nil)
+end
+
+-- A test line the "nobody can make it" check stops makes no lead and is listed afterwards. Ench
+-- knows Mongoose, nobody knows Crusader.
+local function testSilencedTestLine()
+  local ns, _, _, handler = setup("forever")
+  local mongoose = "Enchant Weapon - Mongoose"
+  ns.Index.Current().cannot = ns.CannotMakeLookup.Build({
+    characters = { Ench = Fixture.character({ ENCH }, { [12] = { name = mongoose, prof = ENCH } }) },
+    catalog = {
+      [ENCH] = { build = "1", names = { [12] = mongoose, [20034] = "Enchant Weapon - Crusader" }, texts = {} },
+    },
+  }, { build = "1", now = 1000 })
+  Wow.stub("date", function()
+    return "14:05"
+  end)
+  Assert.same(printedBy(handler, "test LF enchanter crusader"), {
+    "No alert: it asks only for recipes none of your enabled characters can make",
+  })
+  Assert.same({ #ns.Leads.List(), rawget(_G, TOAST) }, { 0, nil }, "fully silent")
+  Assert.same(printedBy(handler, "silenced"), { "Silenced since login, newest last:", "14:05 Test0: LF enchanter crusader" })
+end
+
 -- In an instance every form of /ca does nothing but print the off line once.
 local function testOffInInstance()
   local ns, _, _, handler = setup()
@@ -185,5 +232,7 @@ return function()
   testTestCommandIgnored()
   testTestCommandStops()
   testPerfAndHelp()
+  testSilencedPerFlavor()
+  testSilencedTestLine()
   Wow.reset()
 end
