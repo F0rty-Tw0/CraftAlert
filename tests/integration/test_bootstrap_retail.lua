@@ -277,7 +277,9 @@ local function testFreshInstall()
   })
   Assert.equal(lead.greeted, true)
   -- Bootstrap installed the ledger: the new lead and its greeting are today's counters.
-  Assert.same(ns.Ledger.Today(), { seen = 1, greeted = 1, replied = 0, filled = 0 }, "Ledger.Install subscribed")
+  Assert.same(ns.Ledger.Today(), { seen = 1, greeted = 1, replied = 0, filled = 0, silenced = 0 }, "Ledger.Install subscribed")
+  ns.SilencedLines.Add("Bob", "LF crusader")
+  Assert.equal(#rawget(_G, "CraftAlertDB").silenced, 1, "SilencedLines.Install: the rows are saved")
   -- Retail: the greeted customer's order filled (the event names them without a realm) counts.
   Assert.truthy(isRegistered(ORDER_FILLED), ORDER_FILLED .. " registered on Retail")
   Wow.fireEvent(ORDER_FILLED, 0, "Sim Plate Belt", "Customer", 0, 1)

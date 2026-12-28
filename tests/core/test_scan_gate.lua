@@ -188,19 +188,26 @@ local function testSilencedLines()
   ns.Leads.OnMatch = function()
     onMatch = onMatch + 1
   end
-  local function deliver(stop, result)
+  local function deliver(stop, result, guid)
     ns.Matcher.Match = function()
       ns.Matcher.lastStop = stop
       return result
     end
-    fireChannel("LF enchanter crusader", "Bob", 2, nil)
+    fireChannel("LF enchanter crusader", "Bob", 2, guid)
   end
   deliver("nomatch", nil)
   Assert.same({ added, onMatch }, { {}, 0 }, "another stop is not kept")
   deliver("cannotMake", nil)
-  Assert.same({ added, onMatch }, { { { "Bob", "LF enchanter crusader" } }, 0 })
+  Assert.same({ added, onMatch }, { { { "Bob", "LF enchanter crusader", false } }, 0 })
   deliver("match", {})
   Assert.same({ #added, onMatch }, { 1, 1 }, "a match goes to Leads only")
+  local testGuid = "Player-0-CRAFTALERTTEST-1"
+  deliver("cannotMake", nil, testGuid)
+  Assert.equal(added[2][3], true, "a /ca test line is marked")
+  local restore = secretOnly(ns, testGuid)
+  deliver("cannotMake", nil, testGuid)
+  restore()
+  Assert.equal(added[3][3], false, "a secret GUID is never inspected")
 end
 
 return function()

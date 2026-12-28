@@ -114,7 +114,9 @@ function ScanGate.HandleChat(event, text, sender, _, _, _, _, zoneChannelID, _, 
   if result == nil then
     -- Kept here, so the Matcher stays free of side effects.
     if Matcher.lastStop == "cannotMake" then
-      SilencedLines.Add(sender, text)
+      -- A secret GUID is never inspected: it is no test line's.
+      local isTest = not FlavorCompat.issecretvalue(guid) and FlavorCompat.IsTestGuid(guid)
+      SilencedLines.Add(sender, text, isTest)
     end
     return
   end

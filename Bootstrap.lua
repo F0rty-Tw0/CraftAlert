@@ -18,6 +18,7 @@ local CannotMakeLookup = ns.CannotMakeLookup or require("CraftAlert.Model.Cannot
 local RealmTag = ns.RealmTag or require("CraftAlert.Model.RealmTag")
 local Leads = ns.Leads or require("CraftAlert.Model.Leads")
 local Ledger = ns.Ledger or require("CraftAlert.Model.Ledger")
+local SilencedLines = ns.SilencedLines or require("CraftAlert.Core.SilencedLines")
 local OrdersFilled = ns.OrdersFilled or require("CraftAlert.Model.OrdersFilled")
 local AwaySummary = ns.AwaySummary or require("CraftAlert.Model.AwaySummary")
 local WhisperTracker = ns.WhisperTracker or require("CraftAlert.Model.WhisperTracker")
@@ -111,6 +112,7 @@ end
 -- Before wireLeads: Leads.Restore fires no "new", "greeted" or "replied".
 local function installLedger()
   Ledger.Install(db)
+  SilencedLines.Install(db)
 end
 
 -- Retail only: the other flavors have no crafting orders.

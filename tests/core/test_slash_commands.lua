@@ -174,7 +174,7 @@ local function testSilencedPerFlavor()
   Assert.same(printedBy(handler, "silenced"), { HELP .. "/ca perf" })
 
   _, _, _, handler = setup("forever")
-  Assert.same(printedBy(handler, "silenced"), { "Nothing was silenced since login." })
+  Assert.same(printedBy(handler, "silenced"), { "Nothing was silenced in the last day." })
   Assert.same(printedBy(handler, "nope"), { HELP .. "/ca silenced, /ca perf" })
   Wow.stub("IsInInstance", function()
     return true, "party"
@@ -201,7 +201,8 @@ local function testSilencedTestLine()
     "No alert: it asks only for recipes none of your enabled characters can make",
   })
   Assert.same({ #ns.Leads.List(), rawget(_G, TOAST) }, { 0, nil }, "fully silent")
-  Assert.same(printedBy(handler, "silenced"), { "Silenced since login, newest last:", "14:05 Test0: LF enchanter crusader" })
+  Assert.same(printedBy(handler, "silenced"), { "Silenced in the last day, newest last:", "14:05 Test0: LF enchanter crusader" })
+  Assert.equal(ns.Ledger.Today().silenced, 0, "a test line is listed, never counted")
 end
 
 -- In an instance every form of /ca does nothing but print the off line once.
