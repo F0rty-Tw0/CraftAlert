@@ -144,6 +144,7 @@ local function testClothToCraftWith()
     expect(ns, "need linen cloth pants", "item:604", nil, guid)
     expect(ns, "LF pants, i have silk cloth", "item:604", nil, guid)
     expect(ns, "LF hood, have silk cloth", "item:603", nil, guid)
+    expect(ns, "LF silk cloth pantsx2", "item:604", "read again without the count", guid)
     expect(ns, "LF silk cloth shirt", "profession:" .. TAILOR, "a piece no slot word names", guid)
     -- Everyday words name no piece (.claude/rules/matcher-adjacent-words.md).
     for _, talk in ipairs({ "back in 5", "hand over", "ring me", "head to org" }) do

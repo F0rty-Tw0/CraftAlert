@@ -44,6 +44,10 @@ return function()
   }) do
     expect(line, CLOAK)
   end
+  -- With a count or a price written against it.
+  expect("LF 5 agi cloackx2", CLOAK)
+  expect("LF 5 agi cloack5g", CLOAK)
+  expect("LF 5 agi cloackx2 back in 5", CLOAK)
   expect("LF ENCH 12 STAM for SHIELD!", "stop:cannotMake")
   expect("LF ENCH 12 STAM for SHILED!", "stop:cannotMake")
   expect("LF ENCH 12 STAM for SHILED, my mats", "stop:cannotMake")

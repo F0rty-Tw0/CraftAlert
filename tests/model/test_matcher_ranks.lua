@@ -33,6 +33,10 @@ local function testRefused()
   expect(ns, "LF Superior Bracer - Deflect", "stop:nomatch", "one hyphen is no break")
   expect(ns, "LF deflect bracer superior", "stop:nomatch", "the rank after the hit")
   expect(ns, "LF superior deflct bracer", "stop:nomatch", "by typo")
+  -- Also when the line is read again without its counts.
+  for _, line in ipairs({ "LF superior bracers deflect tabardx2", "LF greater bracers deflect, tabardx2" }) do
+    expect(ns, line, "stop:nomatch", line)
+  end
   local result = assert(expect(ns, "LF superior deflct bracer lionhaert", "item:lionheart helm", "another typo hit"))
   Assert.equal(Fixture.why(result), "lf+lionhaert", "the refused typo is no reason")
   expect(ns, "LF ENchanter with advance skinning", "profession:" .. ENCH)

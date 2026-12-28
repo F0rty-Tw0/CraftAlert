@@ -87,7 +87,7 @@ local linkColon = nil -- position of the first colon in the open enchant or spel
 local line = "" -- the lowercase text of the last Tokenize call (BreakBefore)
 
 -- Parts of the requests that need no intent word (RequestWords): a line without one of these is none.
-local requestHints = { "some", "how much", "price", "buying", "searching", "seeking", "lfg", "can you", "can u", "ould you", "ould u" }
+local requestHints = { "some", "how much", "price", "buying", "searching", "seeking", "lfg", "can you", "can u", "ould you", "ould u", "anybody" }
 
 -- Replaces the intent list (lowercased here, once, so Scan never lowercases a word). The parts of
 -- RequestWords' requests come behind it.
@@ -296,26 +296,43 @@ end
 -- "weaponx3", "bracers5g": takes a count or a price glued to a word off the last line's tokens. It stays in the
 -- gap, so BreakBefore still sees it. → whether it did. A line without one makes no string. Not for a long
 -- line, which is read a second time after a cut: this bounds the cost. The two searches of the line rule
--- most lines out; "[0-9]g" costs a third of "%dg", as a class is a call into C per byte.
+-- most lines out; "[0-9]g" costs a third of "%dg", as a class is a call into C per byte. "clothx20" stays
+-- whole: a stack is the material, and the bare word would ask for cloth armor. misspelled: word -> its right
+-- spelling, for a word that nobody could read before the cut ("cloackx2").
 local MAX_CUT_TOKENS = 24
 local COUNT_TAIL, PRICE_TAIL = "^%a%a%a+()x%d%d?$", "^%a%a%a+()%d%d?%d?g$"
+local cutAt, uncut, cutCount = {}, {}, 0 -- cutAt[n]: a token that CutAmounts cut; uncut[n]: what it was
 
-function Tokenizer.CutAmounts()
+function Tokenizer.CutAmounts(misspelled)
+  cutCount = 0
   if count > MAX_CUT_TOKENS or not (find(line, "x[0-9]") or find(line, "[0-9]g")) then
     return false
   end
-  local isCut = false
   for k = 1, count do
     local token = tokens[k]
     local _, _, at = find(token, COUNT_TAIL)
     if not at then
       _, _, at = find(token, PRICE_TAIL)
     end
-    if at then
-      tokens[k], isCut = sub(token, 1, at - 1), true
+    local word = at and sub(token, 1, at - 1)
+    if word and word ~= "cloth" then
+      if misspelled[word] then
+        word = misspelled[word]
+        Tokenizer.Correct(k, word .. sub(token, at))
+      end
+      cutCount = cutCount + 1
+      cutAt[cutCount], uncut[cutCount] = k, tokens[k]
+      tokens[k] = word
     end
   end
-  return isCut
+  return cutCount > 0
+end
+
+-- Puts the counts and prices back that the last CutAmounts took off.
+function Tokenizer.RestoreAmounts()
+  for n = 1, cutCount do
+    tokens[cutAt[n]] = uncut[n]
+  end
 end
 
 -- §6.4 cue adjacency: whether anything but spaces (punctuation, an escape, a link) sits

@@ -297,9 +297,11 @@ local function testJoinedAndOpenBefore()
   end
 end
 
--- "weaponx3", "bracers5g": CutAmounts takes the glued count or price off the tokens and says whether it did.
+-- "weaponx3", "bracers5g": CutAmounts takes the glued count or price off the tokens and says whether it did,
+-- and RestoreAmounts puts it back.
 local function testCutAmounts()
   local Tokenizer = load()
+  local misspelled = { cloack = "cloak", iint = "int" }
   for _, case in ipairs({
     { "fiery weaponx3, 4g", true, "fiery weapon 4g" },
     { "bracers5g bagx10", true, "bracers bag" },
@@ -308,19 +310,31 @@ local function testCutAmounts()
     { "16sp x2 2x 10g", false, "16sp x2 2x 10g" },
     { "bag16", false, "bag16" },
     { "bagx100", false, "bagx100" },
+    { "clothx20 robex2", true, "clothx20 robe" }, -- a stack of cloth is material, no cloth armor
+    { "clothx20", false, "clothx20" },
+    { "runeclothx20", true, "runecloth" },
     { "bc2g", false, "bc2g" },
     { "lf1m tank2x", false, "lf1m tank2x" },
     { "", false, "" },
+    { "cloackx2 5g iint5g", true, "cloak 5g int" }, -- the right spelling, once the count is off
     { string.rep("pls ", 23) .. "bagx2", true, string.rep("pls ", 23) .. "bag" },
     { string.rep("pls ", 24) .. "bagx2", false, string.rep("pls ", 24) .. "bagx2" }, -- a longer line is read once
   }) do
     Tokenizer.Tokenize(case[1])
-    Assert.equal(Tokenizer.CutAmounts(), case[2], case[1])
+    local before = Tokenizer.Normalized()
+    Assert.equal(Tokenizer.CutAmounts(misspelled), case[2], case[1])
     Assert.equal(Tokenizer.Normalized(), case[3], case[1])
+    Tokenizer.RestoreAmounts()
+    local restored = before:gsub("cloackx2", "cloakx2"):gsub("iint5g", "int5g")
+    Assert.equal(Tokenizer.Normalized(), restored, "restored: " .. case[1])
   end
   Tokenizer.Tokenize("fiery weaponx3 pst")
-  Tokenizer.CutAmounts()
+  Tokenizer.CutAmounts(misspelled)
   Assert.truthy(Tokenizer.BreakBefore(3), "the count still stands between the words")
+  Tokenizer.Tokenize("lf cloackx2 back")
+  Tokenizer.CutAmounts(misspelled)
+  Assert.truthy(Tokenizer.BreakBefore(3), "also behind a corrected word")
+  Assert.falsy(Tokenizer.BreakBefore(2))
 end
 
 -- "16+ sp": OrMoreAfter(k) says one "+" touches token k and spaces part it from the next one.
