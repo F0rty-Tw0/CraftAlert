@@ -344,6 +344,50 @@ local function testOrMoreAfter()
   end
 end
 
+-- "16+sp": PlusAfter(k) says nothing but one "+" and spaces stand between token k and the next one.
+local function testPlusAfter()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    { "16+sp", 1, true },
+    { "16 + sp", 1, true },
+    { "16+ sp", 1, true },
+    { "16 +sp", 1, true },
+    { "16++sp", 1, false },
+    { "16,+sp", 1, false },
+    { "16 sp", 1, false },
+    { "16:sp", 1, false },
+    { "16+", 1, false },
+    { "16+sp", 0, false },
+    { "16+sp", 2, false },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    Assert.equal(Tokenizer.PlusAfter(case[2]), case[3], case[1] .. " at " .. case[2])
+  end
+end
+
+-- "enchanter (300) looking": BracketedNumber(k) says token k is a number in brackets, with nothing else but
+-- spaces around it.
+local function testBracketedNumber()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    { "enchanter (300) looking", 2, true },
+    { "enchanter(300)looking", 2, true },
+    { "(300) enchanter", 1, true },
+    { "enchanter (300)", 2, true },
+    { "enchanter (300), looking", 2, false },
+    { "enchanter, (300) looking", 2, false },
+    { "enchanter 300 looking", 2, false },
+    { "enchanter (max) looking", 2, false },
+    { "enchanter (300 max) looking", 2, false },
+    { "enchanter (300) looking", 1, false },
+    { "enchanter (300) looking", 0, false },
+    { "enchanter (300) looking", 4, false },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    Assert.equal(Tokenizer.BracketedNumber(case[2]), case[3], case[1] .. " at " .. case[2])
+  end
+end
+
 -- "looking for work?": whether a question mark follows token k, with nothing but spaces between.
 local function testQuestionAfter()
   local Tokenizer = load()
@@ -501,6 +545,8 @@ return function()
   testJoinedAndOpenBefore()
   testCutAmounts()
   testOrMoreAfter()
+  testPlusAfter()
+  testBracketedNumber()
   testQuestionAfter()
   testPercentAfter()
   testHyphenAndMinusBefore()

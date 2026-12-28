@@ -156,6 +156,16 @@ local function testKnownAmount()
     { "LF 16+ sp bracer", enchant(1) }, -- "or more"
     { "LF 16+ spell power bracer", enchant(1) },
     { "LF bracer 16+ sp", enchant(1) },
+    { "LF 16+sp bracer", enchant(1) },
+    { "LF 16 + sp bracer", enchant(1) },
+    { "LF 16 +spell power bracer", enchant(1) },
+    { "LF bracer 16+sp", enchant(1) },
+    { "LF 16+sp bracer, back in 5", enchant(1) },
+    { "LF 16+sp bracer back in 5", enchant(1) },
+    { "LF 16++sp bracer", GEAR },
+    { "LF 16, +sp bracer", GEAR },
+    { "LF 16: sp bracer", GEAR },
+    { "LF sp 5+int bracer", enchant(7) }, -- the number belongs to the stat before it
     { "LF 16 / sp bracer", GEAR }, -- any other sign parts the two
     { "LF 15 agil weapon", enchant(21) },
     { "LF 25agil 2h", enchant(22) },
@@ -365,11 +375,11 @@ local function testSecondEnchant()
     { "LF 20 sp gloves and resist cloak, back in 5", BARE },
     { "LF 22 int weapon and herb gloves", BARE },
     { "LF 22 int weapon and holy dmg gloves", BARE },
-    { "LF 100 hp chest and def bracer", BARE },
+    { "LF 100 hp chest and def bracer", enchant(5) }, -- a name without its amount
     { "LF 20 sp gloves and absorb chest", BARE },
     { "LF 30sp weapon and ac cloak", BARE },
     { "LF 30sp weapon and armour cloak", BARE },
-    { "LF 30sp weapon and defence bracer", BARE },
+    { "LF 30sp weapon and defence bracer", enchant(5) },
     { "LF 30sp weapon and runspeed boots", BARE },
     { "LF 30sp weapon, ac, cloak", GEAR },
     { "LF absorb chest, 20 sp gloves", BARE },
@@ -378,25 +388,33 @@ local function testSecondEnchant()
     { "LF 22 int weapon and riding skill gloves", BARE },
     { "LF 20 sp gloves and resist cloak and bag", "item:35" },
     { "LF 20 sp gloves, resist, cloak", GEAR },
-    { "LF 20 sp gloves and cloak, resist", GEAR },
+    { "LF 20 sp gloves and cloak, resist", BARE }, -- a slot of the list (testSlotList)
     { "LF 20 sp gloves and resist cloak, hand over mats", BARE },
     { "LF 20 sp gloves and resist cloak hand over mats", BARE },
     { "LF 20 sp gloves and healing cloak", GEAR }, -- no enchant puts healing on a cloak
     { "LF 22 int weapon and healing robe", GEAR },
     { "LF 20 sp gloves and cloth cloak resist", GEAR },
   })
+  ns = open(function(crafter)
+    crafter.recipes[5] = nil
+  end)
+  expectRows(ns, {
+    { "LF 100 hp chest and def bracer", BARE }, -- nobody knows it
+    { "LF 30sp weapon and defence bracer", BARE },
+  })
   -- Without a lead for the enchanter the tailor keeps such a slot, as in "LF healing bracers".
   local rows = {
     { "LF 20 sp gloves and resist cloak", GEAR },
     { "LF 20 sp gloves and healing bracers", GEAR },
-    { "LF 20 sp gloves, bracer def", GEAR },
     { "LF 20 sp gloves and bracers", GEAR },
   }
   expectRows(openWithoutEnchanter(), rows)
+  expect(openWithoutEnchanter(), "LF 20 sp gloves, bracer def", GEAR)
   ns = open(function(_, db)
     db.settings.professionWordAlerts = false
   end)
   expectRows(ns, rows)
+  expect(ns, "LF 20 sp gloves, bracer def", enchant(5))
   expect(ns, "LF 8 sp bracer and resist cloak", enchant(1), "the best known enchant needs no such lead")
   expect(ns, "LF superior 8 sp bracer and resist cloak", GEAR, "a rank word rules that enchant out")
 end
@@ -424,6 +442,89 @@ local function testOwnPiece()
     { "LF 20 sp gloves for my robe and bag", "item:35" },
   })
   expect(openWithoutEnchanter(), "LF 20 sp gloves for my robe", GEAR)
+end
+
+-- "LF 30sp weapon + gloves + cloak": the slots behind an enchant nobody has are the enchanter's too (the user's
+-- rule, 2026-12-28). A piece named in any other way is gear.
+local function testSlotList()
+  local ns = open()
+  expectRows(ns, {
+    { "LF 40 sp weapon + gloves + cloak", BARE },
+    { "LF 40 sp weapon + cloak", BARE },
+    { "LF 40 sp weapon & cloak", BARE },
+    { "LF 40 sp weapon, cloak, bracers", BARE },
+    { "LF 40 sp weapon + boots + cloak pst", BARE },
+    { "LF 40 sp weapon and cloak", BARE },
+    { "LF 40 sp weapon and cloak, back in 5", BARE },
+    { "LF 40 sp weapon and cloak back in 5", BARE },
+    { "LF 40 sp 2h + cloak", enchant(8) }, -- the best known one
+    { "LF 40 sp weapon + 8 sp bracer + cloak", enchant(1) },
+    { "LF 40 sp weapon" .. string.rep(" + cloak", 8), BARE },
+    { "LF 40 sp weapon" .. string.rep(" + cloak", 9), GEAR }, -- so long a list is no clear want
+    { "LF 40 sp weapon and a cloak", GEAR },
+    { "LF 40 sp weapon and 2 cloaks", GEAR },
+    { "LF 40 sp weapon and two cloaks", GEAR },
+    { "LF 40 sp weapon, back, cloak", GEAR },
+    { "LF 40 sp weapon and cloth cloak", GEAR },
+    { "LF 40 sp weapon and cloak cloth", GEAR },
+    { "LF 40 sp weapon + robe", GEAR },
+    { "LF 40 sp weapon and robe", GEAR },
+    { "LF 40 sp weapon + cloak + bag", "item:35" },
+    { "LF 40 sp weapon, need cloak crafted", GEAR },
+    { "LF 40 sp weapon, tailor for cloak", GEAR },
+  })
+  expect(openWithoutEnchanter(), "LF 40 sp weapon + gloves + cloak", GEAR)
+  expect(openWithoutEnchanter(), "LF 40 sp weapon and cloak", GEAR)
+end
+
+-- A bag the customer has, fills or pays with is no second want; one to be made is.
+local function testOwnBag()
+  local ns = open()
+  for _, talk in ipairs({
+    "my bags are full",
+    "mats in my linen bag",
+    "bags full of mats",
+    "can pay with runecloth bags",
+    "will tip a bag",
+    "can trade silk bags",
+    "will give you a tip and pay a bag",
+    "my bag is full, back in 5",
+    "need to go, my bags are full",
+  }) do
+    expect(ns, "LF 20 sp gloves, " .. talk, BARE)
+  end
+  for _, want in ipairs({
+    "need my bags made",
+    "craft my bag",
+    "someone to make my linen bag",
+    "and linen bag",
+    "bags with 16 slots",
+    "also someone with bags",
+    "tip 5g, bag",
+    "bag, full mats",
+  }) do
+    expect(ns, "LF 20 sp gloves, " .. want, "item:35")
+  end
+  expect(ns, "LF 20 sp gloves will tip a robe", GEAR, "a robe is often a real want")
+end
+
+-- Deflection is the defense of a bracer, also where the line names no amount.
+local function testDeflection()
+  expectRows(open(), {
+    { "LF superior def bracer", enchant(5) },
+    { "LF superior defense bracer", enchant(5) },
+    { "LF superior def on bracer, back in 5", enchant(5) },
+    { "LF superior def on bracer back in 5", enchant(5) },
+    { "LF def bracer", enchant(5) },
+    { "LF greater def bracer", "stop:nomatch" }, -- a rank nobody knows
+    { "LF tailor def bracer", GEAR },
+    { "LF defense cloak", enchant(11) },
+  })
+  local ns = open(function(crafter)
+    crafter.recipes[20] = nil
+  end)
+  expect(ns, "LF crusader and superior def to bracer", enchant(5), "beside an enchant nobody knows")
+  expect(ns, "LF crusader on wep and superior def on bracer", enchant(5))
 end
 
 -- What a line says about its weapon is no second want, also where a smith makes such weapons.
@@ -716,6 +817,9 @@ return function()
   testUnknownAmounts()
   testSecondEnchant()
   testOwnPiece()
+  testSlotList()
+  testOwnBag()
+  testDeflection()
   testWeaponKinds()
   testLevels()
   testMissingWeaponText()

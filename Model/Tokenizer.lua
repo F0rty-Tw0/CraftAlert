@@ -34,6 +34,7 @@ local HYPHEN_SPACES = "^%-?%s*" -- always matches: one optional hyphen, then spa
 local AT_GAP = "^%s*@%s*" -- one `@` between optional spaces (AtBefore)
 local JOINED_GAP = "^%s*[+:]?%s*" -- always matches (JoinedBefore)
 local OR_MORE_GAP = "^%+%s+" -- (OrMoreAfter)
+local PLUS_GAP = "^%s*%+%s*" -- (PlusAfter)
 local OPEN_GAP = "^[%s+(,.!?:%-&]*" -- always matches (OpenBefore)
 local OPEN_SLASH_GAP = "^[%s+(,.!?:%-&]*%s/%s[%s+(,.!?:%-&]*" -- (OpenBefore)
 local SIGN = "[&+/]" -- (SignBefore)
@@ -375,6 +376,26 @@ function Tokenizer.OrMoreAfter(k)
   end
   local _, gapEnd = find(line, OR_MORE_GAP, starts[k] + #tokens[k])
   return gapEnd ~= nil and gapEnd + 1 == starts[k + 1]
+end
+
+-- "16+sp", "16 + sp": whether the gap after token k is one "+" and spaces.
+function Tokenizer.PlusAfter(k)
+  if k < 1 or k >= count then
+    return false
+  end
+  local _, gapEnd = find(line, PLUS_GAP, starts[k] + #tokens[k])
+  return gapEnd ~= nil and gapEnd + 1 == starts[k + 1]
+end
+
+-- "enchanter (300) looking": whether token k is a number in brackets, with nothing else but spaces up to the
+-- tokens around it.
+function Tokenizer.BracketedNumber(k)
+  local gapStart = gapStartOf(k)
+  if not gapStart then
+    return false
+  end
+  local _, last = find(line, "^%s*%(%d+%)%s*", gapStart)
+  return last ~= nil and (k == count or last + 1 == starts[k + 1])
 end
 
 -- "(+30 sp": whether the gap before token k (from the line start, for k = 1) holds only spaces and

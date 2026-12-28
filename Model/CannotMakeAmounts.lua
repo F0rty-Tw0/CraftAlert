@@ -15,7 +15,7 @@ local tonumber = tonumber
 local sub, find = string.sub, string.find
 local tokens, BreakBefore, JoinedBefore = Tokenizer.tokens, Tokenizer.BreakBefore, Tokenizer.JoinedBefore
 local OpenBefore, PercentAfter, HyphenBefore = Tokenizer.OpenBefore, Tokenizer.PercentAfter, Tokenizer.HyphenBefore
-local OrMoreAfter = Tokenizer.OrMoreAfter
+local OrMoreAfter, PlusAfter = Tokenizer.OrMoreAfter, Tokenizer.PlusAfter
 local set, handSide, handWord = Words.Set, Words.handSide, Words.handWord
 local canon, family, schools = Words.canon, Words.family, Words.schools
 
@@ -47,14 +47,20 @@ local function statAt(i)
   return family[canon[token] or token], 1
 end
 
+-- Whether the "+" in "16+sp" and "16 + sp" joins the number at tokens[i] to the stat behind it. In "sp 16+int"
+-- the number belongs to the stat before it.
+local function joinsStat(i)
+  return PlusAfter(i) and not (i > 1 and statAt(i - 1) and JoinedBefore(i) and not OrMoreAfter(i))
+end
+
 -- The stat of the number at tokens[i]: in the same word ("30sp") or right after it ("30 spell
--- power", "30+ sp"). → family or nil, tokens used after the number's own.
-local function statOf(i, unit)
+-- power", "30+ sp"). plusJoins: "30+sp" counts too. → family or nil, tokens used after the number's own.
+local function statOf(i, unit, plusJoins)
   if unit == "spell" then -- "30spell power"
     return afterSpell[tokens[i + 1]] and not BreakBefore(i + 1) and "sp" or nil, 1
   elseif unit ~= "" then
     return family[canon[unit] or unit], 0
-  elseif BreakBefore(i + 1) and not OrMoreAfter(i) then
+  elseif BreakBefore(i + 1) and not (plusJoins and joinsStat or OrMoreAfter)(i) then
     return nil, 0
   end
   return statAt(i + 1)
@@ -93,19 +99,29 @@ function CannotMakeAmounts.Percent(i)
   return PercentAfter(i) and not HyphenBefore(i) and standsAlone(i) and 1 or nil
 end
 
--- "30 sp", "30sp": a number with its stat right after it. Any other token is no amount, so the caller
--- need not look first. → tokens used, family, amount; or nil.
-function CannotMakeAmounts.NumberThenStat(i)
+local function numberThenStat(i, plusJoins)
   local token = tokens[i]
   local _, last = find(token, "^%d+")
   if not last or not standsAlone(i) then
     return nil
   end
-  local stat, used = statOf(i, sub(token, last + 1))
+  local stat, used = statOf(i, sub(token, last + 1), plusJoins)
   if not stat then
     return nil
   end
   return 1 + used, stat, tonumber(sub(token, 1, last))
+end
+
+-- "30 sp", "30sp": a number with its stat right after it. Any other token is no amount, so the caller
+-- need not look first. → tokens used, family, amount; or nil.
+function CannotMakeAmounts.NumberThenStat(i)
+  return numberThenStat(i, false)
+end
+
+-- The same with "16+sp" and "16 + sp". Only for EnchantAsk: CannotMake must keep reading these as unclear, or
+-- it would silence a request for "7+agi".
+function CannotMakeAmounts.AskedNumberThenStat(i)
+  return numberThenStat(i, true)
 end
 
 -- "spell power +30": a stat with its number right after it. A number with a unit, a stat or a hand
