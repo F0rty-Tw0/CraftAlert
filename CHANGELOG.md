@@ -30,7 +30,7 @@ Player-friendly release notes for Craft Alert.
 - Fixed: the recipe list on the Crafters page starts at the top again after a search or another choice.
 - Fixed: a character you imported and later log in on counts as your own, so it is exported and a new import no longer replaces it.
 - Accounts with very many recipes can now be exported and imported. Both accounts need this version.
-- WoW: Forever: a request that clearly asks only for recipes none of your enabled characters can make no longer alerts, such as "LF enchanter crusader" when nobody knows Crusader. Open each profession window once after the update. When Craft Alert is not sure, it still alerts. `/ca silenced` lists the last 20 lines silenced since login. English game clients only.
+- WoW: Forever: a request that clearly asks only for recipes none of your enabled characters can make no longer alerts, such as "LF enchanter crusader" when nobody knows Crusader. Open each profession window once after the update. When Craft Alert is not sure, it still alerts. The line at the top of the leads window counts the lines silenced today; hover over it to read the newest ones, so you can check that no good request was lost. `/ca silenced` lists the last 20 of the last day. English game clients only.
 
 ## [1.0.10] - 2026-12-22
 

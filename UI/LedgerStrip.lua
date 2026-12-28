@@ -6,17 +6,20 @@ end
 local Localization = ns.Localization or require("CraftAlert.Core.Localization")
 local FlavorCompat = ns.FlavorCompat or require("CraftAlert.Core.FlavorCompat")
 local Ledger = ns.Ledger or require("CraftAlert.Model.Ledger")
+local SilencedLines = ns.SilencedLines or require("CraftAlert.Core.SilencedLines")
 local Theme = ns.Theme or require("CraftAlert.UI.Theme")
 local FrameKit = ns.FrameKit or require("CraftAlert.UI.FrameKit")
 local Tooltip = ns.Tooltip or require("CraftAlert.UI.Tooltip")
 
 -- Spec §8, plan revision R5a/R5b: the ledger line at the top of the split view (UI/LeadsView.lua
 -- builds it, so the leads window and WhisperMessenger's panel share it): today's counters, with
--- `filled` on Retail only (no crafting orders elsewhere), and the last 7 days in its tooltip. Every
+-- `filled` on Retail only (no crafting orders elsewhere) and `silenced` on Forever only, and the
+-- last 7 days in its tooltip, on Forever with the last silenced lines under them. Every
 -- Ledger.Add repaints the shown strips: a fill fires no leads "change". Hidden in an instance.
 local LedgerStrip = {}
 
 local WEEK = 7
+local MAX_SILENCED_SHOWN = 10
 
 local strips = {} -- host → the strip last made on it; a rebuilt view replaces its host's strip
 local subscribed = false
@@ -24,16 +27,17 @@ local subscribed = false
 local SECONDS_PER_DAY = 24 * 60 * 60
 local NOON = 12 * 60 * 60
 local SEPARATOR = " · "
--- Each counter in its lead dot's colour (UI/LeadText.lua); filled has no dot.
+-- Each counter in its lead dot's colour (UI/LeadText.lua); filled and silenced have no dot.
 local COUNTER_COLORS = {
   seen = Theme.COLORS.gold,
   greeted = Theme.COLORS.greeted,
   replied = Theme.COLORS.replied,
   filled = Theme.COLORS.white,
+  silenced = Theme.COLORS.white,
 }
 
 -- The counters this flavor shows, in order: `filled` on Retail only (no crafting orders
--- elsewhere). → { { count, word, field } ... }.
+-- elsewhere), `silenced` on Forever only and never as 0. → { { count, word, field } ... }.
 local function parts(counters)
   local shown = {
     { counters.seen, Localization.Text("seen"), "seen" },
@@ -42,6 +46,9 @@ local function parts(counters)
   }
   if FlavorCompat.isRetail then
     shown[#shown + 1] = { counters.filled, Localization.Text("filled"), "filled" }
+  end
+  if FlavorCompat.isForever and counters.silenced ~= 0 then
+    shown[#shown + 1] = { counters.silenced, Localization.Text("silenced"), "silenced" }
   end
   return shown
 end
@@ -87,16 +94,35 @@ local function todayNoon()
   return current - (clock.hour * 3600 + clock.min * 60 + clock.sec) + NOON
 end
 
+-- Forever: the last silenced lines under the week row, newest first, as wide as a lead row's
+-- tooltip. A gold AddLine for the title: GameTooltip_SetTitle would clear the rows above.
+local function addSilenced(tooltip)
+  local rows = FlavorCompat.isForever and SilencedLines.Rows() or {}
+  if #rows == 0 then
+    return
+  end
+  local grey = Theme.COLORS.grey
+  tooltip:SetMinimumWidth(Theme.LAYOUT.ROW_TIP_WIDTH)
+  _G["GameTooltip_AddBlankLineToTooltip"](tooltip)
+  tooltip:AddLine(Localization.Text("Silenced, newest first"), _G["NORMAL_FONT_COLOR"]:GetRGB())
+  for i = #rows, math.max(1, #rows - MAX_SILENCED_SHOWN + 1), -1 do
+    tooltip:AddLine(SilencedLines.RowText(rows[i]), 1, 1, 1, true)
+  end
+  if #rows > MAX_SILENCED_SHOWN then
+    tooltip:AddLine(Localization.Text("/ca silenced lists all %d", #rows), grey[1], grey[2], grey[3])
+  end
+end
+
 -- Blizzard's tooltip hierarchy: gold title, one unwrapped row per day (today first) with its
 -- non-zero counters or a grey "no leads", a blank line, then the gold week line. The counters
--- take the strip's colours over a grey base.
+-- take the strip's colours over a grey base. Below them, the silenced lines (Forever).
 local function showTooltip(strip)
   local tooltip = Tooltip.Get()
   local gold, grey = _G["NORMAL_FONT_COLOR"], Theme.COLORS.grey
   tooltip:SetOwner(strip, "ANCHOR_BOTTOM")
   _G["GameTooltip_SetTitle"](tooltip, Localization.Text("Last 7 days"), gold)
   local noon = todayNoon()
-  local week = { seen = 0, greeted = 0, replied = 0, filled = 0 }
+  local week = { seen = 0, greeted = 0, replied = 0, filled = 0, silenced = 0 }
   for i, counters in ipairs(Ledger.LastDays(WEEK)) do
     for field in pairs(week) do
       week[field] = week[field] + counters[field]
@@ -110,6 +136,7 @@ local function showTooltip(strip)
   _G["GameTooltip_AddBlankLineToTooltip"](tooltip)
   local goldR, goldG, goldB = gold:GetRGB()
   tooltip:AddDoubleLine(Localization.Text("Week"), countsLine(week, false), goldR, goldG, goldB, grey[1], grey[2], grey[3])
+  addSilenced(tooltip)
   tooltip:Show()
 end
 
@@ -120,10 +147,11 @@ function LedgerStrip.Refresh(strip)
     strip:Hide()
     return
   end
-  local seen, greeted, replied, filled = Ledger.TodayCounts()
+  local seen, greeted, replied, filled, silenced = Ledger.TodayCounts()
   local painted = strip.painted
-  if painted.seen ~= seen or painted.greeted ~= greeted or painted.replied ~= replied or painted.filled ~= filled then
-    painted.seen, painted.greeted, painted.replied, painted.filled = seen, greeted, replied, filled
+  local leadsSame = painted.seen == seen and painted.greeted == greeted and painted.replied == replied
+  if not (leadsSame and painted.filled == filled and painted.silenced == silenced) then
+    painted.seen, painted.greeted, painted.replied, painted.filled, painted.silenced = seen, greeted, replied, filled, silenced
     strip.text:SetText(stripLine(painted))
   end
   strip:Show()
