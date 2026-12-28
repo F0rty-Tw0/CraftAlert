@@ -27,8 +27,9 @@ local PhraseMatch = ns.PhraseMatch or require("CraftAlert.Model.PhraseMatch")
 --     (byProfession).
 -- A line that names an armor slot without an armor type takes the sender's armor word
 -- (docs/specs/2026-10-20-class-armor-design.md §4 rules 2-7), except while an Enchanting word
--- is tried (the 2026-10-20 and 2026-10-22 rulings in the -notes.md beside it): one class
--- lookup at most, only adding words, never uncounting one that counts today.
+-- is tried (the 2026-10-20 and 2026-10-22 rulings in the -notes.md beside it) or a cloak or bag
+-- stands beside the one piece (user ruling 2026-12-28): one class lookup at most, only adding
+-- words, never uncounting one that counts today.
 -- Every wordIndex list keeps one global entry order (build order), so an intersection walked
 -- in any list's order comes out in the first list's order. Match is hot path: module-level
 -- buffers only.
@@ -235,9 +236,10 @@ end
 -- ring") are told from one slot's synonyms ("ring finger"). An extraSlang key whose target is a
 -- word of a slot joins that slot's set (the target is matched against the slot's own words, as
 -- ItemKeywords does); a key whose target is a type word joins none.
+-- index.armorFree[word]: a word of the cloaks or bags, whose recipes no armor type parts (user ruling 2026-12-28).
 local function buildSlotsOf(index)
-  local slotsOf = {}
-  for _, words in pairs(Slang.slots) do
+  local slotsOf, armorFree = {}, {}
+  for slot, words in pairs(Slang.slots) do
     local set, joined = {}, {}
     for _, word in ipairs(words) do
       set[word] = true
@@ -255,9 +257,10 @@ local function buildSlotsOf(index)
       local sets = slotsOf[word] or {}
       slotsOf[word] = sets
       sets[#sets + 1] = set
+      armorFree[word] = armorFree[word] or slot == "INVTYPE_CLOAK" or slot == "INVTYPE_BAG" or nil
     end
   end
-  index.slotsOf = slotsOf
+  index.slotsOf, index.armorFree = slotsOf, armorFree
 end
 
 -- The ambiguous words whose slot takes an armor type, so "LF legs" can become "<armor> legs";
@@ -273,7 +276,7 @@ end
 -- turns "LF legs" into exactly that line, so Match answers it from here, not by walking the
 -- word's list on every such line; walkPieces sums the infos of its pieces.
 -- A pair with no recipe has no info (the walk then finds nothing, as before). list: every entry of
--- the pair.
+-- the pair. A cloak or bag word has its own decision under every armor word, for walkPieces.
 local function entriesWith(list, groupWords, armor)
   local both = {}
   for _, entry in ipairs(list) do
@@ -303,6 +306,9 @@ local function buildArmorInfo(index, build, pause)
           end
           infos[word] = infoOf[list] or nil
         end
+      end
+      for word in pairs(index.armorFree) do
+        infos[word] = index.wordInfo[word]
       end
       index.armorInfo[armor] = infos
     end
@@ -394,6 +400,10 @@ local profSum, profStamp, sumProfs, sumCount, unionStamp = {}, {}, {}, 0, 0
 -- walkPieces' buffers: the armor slot words the line names as pieces, its armor type word (nil: none
 -- typed), and the pieces somebody crafts (pieceStamp[word] == stamp).
 local pieceWords, pieceCount, typeWord, pieceStamp = {}, 0, nil, {}
+-- What else collectPieces finds beside one piece in a line without a step 4.2 set: a cloak or bag (hasArmorFree)
+-- and everyday slot words with no cue word next to them (hasEveryday, only where an armor word is typed or may be
+-- inferred: "legs, head to org" asks for nothing).
+local hasArmorFree, hasEveryday = false, false
 
 -- New index: drop the lists the last line kept, the stamps and the set marks.
 function WordGroups.Reset()
@@ -735,15 +745,28 @@ local function differentSlots(slotsOf, words, n)
   return true
 end
 
+-- User ruling 2026-12-28: a cloak or bag has no armor type, so beside one piece and a typed one ("cloth gloves
+-- and cloak") it is a piece too, of any type.
+local function addArmorFree(armorFree)
+  for k = 1, lineCount do
+    local word = lineWords[k]
+    if armorFree[word] and wordStamp[word] == stamp then
+      pieceCount = pieceCount + 1
+      pieceWords[pieceCount] = word
+    end
+  end
+end
+
 -- User ruling 2026-12-27 ("alert if I can craft one"): fills pieceWords with the line's armor slot
 -- words and typeWord with its armor type. → whether they are pieces of two slots or more, of one
 -- type at most ("plate boots helm"). Everyday slot words (Slang.everydaySlot, not the wider
 -- Slang.ambiguous: "plate chest legs" is gear) are pieces only next to a cue word, so "LF plate
--- boots, back in 5" and "head to org" name one piece. Another slot's word ("cloak") is no piece and
--- hides none; a weapon kind keeps the line to the intersection.
-local function collectPieces(index)
-  local tags, slotsOf = index.armorTags, index.slotsOf
-  pieceCount, typeWord = 0, nil
+-- boots, back in 5" and "head to org" name one piece. Another slot's word ("neck") is no piece and
+-- hides none, nor is a cloak or bag beside two pieces; a weapon kind keeps the line to the intersection.
+local function collectPieces(index, hasSet)
+  local tags, slotsOf, armorFree = index.armorTags, index.slotsOf, index.armorFree
+  local free, everyday = false, false
+  pieceCount, typeWord, hasArmorFree, hasEveryday = 0, nil, false, false
   for k = 1, lineCount do
     local word = lineWords[k]
     local tag = tags[word]
@@ -754,12 +777,50 @@ local function collectPieces(index)
       typeWord = word
     elseif slotsOf[word] == nil then
       return false
-    elseif tag == "slot" and (not everydaySlot[word] or wordStamp[word] == stamp) then
+    elseif everydaySlot[word] and wordStamp[word] ~= stamp then
+      everyday = true
+    elseif tag == "slot" then
       pieceCount = pieceCount + 1
       pieceWords[pieceCount] = word
+    elseif armorFree[word] then
+      free = true
     end
   end
-  return pieceCount > 1 and differentSlots(slotsOf, pieceWords, pieceCount)
+  if pieceCount > 1 and differentSlots(slotsOf, pieceWords, pieceCount) then
+    return true
+  elseif pieceCount == 0 or hasSet then
+    return false
+  end
+  hasArmorFree, hasEveryday = free, everyday and (typeWord ~= nil or inferable)
+  if free and typeWord ~= nil then
+    addArmorFree(armorFree)
+    return true
+  end
+  return false
+end
+
+-- User ruling 2026-12-28 ("LF robe, back in 5"): leaves the everyday slot words with no cue out of the line and of
+-- why, as the unions do, so they do not empty the intersection with the armor word. → why count.
+local function dropEveryday(why, whyCount)
+  local kept, keptWhy = 0, 0
+  for k = 1, lineCount do
+    local word, list = lineWords[k], lineLists[k]
+    if not everydaySlot[word] or wordStamp[word] == stamp then
+      kept = kept + 1
+      lineWords[kept], lineLists[kept] = word, list
+    elseif not list then
+      emptyCount = emptyCount - 1
+    end
+  end
+  for k = 1, whyCount do
+    local word = why[k]
+    if not everydaySlot[word] or wordStamp[word] == stamp then
+      keptWhy = keptWhy + 1
+      why[keptWhy] = word
+    end
+  end
+  lineCount = kept
+  return keptWhy
 end
 
 -- Drops from unionWords[1..n] each word whose recipes all hold an earlier kept word ("finger
@@ -882,10 +943,10 @@ local function walkSlots(index, intentToken, why, whyCount, from, to)
   return walkUnion(index, intentToken, index.wordInfo, found, kept, from, to)
 end
 
--- Step 4.4 for collectPieces: the recipes of armor type typeWord for any of the pieces, those of
--- step 4.2's set when it has some. Always a profession lead: the customer wants more than the one
--- item. Why leaves out the slot words that are no piece or that nobody crafts. → whether it produced
--- a match.
+-- Step 4.4 for collectPieces: the recipes of armor type typeWord for any of the pieces (a cloak or bag:
+-- of any type), those of step 4.2's set when it has some. Always a profession lead: the customer wants
+-- more than the one item. Why leaves out the slot words that are no piece or that nobody crafts.
+-- → whether it produced a match.
 local function walkPieces(index, intentToken, hasSet, setWhy, setWhyCount, why, whyCount, from)
   local slotsOf, infos, found, kept = index.slotsOf, index.armorInfo[typeWord], 0, 0
   for k = 1, pieceCount do
@@ -964,14 +1025,17 @@ end
 -- (left in Candidates' result).
 function WordGroups.Match(index, tokens, count, intentToken, hasSet, setWhy, setWhyCount, classArmor, breakBefore)
   lineIntent = intentToken
-  local whyCount = collect(index, tokens, count, breakBefore or noBreak, hasSet)
-  local pieces = collectPieces(index)
+  local why, whyCount = Candidates.wordWhy, collect(index, tokens, count, breakBefore or noBreak, hasSet)
+  local pieces = collectPieces(index, hasSet)
+  if hasEveryday and not pieces then
+    whyCount = dropEveryday(why, whyCount)
+  end
   -- A recognized slang word nobody can craft empties the intersection; only the union of slot
   -- words of different slots (user ruling 2026-10-24) and the pieces of one armor type skip it.
   if emptyCount > 0 and not pieces and (hasSet or not differentSlots(index.slotsOf, lineWords, lineCount)) then
     return false
   end
-  local why, from, inferred = Candidates.wordWhy, 1, nil
+  local from, inferred = 1, nil
   if inferable and classArmor ~= nil then
     -- An Enchanting word is tried first, without the sender's armor and before the class
     -- lookup: an enchant ignores the asker's armor (user ruling 2026-10-20), so a word only a
@@ -991,9 +1055,13 @@ function WordGroups.Match(index, tokens, count, intentToken, hasSet, setWhy, set
       end
       from = 2
     end
-    whyCount, inferred = inferArmor(index, hasSet, classArmor, whyCount)
-    if whyCount == nil then
-      return false
+    -- "LF robe and cloak": the sender's armor says nothing about the cloak (user ruling 2026-12-28), so every
+    -- class gets what an unknown one gets, without the lookup.
+    if not hasArmorFree then
+      whyCount, inferred = inferArmor(index, hasSet, classArmor, whyCount)
+      if whyCount == nil then
+        return false
+      end
     end
   end
   -- A word only a buyer word counts needs the sender's armor word: no class, no match.

@@ -101,10 +101,11 @@ local SEARCH_LINE = "lf aa int ha ba cloth of ea ca rakufabq na 8x ribicaq ja in
   .. "ruvadababaq ribagababaq ribagababaq renedaq iron na rupagaq storm"
 
 -- An armor piece and another slot (so the inferred armor word empties the intersection; two
--- pieces would match) then 3 typo near misses: the lookup, the append, the empty intersection and the typo pass.
+-- pieces would match, and so would a cloak beside one) then 3 typo near misses: the lookup, the append, the empty
+-- intersection and the typo pass.
 function WorstLines.inferredEmpty(index)
   local misses = string.match(WorstLines.typo(index), "^lf (%S+ %S+ %S+)")
-  return "lf belt cloak " .. misses
+  return "lf belt neck " .. misses
 end
 
 WorstLines.UNION = "lf ring neck cloak"
@@ -215,6 +216,8 @@ function WorstLines.cases(index)
     { "own_character", fill("lf fishing", "my 1 1 bs") },
     -- 4.4: pieces of one armor type, over every list of the type
     { "pieces", "lf plate belt boots gloves helm chest" },
+    -- 4.4: one piece and what has no armor type, repeated: the union, whatever the class
+    { "beside_piece", fill("lf belt", "cloak bag cape") },
     -- 4.2: "sleeping bag" repeated, each hidden after the names
     { "sleeping_bag", fill("lf", "sleeping bag") },
     -- after step 4: every word explained, three wants, nobody can make them
