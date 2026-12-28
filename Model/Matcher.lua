@@ -71,7 +71,7 @@ local buyerWords = Constants.buyerWords
 local timeTokens = { ["1h"] = "1H", ["2h"] = "2H" }
 -- "bag" after "sleeping" and "cloth" after its material -> what they become, in the same way (hideNonGear).
 local nonGearTokens = { bag = "BAG", bags = "BAGS", cloth = "CLOTH" }
-local clothMaterials = { linen = true, wool = true, silk = true, mageweave = true, netherweave = true, frostweave = true }
+local clothMaterials = CannotMakeWords.Set("linen wool woolen silk mageweave rune fel moon netherweave frostweave")
 -- The tokens intentStop reads an ad shape from, or that may be a time or no gear.
 local noticedWords = { crafting = true, pst = true, craft = true, work = true, ["1h"] = true, ["2h"] = true, bag = true, bags = true, cloth = true }
 
@@ -335,15 +335,44 @@ local function hideTimes()
   end
 end
 
+-- What a customer who names a cloth wants made of it, or the one who makes it: the armor slot words and
+-- the pieces they leave out. No everyday word ("silk cloth, back in 5"), though "hood" and "vest" beside
+-- cloth are pieces; no bag, which is no armor.
+local clothPieces = CannotMakeWords.Set([[hood vest cloak cloaks cape capes shirt shirts dress dresses hat hats cap caps sandals slippers
+  skirt sash trousers turban armor armour gear set crafter crafters]])
+for word, tag in pairs(Slang.armorTags) do
+  if tag == "slot" and not Slang.everydaySlot[word] then
+    clothPieces[word] = true
+  end
+end
+
+local function wantsPiece()
+  for i = 1, tokenCount do
+    if clothPieces[tokens[i]] then
+      return true
+    end
+  end
+
+  return false
+end
+
 -- "any sleeping bag service?" wants a camp item, not a tailor's bag, and "WTB silk cloth" a material:
 -- takes the "bag" or "cloth" out of the token buffer once step 4.2 has read the names, so a recipe called
 -- "... Sleeping Bag" still matches and no later step reads gear. "sleeping? bag needed" is two thoughts; a
--- hyphen joins.
+-- hyphen joins. "LF silk cloth gloves" and "LF belt, have silk cloth" keep their "cloth": without it step 4.4
+-- would ask for the armor of the sender's class.
 local function hideNonGear()
+  local keepsCloth = nil -- until the first cloth, so a line of many is searched once
   for i = 2, tokenCount do
-    local hidden = nonGearTokens[tokens[i]]
+    local token = tokens[i]
+    local hidden = nonGearTokens[token]
     if hidden and isNonGear(i) and not BreakBefore(i, true) then
-      tokens[i] = hidden
+      if token == "cloth" and keepsCloth == nil then
+        keepsCloth = wantsPiece()
+      end
+      if token ~= "cloth" or not keepsCloth then
+        tokens[i] = hidden
+      end
     end
   end
 end
