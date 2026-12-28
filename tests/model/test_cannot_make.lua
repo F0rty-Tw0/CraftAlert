@@ -177,6 +177,8 @@ local function testRecipeItems()
     "LF enchanter, i can provide %s",
     "LF enchanter crusader, %s provided",
     "LF enchanter tipping %s",
+    "LF enchanter, i offer %s",
+    "LF enchanter offering %s",
     "LF enchanter %s here",
     "any enchanter want %s? 20g",
     "any enchanters? free %s",

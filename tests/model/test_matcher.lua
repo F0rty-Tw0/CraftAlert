@@ -15,6 +15,10 @@ local function testRequiredLines()
   local ns = Fixture.load()
   fixture(ns)
   expect(ns, "lf fiery weapon", "item:enchant weapon - fiery weapon")
+  for _, short in ipairs({ "weap", "wep", "wpn" }) do
+    expect(ns, "lf fiery " .. short, "item:enchant weapon - fiery weapon")
+    expect(ns, "lf enchant " .. short, "profession:" .. ENCH, "no recipe's short name")
+  end
   local result = expect(ns, "lf lion heart", "item:lionheart helm")
   Assert.equal(why(result), "lf+lion+heart")
   expect(ns, "lf enchant mangoose pls", "item:enchant weapon - mongoose")
@@ -77,6 +81,28 @@ local function testIntentAndAds()
   expect(ns, "need fiery weapon lfw", "stop:blocker")
   expect(ns, "Crafting fiery weapon, need mats, PST", "stop:blocker", "crafting ... pst")
   expect(ns, "anyone need fiery weapon? /w me", "stop:blocker", "/w me")
+  -- "anything you need" is the crafter's offer, so that "need" asks for nothing.
+  expect(ns, "ENCHANTER 300, fiery weapon, NECK, got blood! anything you need |Htrade:Player-1-1:7413:333|h[Encantamiento]|h", "stop:intent")
+  expect(ns, "enchanter here, whatever u need", "stop:intent")
+  expect(ns, "LF enchanter, anything you need", "profession:" .. ENCH, "a request word before it")
+  expect(ns, "anything you need? i need fiery weapon", "item:enchant weapon - fiery weapon", "a need after it")
+  expect(ns, "fiery weapon, tell me what you need", "item:enchant weapon - fiery weapon", "a customer about mats")
+  expect(ns, "bring anything, you need fiery weapon", "item:enchant weapon - fiery weapon", "two thoughts")
+  -- ... but a customer who has, brings or pays it is no crafter.
+  for _, line in ipairs({
+    "can someone do fiery weapon? i have whatever you need",
+    "fiery weapon pls, i got anything u need",
+    "I'll bring whatever you need for fiery weapon",
+    "can someone do fiery weapon, paying whatever you need",
+    "fiery weapon pls, i can get you whatever you need",
+    "fiery weapon pls, anything you need i have",
+  }) do
+    expect(ns, line, "item:enchant weapon - fiery weapon", "a customer's offer")
+  end
+  expect(ns, "fiery weapon, mats i have. anything you need", "stop:intent", "two thoughts")
+  expect(ns, "fiery weapon, i give you, anything you need", "stop:intent", "two thoughts")
+  expect(ns, "fiery weapon, anything you need. i have mats", "stop:intent", "two thoughts")
+  expect(ns, "fiery weapon, can make anything you need", "stop:intent", "a crafter's verb")
   expect(ns, "I can craft fiery weapon if you need, pst", "stop:blocker", "can craft + pst")
   expect(ns, "can craft fiery weapon if you need", "item:enchant weapon - fiery weapon", "can craft without pst")
   expect(ns, "LF fiery weapon PST", "item:enchant weapon - fiery weapon", "pst alone")

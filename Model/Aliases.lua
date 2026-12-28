@@ -114,6 +114,15 @@ local function addAlias(list, seen, guard, words, first, last, kindC)
   end
 end
 
+-- "fiery weapon" -> "fiery wep": chat shortens the last word of a short name.
+local WEAPON_SHORTS = { "wep", "weap", "wpn" }
+
+local function addWeaponShorts(list, seen, guard, before)
+  for _, short in ipairs(WEAPON_SHORTS) do
+    addAlias(list, seen, guard, { before, short }, 1, 2, false)
+  end
+end
+
 -- → alias quads of one recipe name (kinds a, b, c), guarded and without the full name; a
 -- phrase of two kinds is listed once, as the first.
 local function aliasesOf(name, info, group, owner, guard)
@@ -129,6 +138,9 @@ local function aliasesOf(name, info, group, owner, guard)
   if n > 2 then -- kind b: the first two and the last two words (a 2-word name is its full name)
     addAlias(list, seen, guard, words, 1, 2, false)
     addAlias(list, seen, guard, words, n - 1, n, false)
+    if words[n] == "weapon" then
+      addWeaponShorts(list, seen, guard, words[n - 1])
+    end
   end
   for k, word in ipairs(words) do -- kind c
     if #word >= MIN_UNIQUE_LETTERS and owner[word] == group then

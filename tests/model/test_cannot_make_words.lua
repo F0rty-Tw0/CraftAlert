@@ -164,6 +164,22 @@ local function testLetMeKnow()
   })
 end
 
+-- "pst offer" asks for nothing, but an offered recipe item is the customer's.
+local function testOffer()
+  expectAll(start(), {
+    { "S", "LF enchanter crusader pst offer" },
+    { "S", "LF enchanter crusader, /w me with offer" },
+    { "S", "LF enchanter crusader pm offers" },
+    { "S", "LF enchanter crusader, offering 50g" },
+    { "S", "LF enchanter, offering 50g for crusader" },
+    { "A", "LF enchanter fiery weapon, offering 50g" }, -- known
+    { "A", "LF enchanter crusader, offer for fiery weapon" }, -- known
+    { "A", "LF enchanter crusader, best offer" },
+    { "A", "LF enchanter, pst offer" }, -- names no want
+    { "A", "LF enchanter crusader offer, ring" },
+  })
+end
+
 local function testRiding()
   expectAll(start(), {
     { "S", "lf enchanter riding gloves" },
@@ -266,6 +282,7 @@ return function()
   testPercentageOfTheSlot()
   testPmAndPrice()
   testLetMeKnow()
+  testOffer()
   testRiding()
   testSpellPower()
   testSpellPowerWithHealing()

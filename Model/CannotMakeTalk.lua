@@ -21,14 +21,14 @@ local filler = set([[a an the for to on in at of with w my me i im i'm u you you
   do does make craft put someone somebody there around here now atm asap pls plz please thanks ty thx pst pm whisper dm inv hi hello hey
   tip tips tipping pay paying price mats materials provided provide supplied ready crafter crafters it this
   org orgrimmar ogri orgri og sw stormwind ironforge tb uc undercity darnassus darn bluff thunder city enchantment know knows
-  normal quick quickly free able enchantress well want wanting anyone anybody any1 yo rdy lmk]])
+  normal quick quickly free able enchantress well want wanting anyone anybody any1 yo rdy lmk offer offers offering]])
 -- "enchanter who has crusader" asks; "i have crusader" tells, and may offer.
 local askers = set("who that you u anyone anybody any1")
 local possession = set("have has got own")
 local possessed = set("mats materials all my the own") -- "have mats", "own mats"
 -- Small talk about mats and money that, beside an item that teaches a recipe, may say that the
 -- customer holds or gives the item.
-local giving = set("provide provided supplied ready rdy free here want wanting")
+local giving = set("provide provided supplied ready rdy free here want wanting offer offers offering")
 local paying = set("tip tips tipping pay paying")
 local aboutMats = set("mats materials")
 CannotMakeTalk.filler = filler

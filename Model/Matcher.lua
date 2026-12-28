@@ -42,7 +42,7 @@ local index = nil
 local tokenCount = 0
 local intentToken = nil
 local hasHours = false -- whether the line holds "1h" or "2h" (intentStop sets it, for hideTimes)
-local hasSleepingBag = false -- whether the line holds "sleeping bag" (intentStop sets it)
+local hasNonGear = false -- whether the line holds "sleeping bag" or "silk cloth" (intentStop sets it)
 local lineGuid = nil -- the sender GUID of the line in flight; nil for MatchUngated (the Settings Test page)
 
 Matcher.lastStop = "nomatch"
@@ -69,10 +69,11 @@ local buyerWords = Constants.buyerWords
 -- "1h" and "2h" -> what a time ("back in 2h") becomes in the token buffer: as long, so token
 -- positions hold, and not lowercase, so no step knows it.
 local timeTokens = { ["1h"] = "1H", ["2h"] = "2H" }
--- "bag" after "sleeping" -> what it becomes, in the same way (hideSleepingBags).
-local bagTokens = { bag = "BAG", bags = "BAGS" }
--- The tokens intentStop reads an ad shape from, or that may be a time or a sleeping bag.
-local noticedWords = { crafting = true, pst = true, craft = true, work = true, ["1h"] = true, ["2h"] = true, bag = true, bags = true }
+-- "bag" after "sleeping" and "cloth" after its material -> what they become, in the same way (hideNonGear).
+local nonGearTokens = { bag = "BAG", bags = "BAGS", cloth = "CLOTH" }
+local clothMaterials = CannotMakeWords.Set("linen wool woolen silk mageweave rune fel moon netherweave frostweave")
+-- The tokens intentStop reads an ad shape from, or that may be a time or no gear.
+local noticedWords = { crafting = true, pst = true, craft = true, work = true, ["1h"] = true, ["2h"] = true, bag = true, bags = true, cloth = true }
 
 -- A byte of Tokenizer.WORD (letters, digits, apostrophe, bytes 128-255) in lowercase text.
 local function isWordByte(b)
@@ -125,6 +126,32 @@ local function needsSkillUp(i, lower)
   end
   local isOwn = i == 1 or ownNeed[tokens[i - 1]] or BreakBefore(i)
   return isOwn and not offersSkillUp(lower)
+end
+
+-- "Anything you need": whether the "need" at tokens[i] is the reader's, in a crafter's offer. Not across
+-- punctuation. "What you need" and "if you need" are a customer's words too, and so is "whatever you need"
+-- with what a customer does about it: "i have ...", "i'll get you ...", "... i have".
+local offeredAll = { anything = true, whatever = true }
+local bringsWords = CannotMakeWords.Set([[have got bring bringing give giving pay paying tip tipping provide supply send sending get getting
+  buy farm mail]])
+
+-- Whether a customer has or brings the "anything" at tokens[at] (then "you need", which ends at tokens[last]).
+local function isBrought(at, last)
+  local owns = tokens[last + 2] == "have" or tokens[last + 2] == "got"
+  if owns and tokens[last + 1] == "i" and not (BreakBefore(last + 1) or BreakBefore(last + 2)) then
+    return true
+  end
+  local receiver = tokens[at - 1]
+  local verbAt = (receiver == "you" or receiver == "u") and at - 2 or at - 1
+  return bringsWords[tokens[verbAt]] == true and not BreakBefore(at) and (verbAt == at - 1 or not BreakBefore(at - 1))
+end
+
+local function offersAnything(i)
+  local reader = tokens[i - 1]
+  if tokens[i] ~= "need" or not (reader == "you" or reader == "u") or not offeredAll[tokens[i - 2]] then
+    return false
+  end
+  return not (BreakBefore(i - 1) or BreakBefore(i) or isBrought(i - 2, i))
 end
 
 -- "Need 3 tanks 3 healers", "looking for healers": whether the intent word at tokens[i] asks for
@@ -247,16 +274,25 @@ local function isLookingForWork(i)
   return not (Tokenizer.QuestionAfter(i) or isCustomersWork(i) or isAskedOfOthers(i - 2))
 end
 
+-- Whether the "bag" or "cloth" at tokens[i] is no gear by the word before it: "sleeping bag", "silk cloth".
+local function isNonGear(i)
+  local before = tokens[i - 1]
+  if tokens[i] == "cloth" then
+    return clothMaterials[before] == true
+  end
+  return before == "sleeping"
+end
+
 -- Step 3: an intent token, then no blocker token and no ad shape. "/w me" is an ad shape
 -- unless a buyer's word asks (user ruling 2026-10-24: "lfc [item] /w me" is a request).
 local function intentStop(lower)
   local intentSet, blockerSet = index.intentSet, index.blockerSet
   local blocked, crafting, pst, ad, canCraft, buyer = false, false, false, false, false, false
   local intent, playersIntent = nil, nil
-  hasHours, hasSleepingBag, isOffer = false, false, nil
+  hasHours, hasNonGear, isOffer = false, false, nil
   for i = 1, tokenCount do
     local token = tokens[i]
-    if intent == nil and intentSet[token] and not needsSkillUp(i, lower) then
+    if intent == nil and intentSet[token] and not needsSkillUp(i, lower) and not offersAnything(i) then
       if asksForPlayers(i) then
         playersIntent = playersIntent or token
       else
@@ -269,8 +305,8 @@ local function intentStop(lower)
     elseif noticedWords[token] then -- one lookup for most tokens, not four compares
       if timeTokens[token] then
         hasHours = true
-      elseif bagTokens[token] then
-        hasSleepingBag = hasSleepingBag or tokens[i - 1] == "sleeping"
+      elseif nonGearTokens[token] then
+        hasNonGear = hasNonGear or isNonGear(i)
       elseif token == "crafting" then
         crafting = true
       elseif token == "pst" then
@@ -384,14 +420,44 @@ local function hideTimes()
   end
 end
 
--- "any sleeping bag service?" wants a camp item, not a tailor's bag: takes the "bag" out of the
--- token buffer once step 4.2 has read the names, so a recipe called "... Sleeping Bag" still matches
--- and no later step reads a bag. "sleeping? bag needed" is two thoughts; a hyphen joins.
-local function hideSleepingBags()
+-- What a customer who names a cloth wants made of it, or the one who makes it: the armor slot words and
+-- the pieces they leave out. No everyday word ("silk cloth, back in 5"), though "hood" and "vest" beside
+-- cloth are pieces; no bag, which is no armor.
+local clothPieces = CannotMakeWords.Set([[hood vest cloak cloaks cape capes shirt shirts dress dresses hat hats cap caps sandals slippers
+  skirt sash trousers turban armor armour gear set crafter crafters]])
+for word, tag in pairs(Slang.armorTags) do
+  if tag == "slot" and not Slang.everydaySlot[word] then
+    clothPieces[word] = true
+  end
+end
+
+local function wantsPiece()
+  for i = 1, tokenCount do
+    if clothPieces[tokens[i]] then
+      return true
+    end
+  end
+
+  return false
+end
+
+-- "any sleeping bag service?" wants a camp item, not a tailor's bag, and "WTB silk cloth" a material:
+-- takes the "bag" or "cloth" out of the token buffer once step 4.2 has read the names, so a recipe called
+-- "... Sleeping Bag" still matches and no later step reads gear. "sleeping? bag needed" is two thoughts; a
+-- hyphen joins. "LF silk cloth gloves" and "LF belt, have silk cloth" keep their "cloth": without it step 4.4
+-- would ask for the armor of the sender's class.
+local function hideNonGear()
+  local keepsCloth = nil -- until the first cloth, so a line of many is searched once
   for i = 2, tokenCount do
-    local hidden = bagTokens[tokens[i]]
-    if hidden and tokens[i - 1] == "sleeping" and not BreakBefore(i, true) then
-      tokens[i] = hidden
+    local token = tokens[i]
+    local hidden = nonGearTokens[token]
+    if hidden and isNonGear(i) and not BreakBefore(i, true) then
+      if token == "cloth" and keepsCloth == nil then
+        keepsCloth = wantsPiece()
+      end
+      if token ~= "cloth" or not keepsCloth then
+        tokens[i] = hidden
+      end
     end
   end
 end
@@ -588,6 +654,21 @@ local lfFillerWords = { a = true, any = true, some = true }
 local namingWords = { ["for"] = true, to = true, who = true, that = true, ["2"] = true, ["4"] = true }
 -- "lmk if you can make ...", "how much for ...", "let me know ...": the want may follow, also after a break.
 local leadsToWant = { lmk = true, how = true, let = true }
+local offerWords = CannotMakeWords.Set("offer offers offering")
+
+-- Whether the words from tokens[k] on, behind "LF crafter offer", say what is wanted: "5g for torch of light",
+-- not "10g pst, back in 5".
+local function offersForWant(k)
+  while k <= tokenCount and not namingWords[tokens[k]] do
+    local used = Talk.AsksNothing(index, k)
+    if not used then
+      return not everydaySlot[tokens[k]]
+    end
+    k = k + used
+  end
+
+  return k <= tokenCount
+end
 
 -- Whether the word after the "crafter" at tokens[at] names what the customer wants: a naming word with
 -- no break before it, or one that is no small talk, also when nothing here knows it ("LF crafter torch
@@ -596,6 +677,8 @@ local function namesWant(at)
   local word = tokens[at + 1]
   if word == nil or leadsToWant[word] or (namingWords[word] and not BreakBefore(at + 1)) then
     return word ~= nil
+  elseif offerWords[word] then
+    return offersForWant(at + 2)
   end
 
   return not (everydaySlot[word] or Talk.AsksNothing(index, at + 1))
@@ -681,7 +764,7 @@ local function matchTokens()
   if matchItemLink() then
     return true
   end
-  local afterNames = hasSleepingBag and hideSleepingBags or nil
+  local afterNames = hasNonGear and hideNonGear or nil
   local phrases = PhraseMatch.Run(index, tokenCount, intentToken, afterNames)
   local ask, known = EnchantAsk.Find(index, tokenCount)
   -- "LF 65 spellpower 2h": a short name that only says the stat of an ask ("Greater Spellpower") yields to it,

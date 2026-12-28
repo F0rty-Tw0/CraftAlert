@@ -13,11 +13,15 @@ Player-friendly release notes for Craft Alert.
 - WoW: Forever: only the exact enchant alerts. "WTB +7 agi bracer" no longer alerts when you only know the +9, and "greater agility bracer" no longer alerts for Superior. "7+ agi" and "agility bracer" still do.
 - Fixed: on WoW: Forever, a request for two enchants you do not know, such as "LF crusader +10 stam on chest", no longer alerts. "Superior def to bracer" beside another want still alerts when you know Superior Deflection.
 - Fixed: a crafter's ad that says "looking for work" no longer alerts, just like "LFW". A customer's "any enchanters looking for work? need +9 agi on bracers", "need enchanter looking for work" or "pst if looking for work" still does.
+- Fixed: "anything you need" in a crafter's ad no longer counts as a request.
 - Fewer false alerts from enchants named by one everyday word, such as Fishing, Skinning or Striking: "anyone fishing in STV?" and "LF striking +9" no longer alert.
 - Fixed: a request that names a profession no longer alerts as another profession's item: "lf enchanter tb cloak 70 armor" offered a Green Silk Armor.
 - Fixed: "LF bags for my bs alt" no longer alerts blacksmiths. The customer's own character is not the crafter they want.
 - Fixed: asking for a rank you do not know no longer offers another one: "Superior Deflect bracer" offered Minor Deflect.
 - Fixed: "any sleeping bag service?" no longer alerts tailors.
+- Fixed: "WTB silk cloth" no longer alerts tailors. The customer wants the material, not cloth armor.
+- "LF fiery weap", "fiery wep" and "fiery wpn" now alert like "fiery weapon" does.
+- Fixed: on WoW: Forever, "pst offer" behind an item you cannot make no longer makes it alert.
 - Fixed: "need to skill up" in a crafter's ad no longer counts as a request. An ad with another request word, such as "any" or "looking", still alerts.
 - Craft Alert now listens in General by default. If you already use Craft Alert, the update turns General on once. To turn it off again, untick "General" in Settings → General: it then stays off.
 - Craft Alert now also listens to /say: a player near you who says "LF plate belt" makes an alert like a Trade line does. It is on by default; turn it off with "Say" in Settings → General. Like yells, it counts only where you have Trade chat, unless "Only where Trade chat exists" is off.

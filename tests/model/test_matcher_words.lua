@@ -91,6 +91,8 @@ local function testBackIsCloak()
   end)
   expect(ns, "LF back crafter", "item:606", "a cue word partners an ambiguous word")
   expect(ns, "LF cloth back", "item:606")
+  expect(ns, "WTB linen cloth, cloth back", "item:606", "another cloth")
+  expect(ns, "WTB silk, cloth back", "item:606", "two thoughts")
   expect(ns, "LF tailor back", "item:606", "a profession word is a cue word")
   expect(ns, "LF back", "stop:nomatch", "an ambiguous word alone")
   expect(ns, "LF tank for M+ will be back in 5", "stop:nomatch")
@@ -124,6 +126,32 @@ local function slotIndex(ns, withNeck, extra)
       extra(db)
     end
   end)
+end
+
+-- Cloth to craft with is no armor. Beside a piece to wear it is: the customer wants that piece of cloth
+-- or brings the cloth for it, so the line must not ask for the plate of a warrior.
+local function testClothToCraftWith()
+  local ns = Fixture.load()
+  slotIndex(ns)
+  local warrior = "Player-1-W"
+  for _, guid in ipairs({ warrior, "Player-1-M" }) do
+    Fixture.stubClasses({ [warrior] = "WARRIOR", ["Player-1-M"] = "MAGE" })
+    for _, material in ipairs({ "linen", "wool", "woolen", "silk", "mageweave", "rune", "fel", "moon", "netherweave", "frostweave" }) do
+      expect(ns, "WTB " .. material .. " cloth", "stop:nomatch", nil, guid)
+      expect(ns, "LF " .. material .. " cloth hood", "item:603", nil, guid)
+    end
+    expect(ns, "WTB SILK CLOTH /W ME WITH OFFER", "stop:nomatch", nil, guid)
+    expect(ns, "need linen cloth pants", "item:604", nil, guid)
+    expect(ns, "LF pants, i have silk cloth", "item:604", nil, guid)
+    expect(ns, "LF hood, have silk cloth", "item:603", nil, guid)
+    expect(ns, "LF silk cloth shirt", "profession:" .. TAILOR, "a piece no slot word names", guid)
+    -- Everyday words name no piece (.claude/rules/matcher-adjacent-words.md).
+    for _, talk in ipairs({ "back in 5", "hand over", "ring me", "head to org" }) do
+      expect(ns, "WTB silk cloth " .. talk, "stop:nomatch", nil, guid)
+      expect(ns, "WTB silk cloth, " .. talk, "stop:nomatch", nil, guid)
+    end
+    expect(ns, "WTB silk cloth bag", "stop:nomatch", "a bag is no armor", guid)
+  end
 end
 
 -- User ruling 2026-10-24: the R1 nouns (leggings, grips, hood, ...) are slot words of their slot.
@@ -438,6 +466,7 @@ end
 return function()
   testWordIndex()
   testBackIsCloak()
+  testClothToCraftWith()
   testTrinketByNameOnly()
   testNamedProfessionNarrowing()
   testCueAdjacency()
