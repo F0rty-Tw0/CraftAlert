@@ -20,7 +20,17 @@ Player-friendly release notes for Craft Alert.
 - Fixed: asking for a rank you do not know no longer offers another one: "Superior Deflect bracer" offered Minor Deflect.
 - Fixed: "any sleeping bag service?" no longer alerts tailors.
 - Fixed: "WTB silk cloth" no longer alerts tailors. The customer wants the material, not cloth armor.
-- "LF fiery weap", "fiery wep" and "fiery wpn" now alert like "fiery weapon" does.
+- "LF fiery weap", "fiery wep" and "fiery wpn" now alert like "fiery weapon" does, and so do "weapons", "weps" and "weaps".
+- "LF enchantment on bracer" now alerts your enchanter. "Bag of enchantment" still goes to your tailor.
+- Fixed: a count or price written against the word, such as "Fiery Weaponx3" or "bracers5g", no longer hides the request.
+- Fixed: everyday words such as "spend", "status" or "starts" are no longer read as a misspelled item or stat.
+- WoW: Forever: the British spellings "defence" and "armour" are now read like "defense" and "armor".
+- Fixed: the word "armor" alone no longer alerts as one of your armor recipes.
+- WoW: Forever: "crusader & 30 sp weapon" and "crusader / 9 str bracer" are now read as two enchants, like "crusader and 9 str bracer".
+- Fixed: "WTB arcanite helm" no longer offers an Arcanite Rod. A material or enchant name in front of a slot it does not fit is no longer taken for that recipe.
+- WoW: Forever: "+5 agi to back" now alerts your enchanter with the cloak enchant. "LF 60 armor back" does not.
+- WoW: Forever: "LF 65sp on staff" now alerts your enchanter with the weapon enchant. "WTB 65 sp sword" still goes to your smith.
+- WoW: Forever: enchants for one school of magic, such as "20 nature gloves" or "20 holy dmg on gloves", now alert your enchanter when you know that enchant.
 - Fixed: on WoW: Forever, "pst offer" behind an item you cannot make no longer makes it alert.
 - Fixed: "need to skill up" in a crafter's ad no longer counts as a request. An ad with another request word, such as "any" or "looking", still alerts.
 - Craft Alert now listens in General by default. If you already use Craft Alert, the update turns General on once. To turn it off again, untick "General" in Settings → General: it then stays off.
