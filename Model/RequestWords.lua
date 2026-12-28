@@ -15,13 +15,15 @@ local find = string.find
 local tokens, BreakBefore, QuestionAfter = Tokenizer.tokens, Tokenizer.BreakBefore, Tokenizer.QuestionAfter
 
 local anybody = { someone = true, somebody = true, anybody = true }
-local beforeAnybody = { can = true, could = true, would = true, will = true, any = true }
+local beforeAnybody = { can = true, could = true, would = true, will = true, any = true, does = true }
+local greetings = { hey = true, hi = true, hello = true, yo = true, pls = true, plz = true, please = true }
 local askedYou = { can = true, could = true, would = true }
 local offered = { want = true, wants = true, use = true, like = true }
 local you = { you = true, u = true }
 local crafts = { make = true, craft = true, ["do"] = true, enchant = true }
 -- "Can you please make ...": one of these may stand before the verb.
 local polite = { pls = true, plz = true, please = true, guys = true, also = true, still = true }
+local bids = { offer = true, offers = true }
 local searches = { lfg = true, searching = true, seeking = true }
 
 -- Whether no punctuation stands before any of tokens[first..last].
@@ -34,9 +36,22 @@ local function isUnbroken(first, last)
   return true
 end
 
+-- Whether tokens[i] asks for work: "make", "please make".
+local function asksToCraft(i)
+  local verb = polite[tokens[i]] and i + 1 or i
+  return crafts[tokens[verb]] == true and isUnbroken(i, verb)
+end
+
+-- "An offer" at tokens[k], behind "make me": the end of a sale. "Make me, offer 5g" is a customer's.
+local function isBid(k)
+  local at = (tokens[k] == "a" or tokens[k] == "an") and k + 1 or k
+  return bids[tokens[at]] == true and isUnbroken(k, at)
+end
+
 -- Whether a crafter offers something from tokens[k] on, behind "someone want", "can someone use": "enchants?", "to
 -- buy bags?". "To make me a robe", "my mats" and "5g for a robe" are a customer's words, and so is a later "make
--- me" or, in the same thought, "to make" ("use this cloth to make a robe"). "Want me to make" is an offer.
+-- me" or, in the same thought, "to make" ("use this cloth to make a robe"). "Want me to make" is an offer, and so
+-- is "make me an offer".
 local function isOffer(k, count)
   local word = tokens[k]
   if word == "my" or (word == "to" and tokens[k + 1] ~= "buy") or (word and find(word, "^%d+g$") and not BreakBefore(k)) then
@@ -44,7 +59,7 @@ local function isOffer(k, count)
   end
   for at = k, count do
     if crafts[tokens[at]] then
-      local isForMe = tokens[at + 1] == "me" and not BreakBefore(at + 1)
+      local isForMe = tokens[at + 1] == "me" and not BreakBefore(at + 1) and not isBid(at + 2)
       if isForMe or (tokens[at - 1] == "to" and tokens[at - 2] ~= "me" and isUnbroken(k, at)) then
         return false
       end
@@ -54,14 +69,15 @@ local function isOffer(k, count)
 end
 
 -- "Someone make me a robe", "can somebody ...", "is there anybody ...". Not "i can enchant for someone" and "if
--- somebody wants fiery weapon", which crafters write, nor "someone want enchants?" (isOffer).
+-- somebody wants fiery weapon", which crafters write, nor "someone want enchants?" (isOffer). Behind a greeting
+-- only with a craft verb: "hey someone make me a robe", not "hi somebody told me ...".
 local function asksAnybody(i, count)
   if not anybody[tokens[i]] or (offered[tokens[i + 1]] and isOffer(i + 2, count)) then
     return false
   end
   local before = tokens[i - 1]
   local isAsked = beforeAnybody[before] or (before == "there" and tokens[i - 2] == "is" and not BreakBefore(i - 1))
-  return i == 1 or (isAsked and not BreakBefore(i)) or false
+  return i == 1 or (isAsked and not BreakBefore(i)) or (i == 2 and greetings[before] == true and asksToCraft(3))
 end
 
 -- "Can you make ...", "could u please enchant ...".
@@ -69,8 +85,7 @@ local function asksYou(i)
   if not (askedYou[tokens[i]] and you[tokens[i + 1]]) then
     return false
   end
-  local verb = polite[tokens[i + 2]] and i + 3 or i + 2
-  return crafts[tokens[verb]] == true and isUnbroken(i + 1, verb)
+  return not BreakBefore(i + 1) and asksToCraft(i + 2)
 end
 
 -- "How much is ...", "how much for ...".
@@ -103,7 +118,7 @@ function RequestWords.Find(index, count)
     if asksYou(i) or asksPrice(i) then
       return token, true
     elseif asksAnybody(i, count) then
-      return token, i > 1 or (crafts[tokens[2]] == true and not BreakBefore(2))
+      return token, i > 1 or asksToCraft(2)
     elseif token == "price" and QuestionAfter(i) then
       return token, false
     end
