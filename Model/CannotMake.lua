@@ -38,6 +38,7 @@ local mentions = 0 -- how often the line names a want, the same one again includ
 local class = nil -- the slot class the line names
 local slotEnd = 0 -- the token after its last slot word
 local namedAgain = false -- the same slot is named twice, the words apart
+local anyHand = { weapon = true, blade = true } -- classes a one- or two-hander word makes exact
 local mayBeTwoSlots = false -- "weapon" and a one- or two-hander word stand apart
 local talkEnd = 0 -- tokens before it that joinsWants found to be small talk; what follows asks for no craft
 
@@ -66,16 +67,18 @@ local function wantAmount(lookup, used, stat, n)
   return byAmount and want(byAmount[n]) and used or nil
 end
 
--- Notes the slot word of `used` tokens at tokens[i]. "1h" and "2h" make "weapon" exact, in either
+-- Notes the slot word of `used` tokens at tokens[i]. "1h" and "2h" make "weapon" or "sword" exact, in either
 -- order, but only the one it touches: in "sword or weapon 1h" the sword may be another. → used, or
 -- nil when it is a second slot.
 local function slot(found, i, used)
   local apart = class ~= nil and (slotEnd ~= i or BreakBefore(i))
   if class == found then
     namedAgain = namedAgain or apart
+  elseif anyHand[class] and anyHand[found] then -- "my weapon, a sword": it may be a two-hander
+    namedAgain, found = namedAgain or apart, "blade"
   elseif class ~= nil then
-    local wider = found == "weapon" and (class == "1h" or class == "2h")
-    if not wider and not (class == "weapon" and (found == "1h" or found == "2h")) then
+    local wider = anyHand[found] and (class == "1h" or class == "2h")
+    if not wider and not (anyHand[class] and (found == "1h" or found == "2h")) then
       return nil
     end
     mayBeTwoSlots = mayBeTwoSlots or apart or (namedAgain and not wider)

@@ -134,7 +134,13 @@ local function testSlots()
     -- wanted slot words, the unlearned one's slot, the known one's slot, result
     { "weapon", "Weapon", "2H Weapon", "S" },
     { "weapon", "2H Weapon", "2H Weapon", "A" }, -- only two-handers have it
-    { "mace", "Weapon", "2H Weapon", "S" },
+    { "mace", "Weapon", "2H Weapon", "A" }, -- a mace can be a two-hander
+    { "axe", "Weapon", "Off-Hand", "S" },
+    { "1h mace", "Weapon", "2H Weapon", "S" },
+    { "mace 1h", "Weapon", "2H Weapon", "S" },
+    { "2h axe", "Weapon", "2H Weapon", "A" },
+    { "weapon, a sword", "Weapon", "2H Weapon", "A" },
+    { "sword weapon", "Weapon", "2H Weapon", "A" },
     { "sword", "2H Weapon", "Weapon", "A" },
     { "2h", "Weapon", "2H Weapon", "A" },
     { "staff", "2H Weapon", "Weapon", "A" },

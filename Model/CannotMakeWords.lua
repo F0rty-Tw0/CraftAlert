@@ -48,7 +48,7 @@ for class, list in pairs({
   gloves = "gloves glove gauntlets",
   shield = "shield",
   necklace = "neck necklace amulet",
-  weapon = "sword mace axe",
+  blade = "sword mace axe",
   ["1h"] = "dagger daggers",
   ["2h"] = "staff polearm",
 }) do
@@ -61,11 +61,12 @@ local handSide = { ["1"] = "1h", one = "1h", main = "1h", ["2"] = "2h", two = "2
 local handWord = CannotMakeWords.Set("h hand hander handed")
 -- wants: class -> the recipe slots a line of that class can ask for ("Enchant Weapon" goes on a
 -- two-hander as well). A plain "weapon" means a one-hander wherever an "Enchant Weapon" recipe fits the
--- request, and only else a two-hander: CannotMakeAnswers.SettleWeapon. offers: class -> the slots whose known enchants answer it. Where offers is
+-- request, and only else a two-hander: CannotMakeAnswers.SettleWeapon. A "blade" (sword, mace, axe) can
+-- be either. offers: class -> the slots whose known enchants answer it. Where offers is
 -- wider, a known enchant on the other slot keeps the alert (an off-hand can be a shield or a weapon).
-local wants = { weapon = { "weapon", "2h" }, ["2h"] = { "weapon", "2h" }, ["1h"] = { "weapon" }, offhand = { "offhand" } }
+local wants = { weapon = { "weapon", "2h" }, blade = { "weapon", "2h" }, ["2h"] = { "weapon", "2h" }, ["1h"] = { "weapon" }, offhand = { "offhand" } }
 local offers = { offhand = { "offhand", "shield", "weapon" }, shield = { "shield", "offhand" } }
-local CLASSES = { "chest", "bracer", "cloak", "boots", "gloves", "shield", "necklace", "weapon", "1h", "2h", "offhand" }
+local CLASSES = { "chest", "bracer", "cloak", "boots", "gloves", "shield", "necklace", "weapon", "blade", "1h", "2h", "offhand" }
 for _, class in ipairs(CLASSES) do
   wants[class] = wants[class] or { class }
   offers[class] = offers[class] or wants[class]
