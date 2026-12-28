@@ -6,6 +6,7 @@ end
 local FlavorCompat = ns.FlavorCompat or require("CraftAlert.Core.FlavorCompat")
 local EventRouter = ns.EventRouter or require("CraftAlert.Core.EventRouter")
 local ModernReader = ns.ModernReader or require("CraftAlert.Professions.ModernReader")
+local RecipeCatalog = ns.RecipeCatalog or require("CraftAlert.Professions.RecipeCatalog")
 local Index = ns.Index or require("CraftAlert.Model.Index")
 
 -- Spec §5.3 (Retail, Forever): a recipe learned while playing is read and stored at once,
@@ -28,20 +29,35 @@ LearnWatcher.lastStored = nil
 -- The name the last Classic learn added to the pending list, for the sim.
 LearnWatcher.lastPending = nil
 
--- In an instance nothing runs: no profession API is asked and lastStored stays as it was. Any
--- learn makes the next window open read again, so a recipe stored here, or missed, is read there.
+-- Any learn makes the next window open read again, so a recipe stored here, or missed, is read there.
+-- Until then a mark says that the character can make more than is stored (RecipeCatalog); without it
+-- a request for the learned recipe could be silenced. So the mark is set first, in an instance too.
+-- There no profession API is asked and lastStored stays as it was.
+-- CheckListed comes after the read, which may store the recipe, and also when nothing was stored:
+-- that is the case it is for. A recipe stored on a guess (LearnKey) may be of another profession, so it
+-- counts as not stored there. One of a profession Craft Alert stores nothing of needs no doubt.
+-- A secret ID cannot be inspected: NoteLearned puts all professions in doubt, and nothing else runs.
 local function onLearned(recipeID)
   ModernReader.ForgetReads()
+  RecipeCatalog.NoteLearned(recipeID)
+  local secret = FlavorCompat.issecretvalue(recipeID)
   if FlavorCompat.InInstance() then
+    if not secret then
+      RecipeCatalog.CheckListed(recipeID)
+    end
     return
   end
   LearnWatcher.lastStored = false
-  if FlavorCompat.issecretvalue(recipeID) then
+  if secret then
     return
   end
-  local professionKey = ModernReader.LearnKey(recipeID)
+  local professionKey, guessed = ModernReader.LearnKey(recipeID)
   if professionKey ~= nil then
     LearnWatcher.lastStored = ModernReader.ReadOne(recipeID, professionKey)
+  end
+  RecipeCatalog.ClearStored()
+  if not RecipeCatalog.ForgetOther(recipeID, professionKey) then
+    RecipeCatalog.CheckListed(recipeID, guessed)
   end
 end
 

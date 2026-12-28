@@ -3,14 +3,16 @@ local Wow = require("tests.helpers.wow")
 local Fresh = require("tests.helpers.fresh")
 local Fixture = require("tests.helpers.matcher_fixture")
 local ProfessionsRetail = require("tests.helpers.professions_retail")
+local CatalogFixture = require("tests.helpers.catalog_fixture")
 
 local EVENT = "NEW_RECIPE_LEARNED"
 local BS, ENCH, COOKING = 164, 333, 185
 local CHAR = "Me-Realm" -- setup changes it to "Me" on Forever, whose keys carry no realm
 
 -- "Me-Realm" knows Blacksmithing and Enchanting. Recipes are not `learned` yet, as inside the event.
--- withoutDb: the reader is installed before the saved data loaded.
-local function setup(flavor, withoutDb)
+-- withoutDb: the reader is installed before the saved data loaded. locale: the client language, English
+-- by default. The "cannot make" modules are configured on Forever only, as in the game.
+local function setup(flavor, withoutDb, locale)
   local ns = Fixture.load(flavor)
   Wow.stub("UnitName", function()
     return "Me"
@@ -27,11 +29,13 @@ local function setup(flavor, withoutDb)
   Fresh.require("Professions.ProfessionList").Refresh(db, CHAR)
   Fresh.require("Professions.BindLookup")
   Fresh.require("Professions.RecipeStore")
+  ns.Index.Configure(db, {})
+  ns.Index.OnRebuilt(ns.Matcher.SetIndex)
+  CatalogFixture.load(ns, flavor == "forever" and db or nil, locale)
   Fresh.require("Professions.ReadJob")
   local ModernReader = Fresh.require("Professions.ModernReader")
   local LearnWatcher = Fresh.require("Professions.LearnWatcher")
   local run = { builds = 0, reasons = {} }
-  ns.Index.Configure(db, {})
   ns.Index.OnRebuilt(function()
     run.builds = run.builds + 1
     run.reasons[#run.reasons + 1] = ns.Index.lastReason
@@ -60,6 +64,227 @@ local function slowReads()
     Wow.clock.profile = Wow.clock.profile + 3
     return original(id)
   end)
+end
+
+local function inInstance(inside)
+  Wow.stub("IsInInstance", inside and function()
+    return true, "party"
+  end or nil)
+end
+
+local HEALTH, GREATER, SUPERIOR = "Enchant Bracer - Health", "Enchant Bracer - Greater Agility", "Enchant Bracer - Superior Agility"
+local CRUSADER = "Enchant Weapon - Crusader"
+local WEAKER, OTHER_REQUEST = "LF enchanter greater agility bracer", "LF enchanter crusader"
+local SILENT, ALERTS = "stop:cannotMake", "profession:333"
+
+-- On Forever, both windows read before: "Me" knows Bracer - Health, and the saved list has two
+-- better enchants. So WEAKER is silenced until something is learned. opts: { locale, noList, names },
+-- names being another saved list of Enchanting.
+local function markSetup(opts)
+  opts = opts or {}
+  local ns, state, _, db = setup("forever", nil, opts.locale)
+  local me = db.characters[CHAR]
+  me.professions[BS].read, me.professions[ENCH].read = true, true
+  me.recipes[1] = { name = HEALTH, prof = ENCH }
+  if not opts.noList then
+    ns.RecipeCatalog.Save(ENCH, opts.names or { [1] = HEALTH, [2] = GREATER, [3] = SUPERIOR })
+    ns.RecipeCatalog.Save(BS, { [20] = "Sim Plate Belt" })
+  end
+  ns.Index.Rebuild()
+  ns.Slicer.Drain()
+  return ns, state, me
+end
+
+local function learnable(state, id, name, profession)
+  state.recipes[#state.recipes + 1] = { id = id, name = name, profession = { professionID = profession or ENCH } }
+end
+
+local function learn(recipeID, inside)
+  inInstance(inside)
+  Wow.fireEvent(EVENT, recipeID)
+  inInstance(false)
+end
+
+local function expectUnsure(me, expected, message)
+  Assert.same({ me.professions[BS].unsure == true, me.professions[ENCH].unsure == true }, { expected, expected }, message)
+end
+
+-- A better enchant is learned, and the weaker one is asked for before any window is opened.
+local function listedCases()
+  -- In an instance: the mark alone makes it alert.
+  local ns, state, me = markSetup()
+  learnable(state, 3, SUPERIOR)
+  Fixture.expect(ns, WEAKER, SILENT)
+  trapProfessionApi("a learn in an instance reached the API")
+  learn(3, true)
+  Assert.same(me.learnt, { [3] = true })
+  Assert.equal(me.recipes[3], nil)
+  Assert.equal(ns.Index.Current().cannot, nil, "dropped at once, before the new lookup is ready")
+  expectUnsure(me, false, "listed: its name is known")
+  ns.Slicer.Drain()
+  Assert.truthy(ns.Index.Current().cannot, "the new lookup is in place")
+  Fixture.expect(ns, WEAKER, ALERTS)
+  Fixture.expect(ns, "LF enchanter superior agility bracer", ALERTS)
+
+  -- Outside: stored, so its mark is cleared again.
+  ns, state, me = markSetup()
+  learnable(state, 3, SUPERIOR)
+  learn(3)
+  Assert.truthy(me.recipes[3])
+  Assert.equal(me.learnt and me.learnt[3], nil)
+  expectUnsure(me, false)
+  Assert.equal(ns.Index.Current().cannot, nil)
+  ns.Slicer.Drain()
+  Fixture.expect(ns, WEAKER, ALERTS)
+
+  -- Listed but not readable yet (no name): only the mark.
+  _, _, me = markSetup()
+  learn(3)
+  Assert.same(me.learnt, { [3] = true })
+  expectUnsure(me, false)
+end
+
+local function unlistedCases()
+  -- Neither stored nor listed: in doubt, outside after the read and in an instance at once.
+  for _, inside in ipairs({ false, true }) do
+    local ns, _, me = markSetup()
+    learn(404, inside)
+    Assert.same(me.learnt, { [404] = true })
+    expectUnsure(me, true)
+    ns.Slicer.Drain()
+    Fixture.expect(ns, WEAKER, ALERTS)
+  end
+
+  -- Not listed, but stored by the read (no list saved yet): no doubt.
+  local _, state, me = markSetup({ noList = true })
+  learnable(state, 3, SUPERIOR)
+  learn(3)
+  Assert.truthy(me.recipes[3])
+  expectUnsure(me, false)
+end
+
+local function walkWindow(ns, state, base, recipes)
+  Wow.fireEvent("TRADE_SKILL_CLOSE")
+  state.base, state.recipes = base, recipes
+  Wow.fireEvent("TRADE_SKILL_SHOW")
+  ns.Slicer.Drain()
+end
+
+local function row(id, name, learned, professionKey)
+  return { id = id, name = name, learned = learned, profession = { professionID = professionKey } }
+end
+
+local function enchants()
+  return { row(1, HEALTH, true, ENCH), row(2, GREATER, false, ENCH), row(3, SUPERIOR, true, ENCH), row(4, CRUSADER, false, ENCH) }
+end
+
+local UNLISTED_SUPERIOR = { [1] = HEALTH, [2] = GREATER, [4] = CRUSADER }
+
+-- Learned, in no list, and its name has not loaded: nothing is stored, and a name stored before is
+-- kept. One stored empty by an older version names nothing.
+local function emptyNameCases()
+  for _, stored in ipairs({ false, "", SUPERIOR }) do
+    local ns, state, me = markSetup({ names = UNLISTED_SUPERIOR })
+    me.recipes[3] = stored and { name = stored, prof = ENCH } or nil
+    learnable(state, 3, "")
+    learn(3)
+    Assert.equal(me.recipes[3] and me.recipes[3].name, stored or nil, "not overwritten")
+    expectUnsure(me, stored ~= SUPERIOR)
+    ns.Slicer.Drain()
+    Fixture.expect(ns, WEAKER, ALERTS)
+
+    walkWindow(ns, state, ENCH, enchants())
+    Assert.equal(me.professions[ENCH].unsure, nil)
+    Assert.same({ me.recipes[3].name, me.learnt }, { SUPERIOR })
+    Fixture.expect(ns, WEAKER, ALERTS, "it answers the weaker one")
+    Fixture.expect(ns, OTHER_REQUEST, SILENT, "the walk ended the doubt")
+  end
+end
+
+-- Learned with the Blacksmithing window open, which lists it. When its own lookup names no profession
+-- it is stored there on a guess, and only a list can tell that it is no enchant.
+local function guessedCases()
+  local cases = {
+    -- { what, what the lookup says, a saved list has it, doubt }
+    { "not loaded", 0, false, true },
+    { "a bare skill line", 2909, false, true },
+    { "not loaded, listed", 0, true, false },
+    { "named the window", BS, false, false },
+    { "named the other profession", ENCH, false, false },
+  }
+  for _, case in ipairs(cases) do
+    local what, professionKey, listed, doubt = unpack(case)
+    local ns, state, me = markSetup({ names = not listed and UNLISTED_SUPERIOR or nil })
+    local belt = row(20, "Sim Plate Belt", true, BS)
+    walkWindow(ns, state, BS, { belt })
+    learnable(state, 3, SUPERIOR, professionKey)
+    learn(3)
+    Assert.equal(me.recipes[3].prof, professionKey == ENCH and ENCH or BS, what)
+    expectUnsure(me, doubt, what)
+    ns.Slicer.Drain()
+    Fixture.expect(ns, WEAKER, professionKey == BS and SILENT or ALERTS, what)
+
+    walkWindow(ns, state, ENCH, enchants())
+    walkWindow(ns, state, BS, { belt })
+    expectUnsure(me, false, what .. ", both windows walked")
+    Assert.equal(me.recipes[3].prof, ENCH, what)
+    Fixture.expect(ns, WEAKER, ALERTS, what)
+    Fixture.expect(ns, OTHER_REQUEST, SILENT, what)
+  end
+end
+
+-- A recipe the game assigns to a profession Craft Alert stores nothing of leaves no doubt and no
+-- mark. One it cannot name does, and so does any in an instance, where the game is not asked.
+local function otherProfessionCases()
+  local cases = {
+    { COOKING, false, false },
+    { 129, false, false },
+    { 356, false, false },
+    { 186, false, false },
+    { 40, false, false },
+    { 0, false, true },
+    { COOKING, true, true },
+  }
+  for _, case in ipairs(cases) do
+    local profession, inside, doubt = unpack(case)
+    local ns, state, me = markSetup()
+    learnable(state, 405, "Spice Bread", profession)
+    learn(405, inside)
+    expectUnsure(me, doubt, "profession " .. profession)
+    Assert.same(me.learnt, doubt and { [405] = true } or nil, "mark, profession " .. profession)
+    ns.Slicer.Drain()
+    Fixture.expect(ns, WEAKER, doubt and ALERTS or SILENT)
+  end
+end
+
+-- A secret ID puts all in doubt. Nothing is stored under it, and no API is asked.
+local function secretCases()
+  for _, inside in ipairs({ false, true }) do
+    local ns, _, me = markSetup()
+    trapProfessionApi("a secret recipeID reached the API")
+    learn(Wow.secret(3), inside)
+    Assert.equal(me.learnt, nil)
+    expectUnsure(me, true)
+    ns.Slicer.Drain()
+    Fixture.expect(ns, WEAKER, ALERTS)
+  end
+end
+
+local function checkOffCases()
+  -- Another language: the marks are kept, no lookup is built.
+  local ns, _, me = markSetup({ locale = "deDE", noList = true })
+  learn(404)
+  Assert.same(me.learnt, { [404] = true })
+  expectUnsure(me, true)
+  ns.Slicer.Drain()
+  Assert.equal(ns.Index.Current().cannot, nil)
+
+  -- Retail: neither mark, whatever is learned.
+  local _, _, _, db = setup("retail")
+  learn(404)
+  learn(Wow.secret(1))
+  Assert.equal(db.characters[CHAR].learnt, nil)
+  expectUnsure(db.characters[CHAR], false)
 end
 
 return function()
@@ -245,4 +470,13 @@ return function()
   Assert.equal(ns.Slicer.IsRunning("read"), true, "the open after a learn in an instance reads")
   ns.Slicer.Drain()
   Assert.truthy(db.characters[CHAR].recipes[2])
+
+  -- What a learn leaves behind for the check of recipes nobody can make.
+  listedCases()
+  unlistedCases()
+  emptyNameCases()
+  guessedCases()
+  otherProfessionCases()
+  secretCases()
+  checkOffCases()
 end
