@@ -40,7 +40,8 @@ local function validDb(Defaults)
     learnt = { [9002] = true },
     recipes = { [9001] = { item = 190001, ranks = { 190001, 190002 }, name = "Belt", prof = 164, bind = 2, muted = true } },
   }
-  db.ledger["2026-10-17"] = { seen = 3, greeted = 2, replied = 1, filled = 0 }
+  db.ledger["2026-10-17"] = { seen = 3, greeted = 2, replied = 1, filled = 0, silenced = 4 }
+  db.silenced[1] = { at = 100, sender = "Cus-Realm", text = "LF crusader", test = true }
   db.recentGreeted["Cus-Realm"] = 100
   db.leads[1] = { id = 1, customer = "Cus-Realm", crafter = "Me-Realm", time = 100, message = "LF belt" }
   db.ui.toast = { point = "TOP", x = 10, y = -20 }
@@ -86,6 +87,7 @@ local function testBadTopLevelTypes()
     leads = true,
     ledger = 1,
     recentGreeted = false,
+    silenced = 4,
     ui = 7,
     catalog = 5,
   })
@@ -263,11 +265,34 @@ local function testProfessionNewestLine()
   Assert.equal(professions[185].newestLine, nil)
 end
 
+-- A row the list cannot show or age goes; the rest keeps its order.
+local function testSilencedRows()
+  local Schema = load()
+  local db = Schema.Validate({
+    silenced = {
+      { at = 10, sender = "A", text = "one", test = "yes", extra = 1 },
+      { sender = "A", text = "no time" },
+      { at = "11", sender = "A", text = "bad time" },
+      { at = 12, sender = "", text = "no name" },
+      { at = 13, sender = "A", text = 5 },
+      { at = 14, sender = "A", text = "" },
+      "junk",
+      { at = 15, sender = "B", text = "two", test = true },
+      { at = 16, sender = "B", text = "three", test = false },
+    },
+  })
+  Assert.same(db.silenced, {
+    { at = 10, sender = "A", text = "one" },
+    { at = 15, sender = "B", text = "two", test = true },
+    { at = 16, sender = "B", text = "three" },
+  })
+end
+
 local function testLedgerRecentIgnoredLeadsUi()
   local Schema = load()
   local db = Schema.Validate({
     ledger = {
-      ["2026-10-17"] = { seen = 3, greeted = "x", replied = -4, filled = 2, extra = 1 },
+      ["2026-10-17"] = { seen = 3, greeted = "x", replied = -4, filled = 2, silenced = -1, extra = 1 },
       ["yesterday"] = { seen = 1 },
       ["2026-10-16"] = "junk",
     },
@@ -282,7 +307,7 @@ local function testLedgerRecentIgnoredLeadsUi()
     },
     ui = { toast = { point = "TOP", x = 1, nested = {} }, window = 5, launcher = {}, other = {} },
   })
-  Assert.same(db.ledger, { ["2026-10-17"] = { seen = 3, greeted = 0, replied = 0, filled = 2 } })
+  Assert.same(db.ledger, { ["2026-10-17"] = { seen = 3, greeted = 0, replied = 0, filled = 2, silenced = 0 } })
   Assert.same(db.recentGreeted, { ["A-Realm"] = 100 })
   Assert.equal(db.ignored, nil, "the saved block list of an old save is dropped")
   Assert.equal(#db.leads, 2)
@@ -644,6 +669,7 @@ return function()
   testCharacterClass()
   testLinkedRealms()
   testProfessionNewestLine()
+  testSilencedRows()
   testLedgerRecentIgnoredLeadsUi()
   testListWithHoles()
   testNewerSchemaKeepsNestedUiValues()

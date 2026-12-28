@@ -76,7 +76,8 @@ local LEAD_FIELDS = {
   rank = "number",
   rankConc = "boolean",
 }
-local COUNTERS = { seen = 0, greeted = 0, replied = 0, filled = 0 }
+local COUNTERS = { seen = 0, greeted = 0, replied = 0, filled = 0, silenced = 0 }
+local SILENCED_FIELDS = { at = "number", sender = "string", text = "string", test = "boolean" }
 local UI_FRAMES = { toast = true, window = true, launcher = true }
 local DAY_PATTERN = "^%d%d%d%d%-%d%d%-%d%d$"
 
@@ -329,6 +330,16 @@ local function fixLeads(list)
   return fixList(list, fixLead) or {}
 end
 
+-- A silenced line (Core/SilencedLines.lua): the time, the sender and the text are required.
+local function fixSilenced(row)
+  if type(row) ~= "table" or not (isNumber(row.at) and isName(row.sender) and isName(row.text)) then
+    return false
+  end
+  fixShape(row, {}, SILENCED_FIELDS)
+  row.test = row.test or nil
+  return true
+end
+
 local function fixUi(ui)
   if type(ui) ~= "table" then
     return {}
@@ -385,6 +396,7 @@ function Schema.Validate(db)
   db.leads = fixLeads(db.leads)
   db.ledger = fixRecords(db.ledger, isDay, fixDay)
   db.recentGreeted = fixMap(db.recentGreeted, isName, isNumber)
+  db.silenced = fixList(db.silenced, fixSilenced) or {}
   -- Dead top-level blocks of older saves: the block list, and the chat probe's recordings.
   if not keepUnknown then
     db.ignored = nil

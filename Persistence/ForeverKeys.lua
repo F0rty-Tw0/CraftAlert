@@ -11,7 +11,7 @@ local TableKit = ns.TableKit or require("CraftAlert.Core.TableKit")
 -- realm and as "First Last" once it stopped, so one character could be saved twice and the older
 -- copy went on alerting as an alt. The key there is now the name alone (PlayerName), and Merge
 -- brings a stored db to it: the character records, each lead's customer and crafter, and
--- recentGreeted. No other saved table holds a character's name.
+-- recentGreeted. Only the silenced lines hold names too, and they never had a realm key.
 local ForeverKeys = {}
 
 local CopyMap = TableKit.CopyMap

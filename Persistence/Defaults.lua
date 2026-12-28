@@ -47,6 +47,7 @@ function Defaults.Db()
     leads = {},
     ledger = {},
     recentGreeted = {},
+    silenced = {},
     ui = {},
   }
 end
