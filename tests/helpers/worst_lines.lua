@@ -123,7 +123,35 @@ function WorstLines.shortSlot()
   return table.concat(parts, " ")
 end
 
--- → { { name, line }, ... }
+-- The enchants of the lookup (index.cannot) that nobody can make on any slot, two words or more.
+local function unmakeable(index)
+  local names = {}
+  for phrase, want in pairs(index.cannot.phrases) do
+    if type(want) == "table" and want.any and string.find(phrase, " ", 1, true) then
+      names[#names + 1] = phrase
+    end
+  end
+  table.sort(names)
+  return names
+end
+
+-- 24 words, all explained: three unmakeable enchants, then small talk. The whole check runs and says no.
+function WorstLines.cannotMake(index)
+  local names = unmakeable(index)
+  local line = "lf enchanter " .. names[1] .. " and " .. names[2] .. " or " .. names[3]
+  local talk = { "for", "me", "pls", "i", "can", "come", "to", "you", "my", "mats", "tip", "5g", "pst", "asap", "thanks" }
+  local _, spaces = string.gsub(line, " ", "")
+  return line .. " " .. table.concat(talk, " ", 1, 24 - spaces - 1)
+end
+
+-- 24 words again: one unmakeable enchant, then small talk with a sign before every word.
+function WorstLines.cannotMakeSigns(index)
+  local line = "lf enchanter " .. unmakeable(index)[1]
+  local _, spaces = string.gsub(line, " ", "")
+  return line .. string.rep("/5g", 24 - spaces - 1)
+end
+
+-- → { { name, line }, ... }; index.cannot must be set
 function WorstLines.cases(index)
   local fill = WorstLines.fill
   return {
@@ -172,6 +200,9 @@ function WorstLines.cases(index)
     { "pieces", "lf plate belt boots gloves helm chest" },
     -- 4.2: "sleeping bag" repeated, each hidden after the names
     { "sleeping_bag", fill("lf", "sleeping bag") },
+    -- after step 4: every word explained, three wants, nobody can make them
+    { "cannot_make", WorstLines.cannotMake(index) },
+    { "cannot_make_signs", WorstLines.cannotMakeSigns(index) },
   }
 end
 
