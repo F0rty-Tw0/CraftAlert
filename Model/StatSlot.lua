@@ -49,7 +49,7 @@ local statWords = StatSlot.statWords
 local nameWords = { deflection = "defense", deflect = "defense" }
 
 -- "Will def tip": behind one of these "def" is "definitely", no defense.
-local beforeDefinitely = { will = true, ill = true, ["i'll"] = true, would = true }
+local beforeDefinitely = { will = true, ill = true, ["i'll"] = true, ["we'll"] = true, would = true, id = true, ["i'd"] = true }
 
 -- Best enchant order: minor < lesser < (none) < greater < superior < major.
 local TIERS = { minor = 1, lesser = 2, greater = 4, superior = 5, major = 6 }

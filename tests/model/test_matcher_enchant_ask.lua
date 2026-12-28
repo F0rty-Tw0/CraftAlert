@@ -340,6 +340,14 @@ local function testBareArmor()
     { "LF sword, armor shield", SHIELD },
     { "LF armor shield, helm", SHIELD },
     { "LF armor to shield helm", SHIELD },
+    -- A weapon may be the slot of the next enchant, and "plate" what the wearer has on.
+    { "LF shield armor sword fiery", SHIELD },
+    { "LF fiery sword armor shield", SHIELD },
+    { "LF fiery on mace shield armor", SHIELD },
+    { "WTB shield armor plate tank", SHIELD },
+    { "LF shield armor, plate tank", SHIELD },
+    { "LF enchant sword armor shield", SHIELD },
+    { "LF sword armor shield", SHIELD }, -- a needless alert, the smaller mistake
     { "LF armor to cloak", enchant(11) },
     { "LF armor enchant to my cloak", enchant(11) },
     -- Gear, or two thoughts.
@@ -358,7 +366,6 @@ local function testBareArmor()
     { "WTB shield armor legs", "stop:nomatch" },
     { "LF helm shield armor", "stop:nomatch" },
     { "WTB tank gear armor shield", "stop:nomatch" },
-    { "LF sword armor shield", "stop:nomatch" },
     { "LF armor on, shield pls", "stop:nomatch" },
     { "LF armor to back", "stop:nomatch" },
     { "LF armor, back in 5", "stop:nomatch" },
@@ -544,6 +551,31 @@ local function testSlotList()
     { "LF 40 sp weapon, make me gloves, back in 5", GEAR },
     { "LF 40 sp weapon, make me gloves back in 5", GEAR },
     { "LF 40 sp weapon, make me gloves and bracers", GEAR },
+    -- Small words between the make word and the list, or in it.
+    { "LF 40 sp weapon, make me some gloves", GEAR },
+    { "LF 40 sp weapon, also need someone to craft me some gloves", GEAR },
+    { "LF 40 sp weapon and craft me some bracers", GEAR },
+    { "LF 40 sp weapon, also need someone to craft new gloves", GEAR },
+    { "LF 40 sp weapon, make me some gloves, back in 5", GEAR },
+    { "LF 40 sp weapon, make me some gloves back in 5", GEAR },
+    { "LF 40 sp weapon, make me gloves and my bracers", GEAR },
+    { "LF 40 sp weapon, craft gloves and a bracer", GEAR },
+    { "LF 40 sp weapon, can u craft me? gloves", BARE },
+    { "LF 40 sp weapon, craft some boots and cloak", GEAR },
+    { "LF 40 sp weapon, crafting my boots and cloak", GEAR },
+    { "LF 40 sp weapon, making some boots and cloak", GEAR },
+    { "LF 40 sp weapon, sewing boots and cloak", GEAR },
+    { "LF 40 sp weapon and cloak sewn", GEAR },
+    { "LF 40 sp weapon and cloak tailored", GEAR },
+    -- Two slots joined by "and" before the amount.
+    { "LF bracers and gloves 40sp", BARE },
+    { "LF gloves and weapon 40sp", BARE },
+    { "LF someone to make bracers and gloves 40sp", BARE },
+    { "LF bracers and gloves 40sp, back in 5", BARE },
+    { "LF bracers and gloves 40sp back in 5", BARE },
+    { "LF bracers, back and gloves 40sp", GEAR },
+    { "LF helm and bracers 40sp", GEAR },
+    { "LF cloth pants and gloves 40sp", GEAR },
     { "LF 40 sp weapon and gloves", BARE },
     { "LF 40 sp weapon and gloves, made some gold", BARE },
     { "LF 40 sp weapon, can u craft? gloves", BARE },
@@ -551,6 +583,20 @@ local function testSlotList()
     { "LF someone to make gloves + weapon 40sp", BARE }, -- one list with the slot of the ask
     { "LF someone to make bracers + gloves + weapon 40sp", BARE },
     { "LF 40 sp weapon, can u craft gloves enchant", BARE },
+    -- Also with small words or other slots before that slot.
+    { "LF someone to make gloves and 1h weapon 40sp", BARE },
+    { "LF someone to make gloves + main hand 40sp", BARE },
+    { "LF someone to make gloves + my weapon 40sp", BARE },
+    { "LF someone to make gloves and a weapon 40sp", BARE },
+    { "LF someone to make my bracers and my gloves 40sp", BARE },
+    { "LF someone to make bracers + boots + weapon 40sp", BARE },
+    { "LF someone to make gloves / boots / weapon 40sp", BARE },
+    { "LF someone to make gloves / boots / weapon 40sp, back in 5", BARE },
+    { "LF someone to make gloves / boots / weapon 40sp back in 5", BARE },
+    { "LF someone to make boots + cloak" .. string.rep(" + gloves", 4) .. " + weapon 40sp", BARE },
+    { "LF someone to make gloves, back in 5, weapon 40sp", GEAR },
+    { "LF someone to make gloves off my main, weapon 40sp", GEAR },
+    { "LF someone to make gloves and bracers for me, weapon 40sp", GEAR },
     { "LF 40 sp weapon and cloak, made some gold", BARE },
     { "LF 40 sp weapon and cloak done", BARE },
     { "LF someone to make 40 sp weapon and cloak", BARE },
@@ -558,6 +604,10 @@ local function testSlotList()
     { "LF 40 sp weapon, can u craft it? also boots and cloak", BARE },
     { "LF 40 sp weapon, can u craft? boots and cloak", BARE },
   })
+  -- The alert names every piece to be made.
+  local why = Fixture.why
+  Assert.equal(why(expect(ns, "LF 40 sp weapon, make me gloves and my bracers", GEAR)), "lf+gloves+bracers")
+  Assert.equal(why(expect(ns, "LF someone to make gloves and a cloak and weapon 40sp", GEAR)), "lf+gloves+cloak")
   expect(openWithoutEnchanter(), "LF 40 sp weapon + gloves + cloak", GEAR)
   expect(openWithoutEnchanter(), "LF 40 sp weapon and cloak", GEAR)
 end
@@ -579,6 +629,13 @@ local function testOwnBag()
     "have mats my bags full",
     "took the mats from my linen bag",
     "will tip a bag, crafter",
+    "will tip my linen bag",
+    "pay with my bag",
+    "can trade my bags",
+    "will tip with my bags, back in 5",
+    "will tip with my bags back in 5",
+    "mats inside my bags",
+    "my bags r full",
   }) do
     expect(ns, "LF 20 sp gloves, " .. talk, BARE)
   end
@@ -604,6 +661,9 @@ local function testOwnBag()
     "will pay a bag crafter",
     "will pay bag maker",
     "will pay for a bag",
+    "will pay my bag maker",
+    "5g tip, my bag",
+    "also my bags, are you on",
     "bag, full mats",
   }) do
     expect(ns, "LF 20 sp gloves, " .. want, "item:35")
@@ -632,6 +692,10 @@ local function testDeflection()
     { "WTB bracers ill def tip", GEAR },
     { "WTB bracers would def tip well", GEAR },
     { "WTB cloak will def tip", GEAR },
+    { "WTB bracers i'd def tip", GEAR },
+    { "WTB bracers id def tip", GEAR },
+    { "WTB bracers, we'll def tip", GEAR },
+    { "WTB bracers id, def pls", enchant(5) },
     { "LF def bracer, will def tip", enchant(5) },
     { "LF someone who will, def on bracers", enchant(5) },
   })

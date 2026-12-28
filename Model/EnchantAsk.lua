@@ -134,17 +134,17 @@ local levelWords = set("lvl level lv ilvl req")
 local ownBefore = set("on for to in")
 local articles = set("a an the")
 local bagWords = set("bag bags")
--- "My bags" are the customer's own only behind one of the first or before one of the second: "in my linen bag", "my
--- bags are full". Any other may be one to be made: "get my bag made", "craft me my bags".
+-- "My bags" are the customer's own only behind one of the first, before one of the second or as the pay: "in my linen
+-- bag", "my bags are full". Any other may be one to be made: "get my bag made", "craft me my bags".
 local bagHolders, bagStates = set("in on from inside"), set("is are r full")
 local bagMaterials = set("linen wool woolen silk mageweave runecloth netherweave frostweave mooncloth felcloth")
--- "Tip a bag", "pay with bags": the bag is the pay.
+-- "Tip a bag", "pay with my bags": the bag is the pay.
 local payWords = set("pay paying tip tipping trade trading give giving")
 -- "Will pay a bag crafter" is no pay in bags.
 local crafterWords = set("crafter maker tailor")
 -- "Gloves and cloak crafted", "make me some gloves and cloak": pieces to be made, no slots for an enchant.
 local madeWords, makeWords = set("made crafted sewn tailored"), set("craft crafting make making sew sewing")
-local makeLinks = set("me some a my")
+local makeLinks = set("me some a my new")
 -- Weapon kinds are gear of a smith; only "weapon" and the hand words name the slot, but see weaponKindAsk.
 local weaponNouns = Slang.weaponNouns
 local kindLinks = set("on onto to for my your")
@@ -386,12 +386,9 @@ end
 -- shield, or with a linking word before a cloak. "Armor cloak" and "cloth armor to cloak" are gear. The callers
 -- look the word at tokens[k] up in armorWords first, as most lines have none there.
 local armorWords, armorKinds = set("armor armour"), set("plate mail chain leather cloth silk")
--- Next to "armor shield" these make it a list of gear: no enchant goes on them ("armor shield helm"), or only one
--- for weapons. "Weapon" itself may be the next enchant asked for.
-local gearBeside = set("spike spikes plate gear helm helmet legs pants belt shoulders")
-for word in pairs(weaponNouns) do
-  gearBeside[word] = word ~= "weapon" and word ~= "weapons" or nil
-end
+-- Next to "armor shield" these make it a list of gear: no enchant goes on them ("armor shield helm"). A weapon may
+-- be where the next enchant goes ("shield armor sword crusader"), and "plate" may be what the wearer has on.
+local gearBeside = set("spike spikes gear helm helmet legs pants belt shoulders")
 
 -- Whether such a word touches tokens[first..last], an "armor" and its shield with nothing between.
 local function isGearList(first, last)
@@ -539,7 +536,7 @@ local function slotName(class)
 end
 
 -- Whether the word before the slot at tokens[k] leaves it a plain slot. Another word may make it an item
--- nobody here knows ("shadowy gloves 20 sp").
+-- nobody here knows ("shadowy gloves 20 sp"), and so may an "and" with no slot before it ("shadoweave and gloves").
 local function isPlainSlot(index, k)
   local before = tokens[k - 1]
   return before == nil
@@ -548,6 +545,7 @@ local function isPlainSlot(index, k)
     or index.intentSet[before]
     or index.professionWords[before] ~= nil
     or slotClass[before] ~= nil
+    or (before == "and" and slotClass[tokens[k - 2]] ~= nil)
     or BreakBefore(k)
 end
 
@@ -696,9 +694,11 @@ local function isOwnBag(k)
   local at = bagMaterials[tokens[k - 1]] and k - 2 or k - 1
   if tokens[at] == "my" then
     local isState = bagStates[after] and not (isFull and tokens[k + 2] == "mats") and not BreakBefore(k + 1)
-    return isJoined(at, k) and (isState or (bagHolders[tokens[at - 1]] and not BreakBefore(at))) or false
+    if isJoined(at, k) and (isState or (bagHolders[tokens[at - 1]] and not BreakBefore(at))) then
+      return true
+    end
   end
-  at = articles[tokens[at]] and at - 1 or at
+  at = (articles[tokens[at]] or tokens[at] == "my") and at - 1 or at
   at = tokens[at] == "with" and at - 1 or at
   return payWords[tokens[at]] ~= nil and isJoined(at, k) and not (crafterWords[after] and not BreakBefore(k + 1))
 end
@@ -748,38 +748,51 @@ local function isListWord(k)
 end
 
 -- Whether the slot at tokens[k] is a piece to be made: "cloak crafted", or a make word before the list it is on ("craft
--- gloves and cloak", "make me gloves, cloak").
+-- gloves and cloak", "make me some gloves, my cloak").
 local function isToMake(k)
   if madeWords[tokens[k + 1]] and not BreakBefore(k + 1) then
     return true
   end
   if k <= listEdge then
     local at = k - 1
-    while isListWord(at) do
+    while isListWord(at) or (makeLinks[tokens[at]] and isJoined(at, at + 1)) do
       at = at - 1
     end
-    local maker = makeLinks[tokens[at]] and at - 1 or at
-    listEdge, isMadeList = at, makeWords[tokens[maker]] ~= nil and isJoined(maker, at + 1)
+    listEdge, isMadeList = at, makeWords[tokens[at]] ~= nil and isJoined(at, at + 1)
   end
   return isMadeList
 end
 
--- Whether the next slot of the list tokens[k] is on was hidden for an ask: "make gloves + weapon 30sp" is one
--- wish, so the make word before it speaks of the enchants.
+-- Whether the next slot of the list tokens[k] is on was hidden for an ask: "make gloves + boots and my weapon 30sp" is
+-- one wish, so the make word before it speaks of the enchants. Hide goes backwards: the boots are hidden by then, and a
+-- slot still in place there is gear.
 local function leadsToAsk(k)
-  local after = tokens[tokens[k + 1] == "and" and k + 2 or k + 1]
-  return after ~= nil and slotClass[after] == nil and slotClass[lower(after)] ~= nil
+  k = k + 1
+  while tokens[k] == "and" or tokens[k] == "my" or articles[tokens[k]] do
+    k = k + 1
+  end
+  local after = tokens[k]
+  if after == nil or slotClass[after] or handSide[after] then
+    return false
+  end
+  return (slotClass[lower(after)] or handSide[lower(after)]) ~= nil
+end
+
+-- Whether the slot at tokens[k..last] is gear for its make word, no slot of an ask. The callers ask hasMaker first,
+-- as a long list has many slots and most lines no make word.
+local function isPiece(k, last)
+  return isToMake(k) and not leadsToAsk(last)
 end
 
 -- Whether the slot at tokens[k] goes on a list of slots ("30sp weapon + gloves + cloak"): right behind "and" or
--- another slot. A hand word or "back" is none, and an armor type behind it or a word of isToMake makes it gear.
+-- another slot. A hand word or "back" is none, and an armor type behind it or a make word (isPiece) makes it gear.
 local function isListed(tags, k)
   if listedCount == MAX_SLOTS or not isListWord(k - 1) then
     return false
   end
   listedCount = listedCount + 1
   local after = tokens[k + 1]
-  return not (after and tags[lower(after)] == "type" and not BreakBefore(k + 1)) and not (hasMaker and isToMake(k))
+  return not (after and tags[lower(after)] == "type" and not BreakBefore(k + 1)) and not (hasMaker and isPiece(k, k))
 end
 
 -- Whether the word at tokens[k] only says more about the asks: another slot they may be for, the kind of the
@@ -799,7 +812,7 @@ local function isDetail(tags, k, hasLead)
     class, last = slotAt(k)
   end
   if class and isAskedFor(class) then
-    return not (hasMaker and isToMake(k)) or leadsToAsk(last)
+    return not (hasMaker and isPiece(k, last))
   elseif class and isListed(tags, k) then
     return true -- first, for a long list: the looks around the slot below cost more
   elseif (tags[token] == "slot" or bagWords[token]) and isOwnThing(tags, k) then
