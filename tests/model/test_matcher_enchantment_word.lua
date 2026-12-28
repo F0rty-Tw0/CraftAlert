@@ -1,3 +1,4 @@
+local Assert = require("tests.helpers.assert")
 local Wow = require("tests.helpers.wow")
 local Fixture = require("tests.helpers.matcher_fixture")
 
@@ -90,6 +91,7 @@ local function testBags()
     { "LF bag for enchantment got own mats, back in 5", BIG_BAG },
     { "LF bag for enchantment have mats back in 5", BIG_BAG },
     { "LF bag for enchantment x2", BIG_BAG },
+    { "LF bag for enchantment stuff", BIG_BAG },
     { "LF enchantment bag, back in 5", BIG_BAG },
     { "LF enchantment bag back in 5", BIG_BAG },
     { "LF tailor for enchantment bag", BIG_BAG },
@@ -144,6 +146,11 @@ local function testEnchantingBag()
     { "LF enchanting mats bag", BAGS },
     { "WTB bag for enchanting mats", BAGS },
     { "WTB bag for enchanting", BAGS },
+    { "LF bag for enchanting stuff", BAGS },
+    { "LF bag for my enchanting stuff", BAGS },
+    { "LF bag for enchanting supplies", BAGS },
+    { "LF bag for enchanting supplies, back in 5", BAGS },
+    { "LF bag for enchanting supplies back in 5", BAGS },
     { "LF bag of enchanting", BAGS },
     { "LF tailor for enchanting bag", BAGS },
     -- The work is wanted, with a bag beside it.
@@ -157,6 +164,12 @@ local function testEnchantingBag()
     { "LF bag for enchanting back in 5", LEAD },
     { "LF enchanter for enchanting bag", LEAD },
     { "LF someone enchanting, have bag of mats", LEAD },
+    { "LF enchanting stuff", LEAD },
+    { "LF enchanting stuff bag", LEAD },
+    { "LF bag, enchanting stuff too", LEAD },
+    { "LF bag for enchanting my weapon", LEAD },
+    { "LF bag for enchanting 2 bracers", LEAD },
+    { "LF enchanter, have bag of stuff for enchanting", LEAD },
   })
 end
 
@@ -180,7 +193,23 @@ local function testBagBesideGear()
     expect(ns, line, BAGS, nil, "Player-1-W")
     expect(ns, line, BAGS)
   end
-  expect(ns, "LF blacksmith for plate gloves and enchanting bag", "stop:nomatch") -- another crafter is asked for
+  -- So it is beside a crafter who is not here. One who is here answers first.
+  for _, line in ipairs({
+    "LF alchemist and enchanting bag",
+    "LF alchemist and enchantment bag",
+    "LF blacksmith, also need an enchanting bag",
+    "LF alch for flasks, also enchanting bag, back in 5",
+    "LF alch for flasks, also enchanting bag back in 5",
+    "LF alchemist and runecloth bag for enchanting",
+    "LF blacksmith for plate gloves and enchanting bag",
+  }) do
+    expect(ns, line, BAGS)
+  end
+  expect(ns, "LF alchemist, enchanter and enchanting bag", LEAD)
+  expect(ns, "LF alchemist and bag", "stop:nomatch") -- the bag's name says nothing of its own
+  local result = expect(ns, "LF alchemist for flask, WTB enchanting bag", BAGS)
+  Assert.equal(Fixture.why(result), "lf+bag")
+  expect(load(true), "LF alchemist and enchanting bag", "stop:nomatch")
   expect(load(true), "LF enchanting bag and robe", "stop:nomatch") -- no tailor here
 end
 

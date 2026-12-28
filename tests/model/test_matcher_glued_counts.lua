@@ -19,6 +19,9 @@ local items = {
   [8] = { "INVTYPE_BODY", 4, 0 },
   [9] = { "INVTYPE_FEET", 4, 1 },
   [10] = { "INVTYPE_CLOAK", 4, 1 },
+  [12] = { "INVTYPE_BODY", 4, 0 },
+  [13] = { "INVTYPE_CHEST", 4, 1 },
+  [14] = { "INVTYPE_CLOAK", 4, 1 },
 }
 
 local function load()
@@ -41,6 +44,9 @@ local function load()
     [8] = { item = 8, name = "White Linen Shirt", prof = TAILOR, muted = true },
     [9] = { item = 9, name = "Silk Boots", prof = TAILOR },
     [10] = { item = 10, name = "Runecloth Cloak", prof = TAILOR },
+    [12] = { item = 12, name = "Blue Linen Shirt", prof = TAILOR, muted = true },
+    [13] = { item = 13, name = "Blue Linen Vest", prof = TAILOR },
+    [14] = { item = 14, name = "Blue Linen Cloak", prof = TAILOR },
   })
   db.characters["Ench-Realm"] = Fixture.character({ ENCH }, {
     [11] = { name = "Enchant Bracer - Lesser Deflection", prof = ENCH },
@@ -105,12 +111,21 @@ local function testMutedRecipe()
     "LF white linen shirtx2",
     "LF white linen shirt5g, back in 5",
     "LF white linen shirtx2 back in 5",
+    -- "Blue linen" alone fits two other recipes.
+    "need blue linen shirt",
+    "need blue linen shirtx3",
+    "LF blue linen shirt5g",
+    "LF blue linen shirt5g, back in 5",
+    "LF blue linen shirtx3 back in 5",
   })
   expect(ns, "LF white linen shirtx2 and white linen robe", "item:7")
   expect(ns, "LF white linen shirtx2 and silk boots", "item:9")
   expect(ns, "LF white linen shirtx2 and bracers", GEAR)
   expect(ns, "LF tailor white linen shirtx2", GEAR)
   expect(ns, "LF enchanter for white linen shirtx2", LEAD)
+  expect(ns, "LF tailor blue linen shirtx3", GEAR)
+  expect(ns, "need blue linen shirtx3 and gloves", GEAR)
+  expect(ns, "LF blue linen shirtx3 and blue linen vestx2", "item:13")
 end
 
 return function()

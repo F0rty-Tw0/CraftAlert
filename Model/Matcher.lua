@@ -704,16 +704,17 @@ local function matchEnchantmentBag()
 end
 
 -- After step 4.6: "enchanting bag and robe". The bag's name asks for no enchanter, and no recipe is both a bag and
--- a robe, so nothing else answers such a line. Any bag may do.
+-- a robe, so nothing else answers such a line. Nor does "alchemist and enchanting bag" when no alchemist is here.
+-- Any bag may do.
 local function matchBagBesideGear()
   local at, info = PhraseMatch.bagAt, index.wordInfo.bag
-  if at == nil or info == nil or PhraseMatch.IsForeign(info.entries, at, at) then
+  if at == nil or info == nil then
     return false
   end
   if not Candidates.DecideWord(intentToken, info, NO_RECORDS, 0) then
     return false
   end
-  Candidates.Why(tokens[at])
+  Candidates.Why("bag")
   return true
 end
 
@@ -947,8 +948,8 @@ local MAX_LEAD_TOKENS, MAX_ITEM_TOKENS = 14, 12
 -- Step 4, and once more without the counts and prices glued to words ("Fiery Weaponx3", "bracers5g"). The word
 -- before a count may be one intentStop has not seen. What the uncut line gave counts first. Only a recipe beats
 -- it ("heavy woolen cloakx2 and gloves" reads as the gloves before the cut), a lead for another profession than
--- its own ("gloves enchantx2" asks the enchanter), or, when it named a recipe, a name the player does not listen
--- to ("white linen shirtx2" is no robe). Else the line is read a third time, since the reads share one result.
+-- its own ("gloves enchantx2" asks the enchanter), or a name the player does not listen to ("white linen shirtx2"
+-- is no robe). Else the line is read a third time, since the reads share one result.
 -- CutAmounts bounds the length of a line read twice, the two limits that of one read three times: finding
 -- recipes by name costs the most.
 local function matchLine()
@@ -962,7 +963,7 @@ local function matchLine()
   hasNonGear, hasFiery, hasEnchantment = true, true, true
   showHidden()
   local isCutMatch = matchTokens()
-  if not isMatch or (wasItem and PhraseMatch.OnlyBlocked()) then
+  if not isMatch or PhraseMatch.OnlyBlocked() then
     return isCutMatch
   elseif isCutMatch and (result.kind == "item" or (leadProf and result.prof ~= leadProf)) then
     return true

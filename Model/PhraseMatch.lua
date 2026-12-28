@@ -249,7 +249,10 @@ local function endsBagWish(i)
   while matsLeads[tokens[k]] do
     k = k + 1
   end
-  return (matsWords[tokens[k]] and not anyBreak(i, k)) or find(after, "^%d+g$") ~= nil or find(after, "^x%d%d?$") ~= nil
+  local what = tokens[k]
+  -- "Stuff" and "supplies" are no matsWords, which also name a bag from before it ("enchanting mats bag").
+  local isMats = matsWords[what] or what == "stuff" or what == "supplies"
+  return (isMats and not anyBreak(i, k)) or find(after, "^%d+g$") ~= nil or find(after, "^x%d%d?$") ~= nil
 end
 
 local function isOfBag(i)
