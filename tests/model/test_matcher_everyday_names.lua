@@ -67,6 +67,19 @@ local function testEverydayNeighbours()
     "LF chest starts mats ready",
     "LF chest starts 5g",
     "LF chest starts pls, back in 5",
+    "LF chest starts tip 5g",
+    "LF chest starts tipping 5g",
+    "LF chest starts got mats",
+    "LF chest starts with my mats",
+    "LF chest starts my mats",
+    "LF chest starts 50s",
+    "LF chest starts for my warrior",
+    "LF chest starts asap",
+    "LF chest starts ty",
+    "LF chest starts thx, back in 5",
+    "LF chest stays thx back in 5",
+    "LF chest state i have mats",
+    "LF chest state have mats",
   }) do
     expect(ns, line, "item:enchant chest - stats")
   end
@@ -83,8 +96,22 @@ local function testEverydayNeighbours()
     "LF enchanter, starts on, chest",
     "LF enchanter status on chest",
     "LF enchanter will spend 5g on boots", -- not a typo of "speed" there
+    "LF enchanter chest state mats",
   }) do
     expect(ns, line, "profession:" .. ENCH)
+  end
+  -- "State mats" asks which mats are needed.
+  for _, line in ipairs({
+    "LF plate chest state mats and price",
+    "LF someone to make mail chest state mats please",
+    "LF someone to craft chest state my mats",
+    "LF plate chest state will pay",
+    "LF chest state for tailor",
+    "LF chest starts now",
+    "LF chest starts in 5",
+    "LF chest starts back in 5",
+  }) do
+    expect(ns, line, "stop:nomatch")
   end
 end
 

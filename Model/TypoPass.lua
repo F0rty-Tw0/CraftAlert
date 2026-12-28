@@ -153,11 +153,24 @@ end
 
 -- "+4 starts on chest", "chest all starts": whether an everyday word at tokens[i] is "stats" after all, by the chest
 -- beside it. Not across punctuation, and behind the chest only where the thought ends or a profession, a price or
--- one of behindStats follows: "for chest state your price", "chest starts now". Only the chest, as "spend" beside
--- boots is no "speed".
+-- one of behindStats follows: "for chest state your price", "chest starts now". More words may follow "starts" and
+-- "stays" (behindStarts), as "chest state mats" asks which mats to bring. Only the chest, as "spend" beside boots is
+-- no "speed".
 local statsTypos = { state = true, starts = true, stays = true }
 local chestLinks = { to = true, on = true, onto = true, my = true, ["for"] = true, the = true, a = true }
-local behindStats = { pls = true, plz = true, please = true, pst = true, have = true, i = true, mats = true }
+local behindStats = { pls = true, plz = true, please = true, pst = true, have = true, i = true }
+local behindStarts = {
+  mats = true,
+  got = true,
+  with = true,
+  my = true,
+  ["for"] = true,
+  tip = true,
+  tipping = true,
+  asap = true,
+  thx = true,
+  ty = true,
+}
 local MAX_LINKS = 3
 
 local function isChestStats(tokens, i, count)
@@ -167,7 +180,12 @@ local function isChestStats(tokens, i, count)
   local slot = tokens[i - 1] == "all" and not BreakBefore(i) and i - 2 or i - 1
   if tokens[slot] == "chest" and not BreakBefore(slot + 1) then
     local after = tokens[i + 1]
-    return i == count or behindStats[after] or BreakBefore(i + 1) or find(after, "^%d+g$") ~= nil or ProfessionKeyFor(after, false) ~= nil
+    return i == count
+      or behindStats[after]
+      or (behindStarts[after] and tokens[i] ~= "state")
+      or BreakBefore(i + 1)
+      or find(after, "^%d+[gs]$") ~= nil
+      or ProfessionKeyFor(after, false) ~= nil
   end
   local k = i + 1
   while chestLinks[tokens[k]] and k <= i + MAX_LINKS do
