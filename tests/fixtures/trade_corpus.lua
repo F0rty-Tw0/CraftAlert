@@ -586,7 +586,7 @@ return {
   { text = "DPS LF group", expect = "silent", stop = "nomatch", src = "forever", note = "no step 4 match" },
   { text = "LF Healer RFC then gtg", expect = "silent", stop = "nomatch", src = "forever", note = "no step 4 match" },
   { text = "LF1M RFC, need a Healer.", expect = "silent", stop = "nomatch", src = "forever", note = "no step 4 match" },
-  { text = "LFM Premade BGs, be geared need 4 healers", expect = "silent", stop = "nomatch", src = "forever", note = "no step 4 match" },
+  { text = "LFM Premade BGs, be geared need 4 healers", expect = "silent", stop = "intent", src = "forever", note = "asks for players" },
   {
     text = "Any ROL groups?",
     expect = "silent",

@@ -27,7 +27,7 @@ local Matcher = {}
 
 local find = string.find
 local byte = string.byte
-local type = type
+local type, tonumber = type, tonumber
 local issecretvalue = FlavorCompat.issecretvalue
 local Normalize = PlayerName.Normalize
 local Scan, Tokenize = Tokenizer.Scan, Tokenizer.Tokenize
@@ -89,17 +89,93 @@ local function whisperMe(lower)
   return false
 end
 
+-- Whether the line reads like a customer who offers a crafter skill points: a question, or mats that
+-- are not "your mats". A crafter's ad names materials too ("don't wanna waste materials"), so that word
+-- needs a "have". nil until the first ask, so a line of many "need to skill up" is searched once.
+local isOffer = nil
+
+local function offersSkillUp(lower)
+  if isOffer == nil then
+    local namesMats = find(lower, "mats", 1, true) or (find(lower, "materials", 1, true) and find(lower, "have", 1, true))
+    local hasOwnMats = namesMats ~= nil and not find(lower, "your", 1, true)
+    isOffer = hasOwnMats or find(lower, "?", 1, true) ~= nil
+  end
+
+  return isOffer
+end
+
+-- The words between a crafter and their own "need". After any other word it may be the reader's: "if
+-- you need to skill up", "enchanters that need to skill up".
+local ownNeed = { i = true, just = true, still = true, really = true }
+
+-- "Need to skill up!!!": whether the "need" at tokens[i] is a crafter's, who offers work for skill
+-- points. Not across punctuation ("i need to, skill up ..."); a hyphen joins "skill-up".
+local function needsSkillUp(i, lower)
+  if tokens[i] ~= "need" or tokens[i + 1] ~= "to" then
+    return false
+  end
+  local isTwoWords = tokens[i + 2] == "skill" and tokens[i + 3] == "up" and not BreakBefore(i + 3, true)
+  if not isTwoWords and tokens[i + 2] ~= "skillup" then
+    return false
+  elseif BreakBefore(i + 1) or BreakBefore(i + 2) then
+    return false
+  end
+  local isOwn = i == 1 or ownNeed[tokens[i - 1]] or BreakBefore(i)
+  return isOwn and not offersSkillUp(lower)
+end
+
+-- "Need 3 tanks 3 healers", "looking for healers": whether the intent word at tokens[i] asks for
+-- players of a raid, whose loot rules may name a bag. One role without a number says too little: "LF
+-- tank enchants". A high number is an amount: "55 heals on weapon". Not across punctuation.
+local MAX_PLAYERS = 10
+local roles = { tank = true, tanks = true, healer = true, healers = true, heals = true, dps = true, rdps = true, mdps = true }
+local pluralRoles = { tanks = true, healers = true }
+
+local function asksForPlayers(i)
+  local at = tokens[i + 1] == "for" and i + 2 or i + 1
+  local number = tonumber(tokens[at])
+  local hasNumber = number ~= nil and number <= MAX_PLAYERS
+  local last = hasNumber and at + 1 or at
+  if not (hasNumber and roles or pluralRoles)[tokens[last]] then
+    return false
+  end
+  for k = i + 1, last do
+    if BreakBefore(k) then
+      return false
+    end
+  end
+
+  return true
+end
+
+-- Whether the line names a profession or a craft. Then a request for players is one for a crafter as
+-- well: "LF 2 dps and an enchanter for mongoose".
+local function namesCraft()
+  for i = 1, tokenCount do
+    local token = tokens[i]
+    if index.professionWords[token] or WordGroups.cueWords[token] then
+      return true
+    end
+  end
+
+  return false
+end
+
 -- Step 3: an intent token, then no blocker token and no ad shape. "/w me" is an ad shape
 -- unless a buyer's word asks (user ruling 2026-10-24: "lfc [item] /w me" is a request).
 local function intentStop(lower)
   local intentSet, blockerSet = index.intentSet, index.blockerSet
   local blocked, crafting, pst, ad, canCraft, buyer = false, false, false, false, false, false
-  local intent = nil
-  hasHours, hasSleepingBag = false, false
+  local intent, playersIntent = nil, nil
+  hasHours, hasSleepingBag, isOffer = false, false, nil
   for i = 1, tokenCount do
     local token = tokens[i]
-    if intent == nil and intentSet[token] then
-      intent = token
+    if intent == nil and intentSet[token] and not needsSkillUp(i, lower) then
+      if asksForPlayers(i) then
+        playersIntent = playersIntent or token
+      else
+        intent = token
+      end
     end
     buyer = buyer or buyerWords[token] == true
     if blockerSet[token] then
@@ -120,6 +196,9 @@ local function intentStop(lower)
         ad = true -- "Enchanter LF work /w me" (user ruling 2026-10-24); "LF work order" is a buyer
       end
     end
+  end
+  if intent == nil and playersIntent and namesCraft() then
+    intent = playersIntent
   end
   intentToken = intent
   if intentToken == nil then

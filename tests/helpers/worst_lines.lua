@@ -187,6 +187,9 @@ function WorstLines.cases(index)
     { "buyer_legs", fill("wtb", "legs wtb") },
     -- 4.4: "off-hand" repeated, each hand read through Slang.HandWord (BreakBefore with a hyphen)
     { "off_hand", fill("lf", "off-hand") },
+    -- step 3: every "need" is asked whether it wants skill points or players
+    { "skill_up", fill("a", "need to skill-up") },
+    { "raid_roles", fill("a", "need 3 tanks") },
     -- step 3: every "2h" is asked whether it is a time
     { "for_2h", fill("lf", "for 2h") },
     { "hours", fill("lf", "1h 2h") },

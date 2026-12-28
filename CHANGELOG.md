@@ -12,6 +12,8 @@ Player-friendly release notes for Craft Alert.
 - Fixed: "LF bags for my bs alt" no longer alerts blacksmiths. The customer's own character is not the crafter they want.
 - Fixed: asking for a rank you do not know no longer offers another one: "Superior Deflect bracer" offered Minor Deflect.
 - Fixed: "any sleeping bag service?" no longer alerts tailors.
+- Fixed: "need to skill up" in a crafter's ad no longer counts as a request. An ad with another request word, such as "any" or "looking", still alerts.
+- Fixed: raid ads such as "Need 3 tanks 3 healers" no longer alert because of an item in their loot rules, such as "1 bag HR".
 - A request for two armor pieces, such as "LFC plate boots helm", now alerts when you can craft at least one of them.
 - "LF bags", "LF cloaks", "LFC plate wrists" and other plurals now alert like the single word does.
 - Fixed: greeting one of a customer's requests no longer marks their newest request greeted too.
