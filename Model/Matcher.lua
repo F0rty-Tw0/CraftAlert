@@ -15,6 +15,7 @@ local TypoPass = ns.TypoPass or require("CraftAlert.Model.TypoPass")
 local Candidates = ns.MatchCandidates or require("CraftAlert.Model.MatchCandidates")
 local WordGroups = ns.WordGroups or require("CraftAlert.Model.WordGroups")
 local CannotMake = ns.CannotMake or require("CraftAlert.Model.CannotMake")
+local Talk = ns.CannotMakeTalk or require("CraftAlert.Model.CannotMakeTalk")
 
 -- Hot path, spec §6.3 steps 1-4: gate, prefilter + tokenize, intent, match. Reads only the
 -- index (never CraftAlertDB or settings), calls no Blizzard API but issecretvalue (except one
@@ -437,6 +438,18 @@ local lfFillerWords = { a = true, any = true, some = true }
 -- and for ("LF crafter 2 make", "LF crafter 4 my alt").
 local namingWords = { ["for"] = true, to = true, who = true, that = true, ["2"] = true, ["4"] = true }
 
+-- Whether the word after the "crafter" at tokens[at] names what the customer wants: a naming word with
+-- no break before it, or one that is no small talk, also when nothing here knows it ("LF crafter torch
+-- of light"). Everyday slot words are read by WordGroups.NamedWant.
+local function namesWant(at)
+  local word = tokens[at + 1]
+  if word == nil or (namingWords[word] and not BreakBefore(at + 1)) then
+    return word ~= nil
+  end
+
+  return not (everydaySlot[word] or Talk.AsksNothing(index, at + 1))
+end
+
 -- The index of a "crafter" token right after an "lf" one (one lfFillerWords word between at
 -- most), with nothing but spaces between, else nil. BreakBefore, a string search, is asked only
 -- once the words fit.
@@ -453,8 +466,8 @@ local function lfCrafterAt()
 end
 
 -- Step 4.7, only after steps 4.1-4.6 found nothing: "LF crafter" naming no want (no item link,
--- step 4.2 hit, profession word, word step 4.4 knows anywhere in the line, or for / to / who /
--- that / 2 / 4 right after "crafter") is a profession lead for the sender's armor type, behind the
+-- step 4.2 hit, profession word, word step 4.4 knows anywhere in the line, and no word right after "crafter" that
+-- names something: namesWant) is a profession lead for the sender's armor type, behind the
 -- profession-word setting (user ruling 2026-10-28: the armor guess is for a bare line only).
 -- Step 4.4 counted no word on such a line, so it never asked the class: the class lookup here is
 -- still the line's only one. The profession is looked up in index.professionWords, so one no
@@ -467,7 +480,7 @@ local function matchLfCrafter(hasSet)
     return false
   end
   local at = lfCrafterAt()
-  if at == nil or Tokenizer.itemCount > 0 or (namingWords[tokens[at + 1]] and not BreakBefore(at + 1)) then
+  if at == nil or Tokenizer.itemCount > 0 or namesWant(at) then
     return false
   end
   if WordGroups.NamedWant(index, tokens, tokenCount) or phraseHit(hasSet) then
