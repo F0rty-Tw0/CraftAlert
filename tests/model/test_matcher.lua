@@ -15,6 +15,10 @@ local function testRequiredLines()
   local ns = Fixture.load()
   fixture(ns)
   expect(ns, "lf fiery weapon", "item:enchant weapon - fiery weapon")
+  for _, short in ipairs({ "weap", "wep", "wpn" }) do
+    expect(ns, "lf fiery " .. short, "item:enchant weapon - fiery weapon")
+    expect(ns, "lf enchant " .. short, "profession:" .. ENCH, "no recipe's short name")
+  end
   local result = expect(ns, "lf lion heart", "item:lionheart helm")
   Assert.equal(why(result), "lf+lion+heart")
   expect(ns, "lf enchant mangoose pls", "item:enchant weapon - mongoose")

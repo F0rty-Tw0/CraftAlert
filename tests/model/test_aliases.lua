@@ -42,6 +42,9 @@ local function testAliasKinds()
     ["green iron boots"] = true,
     -- aliases
     ["fiery weapon"] = false, -- a (and b: the last two words)
+    ["fiery wep"] = false, -- b, as chat shortens it
+    ["fiery weap"] = false,
+    ["fiery wpn"] = false,
     ["fiery"] = false, -- c
     ["mongoose"] = false, -- a and c, one record
     ["weapon mongoose"] = false, -- b
