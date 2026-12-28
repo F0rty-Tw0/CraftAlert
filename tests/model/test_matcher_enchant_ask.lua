@@ -55,6 +55,8 @@ local ROWS = {
     "Permanently enchant a melee weapon so that often when attacking in melee it heals for 100 and increases Strength by 100 for 15 sec.",
     true,
   },
+  { 21, ENCH, "Enchant Weapon - Agility", "Permanently enchant a melee weapon to increase agility by 15.", true },
+  { 22, ENCH, "Enchant 2H Weapon - Agility", "Permanently enchant a two-handed melee weapon to increase agility by 25.", true },
   { 31, TAILOR, "Runed Wraps", false, true },
   { 32, TAILOR, "Woven Mitts", false, true },
   { 33, TAILOR, "Woven Drape", false, true },
@@ -77,13 +79,15 @@ local ITEMS = {
   [38] = { "INVTYPE_CLOAK", 4, 1 },
   [39] = { "INVTYPE_ROBE", 4, 1 },
 }
+-- Two one-handed swords for a smith (testWeaponKinds).
+local SWORDS = { [41] = { "INVTYPE_WEAPON", 2, 7 }, [42] = { "INVTYPE_WEAPON", 2, 7 } }
 
 -- → ns, index. change(crafter, db) edits the saved data before the build.
 local function open(change)
   local ns, db = Book.load(ROWS)
   Wow.stub("C_Item", {
     GetItemInfoInstant = function(itemID)
-      local item = ITEMS[itemID]
+      local item = ITEMS[itemID] or SWORDS[itemID]
       if item then
         return itemID, "type", "subtype", item[1], 0, item[2], item[3]
       end
@@ -97,6 +101,15 @@ local function open(change)
     change(crafter, db)
   end
   return ns, Book.start(ns, db)
+end
+
+local function openWithoutEnchanter()
+  return open(function(crafter)
+    crafter.professions[ENCH] = nil
+    for id = 1, 22 do
+      crafter.recipes[id] = nil
+    end
+  end)
 end
 
 local function enchant(id)
@@ -135,6 +148,12 @@ local function testKnownAmount()
     { "LF 3 all res cloak", enchant(15) },
     { "LF 4mp5 bracer", enchant(4) },
     { "LF mp5 bracer", enchant(4) },
+    { "LF 16+ sp bracer", enchant(1) }, -- "or more"
+    { "LF 16+ spell power bracer", enchant(1) },
+    { "LF bracer 16+ sp", enchant(1) },
+    { "LF 16 / sp bracer", GEAR }, -- any other sign parts the two
+    { "LF 15 agil weapon", enchant(21) },
+    { "LF 25agil 2h", enchant(22) },
   })
   local result = expect(ns, "LF 16 spell power bracer pls", enchant(1))
   Assert.equal(result and result.prof, ENCH)
@@ -156,6 +175,302 @@ local function testExactFirst()
     { "LF 5 int bracer, 60 armor cloak", enchant(6) },
     { "LF 80 sp weapon, 60 armor cloak", enchant(11) }, -- the ask somebody can fill
   })
+end
+
+-- "Spellpower" is the short name of Bracer - Greater Spellpower, but beside an amount and a slot it only
+-- says the stat.
+local function testShortNameInAsk()
+  local ns = open()
+  expectRows(ns, {
+    { "LF 65 spellpower 2h", enchant(8) },
+    { "LF 65 spellpower weapon", enchant(8) },
+    { "LF 20 spellpower gloves", BARE },
+    { "LF 20 spellpower gloves and bag", "item:35" },
+    { "LF 16 spellpower bracer", enchant(1) },
+    { "LF spellpower bracer", enchant(1) },
+    { "LF spellpower, 65 sp 2h", enchant(1) }, -- a name of its own
+    { "LF 65 spellpower, 2h", enchant(1) },
+    { "LF runed bag, 65 spellpower 2h", enchant(8) }, -- Runed Wraps are no bag, so that name is dropped
+    { "LF 65 spellpower 2h back in 5", enchant(8) },
+    { "LF 65 spellpower 2h, back in 5", enchant(8) },
+  })
+  ns = open(function(_, db)
+    db.settings.professionWordAlerts = false
+  end)
+  expect(ns, "LF 20 spellpower gloves", enchant(1), "nothing answers the ask, so the name counts")
+end
+
+-- A rank word rules the exact enchant out, but the line still asks for an enchant.
+local function testRefusedRank()
+  local ns = open()
+  expectRows(ns, {
+    { "LF superior 16 sp bracer", BARE },
+    { "LF 60 armor cloak superior", BARE },
+    { "LF superior 65 sp 2h", BARE },
+    { "LF greater 16 sp bracer", enchant(1) },
+    { "LF tailor superior 16 sp bracer", GEAR },
+    { "LF superior 16 sp bracer and bag", "item:35" },
+  })
+end
+
+-- The setting "Profession-word alerts" also covers a lead for the enchanter without a recipe.
+local function testProfessionWordsOff()
+  local ns = open(function(_, db)
+    db.settings.professionWordAlerts = false
+  end)
+  expectRows(ns, {
+    { "LF 20 sp gloves", "stop:nomatch" },
+    { "LF superior 16 sp bracer", "stop:nomatch" },
+    { "LF 8 sp bracer", enchant(1) },
+    { "LF 16 sp bracer", enchant(1) },
+    { "LF 20 sp gloves and bag", "item:35" },
+    { "LF 20 sp gloves and 8 sp bracer", enchant(1) }, -- the best known one of either ask
+    { "LF 8 sp bracer and 20 sp gloves", enchant(1) },
+  })
+end
+
+-- An enchant nobody gives exactly leaves the rest of the line to whoever can make it.
+local function testSecondWant()
+  local rows = {
+    { "LF 30sp weapon and bag", "item:35" },
+    { "LF 30sp weapon, bag", "item:35" },
+    { "LF bag and 30sp weapon", "item:35" },
+    { "LF 20 sp gloves and a 16 slot bag", "item:35" },
+    { "LF 8 sp bracer and bag", "item:35" },
+    { "LF 70 armor cloak and robe", GEAR },
+    { "LF 20 sp gloves and cloth bracers", GEAR },
+    { "LF 20 sp gloves cloth, 100 mana chest", GEAR },
+    { "LF 20 sp gloves, also LF tailor", GEAR },
+  }
+  local ns = open()
+  expectRows(ns, rows)
+  expectRows(ns, {
+    { "LF 16 sp bracer and bag", enchant(1) }, -- the exact enchant wins
+    { "LF 80 sp weapon, 60 armor cloak and bag", enchant(11) },
+    { "LF 20 sp gloves and bracer", BARE }, -- spell power for both
+    { "LF 20 sp gloves, 100 mana chest", BARE },
+    { "LF 20 sp gloves for my tailor", BARE },
+    { "LF 20 sp gloves for my cloth alt", BARE }, -- the wearer
+    { "LF 20 sp gloves, cloth wearer here", BARE },
+    { "LF 20 sp gloves, back in 5", BARE },
+    { "LF 20 sp gloves back in 5", BARE },
+    { "LF 20 sp gloves, hand over mats", BARE },
+    { "LF 20 sp gloves hand over mats", BARE },
+    { "LF 20 sp gloves and head enchant", BARE },
+    { "LF 30sp weapon", "stop:cannotMake" },
+    { "LF 70 armor cloak", "stop:cannotMake" },
+  })
+  ns = openWithoutEnchanter()
+  expectRows(ns, rows)
+  expectRows(ns, {
+    { "LF 16 sp bracer and bag", "item:35" },
+    { "LF 20 sp gloves", "stop:nomatch" },
+    { "LF 20 sp gloves for my cloth alt", "stop:nomatch" },
+  })
+end
+
+-- A stat that needs no amount: any known enchant of that stat and slot is the one asked for, whatever else
+-- the line wants.
+local function testBareStatBesideGear()
+  local ns = open(function(crafter)
+    for id = 16, 18 do
+      crafter.recipes[id] = { name = ROWS[id][3], prof = ENCH }
+    end
+  end)
+  expectRows(ns, {
+    { "LF mp5 bracers and bag", enchant(4) },
+    { "LF bag and mp5 bracer", enchant(4) },
+    { "WTB mp5 bracer, also a robe", enchant(4) },
+    { "LF dodge cloak", enchant(16) },
+    { "LF dodge cloak and bag", enchant(16) },
+    { "LF stealth cloak, robe", enchant(17) },
+    { "LF subtlety cloak", enchant(18) },
+    { "LF subtlety cloak and bag", enchant(18) },
+    { "WTB bag, subtlety cloak", enchant(18) },
+    { "LF 2% threat cloak and bag", enchant(18) }, -- the text of Subtlety speaks of threat
+    { "LF bracer, mp5", GEAR },
+    { "LF shadowy bracer mp5", GEAR }, -- may be an item nobody here knows
+  })
+  ns = open()
+  expectRows(ns, {
+    { "LF dodge cloak and bag", "item:35" }, -- nobody knows it
+    { "LF subtlety cloak, bag", "item:35" },
+  })
+end
+
+-- While nobody can tell what the known enchants give, one of them may be the one asked for: the enchanter
+-- keeps the line, also with "Profession-word alerts" off.
+local function testUnknownAmounts()
+  local function noList(_, db)
+    db.catalog[ENCH].build = "an older build"
+  end
+  local function noTexts(_, db)
+    db.catalog[ENCH].texts = {}
+  end
+  local function noLookup() end
+  for _, change in ipairs({ noList, noTexts, noLookup }) do
+    for _, isOn in ipairs({ true, false }) do
+      local ns, index = open(function(crafter, db)
+        change(crafter, db)
+        db.settings.professionWordAlerts = isOn
+      end)
+      if change == noLookup then
+        index.cannot = nil
+      end
+      expectRows(ns, {
+        { "LF 16 sp bracer", BARE },
+        { "LF 16 sp bracer and bag", BARE },
+        { "LF 60 armor cloak, bag", BARE },
+        { "LF mp5 bracer and bag", BARE },
+        { "LF 16 spellpower bracer", enchant(1) }, -- its short name
+        { "LF 16 spellpower bracer and bag", enchant(1) },
+      })
+    end
+  end
+  -- One text missing is a doubt about its slot only.
+  local ns = open(function(_, db)
+    db.catalog[ENCH].texts[1] = nil
+    db.settings.professionWordAlerts = false
+  end)
+  expectRows(ns, {
+    { "LF 16 sp bracer and bag", BARE },
+    { "LF 20 sp gloves, 16 sp bracer and bag", BARE },
+    { "LF 20 sp gloves and bag", "item:35" },
+    { "LF 20 sp gloves", "stop:nomatch" },
+  })
+  local other, index = openWithoutEnchanter()
+  index.cannot = nil
+  expectRows(other, {
+    { "LF 16 sp bracer and bag", "item:35" },
+    { "LF 16 sp bracer", "stop:nomatch" },
+  })
+end
+
+-- A slot with a stat it has enchants for is a second enchant, not gear, when an enchanter can answer.
+local function testSecondEnchant()
+  local ns = open()
+  expectRows(ns, {
+    { "LF 20 sp gloves and resist cloak", BARE },
+    { "LF 20 sp gloves, resist cloak pst", BARE },
+    { "LF resist cloak and 20 sp gloves", BARE },
+    { "LF 20 sp gloves and fire res cloak", BARE },
+    { "LF 20 sp gloves and resist to my cloak", BARE },
+    { "LF 20 sp gloves and cloak resist", BARE },
+    { "LF 20 sp gloves and resist cloak back in 5", BARE },
+    { "LF 20 sp gloves and resist cloak, back in 5", BARE },
+    { "LF 22 int weapon and herb gloves", BARE },
+    { "LF 22 int weapon and holy dmg gloves", BARE },
+    { "LF 100 hp chest and def bracer", BARE },
+    { "LF 20 sp gloves and absorb chest", BARE },
+    { "LF 30sp weapon and ac cloak", BARE },
+    { "LF 30sp weapon and armour cloak", BARE },
+    { "LF 30sp weapon and defence bracer", BARE },
+    { "LF 30sp weapon and runspeed boots", BARE },
+    { "LF 30sp weapon, ac, cloak", GEAR },
+    { "LF absorb chest, 20 sp gloves", BARE },
+    { "LF 20 sp gloves, absorb, chest", GEAR },
+    { "LF 22 int weapon and riding gloves", BARE },
+    { "LF 22 int weapon and riding skill gloves", BARE },
+    { "LF 20 sp gloves and resist cloak and bag", "item:35" },
+    { "LF 20 sp gloves, resist, cloak", GEAR },
+    { "LF 20 sp gloves and cloak, resist", GEAR },
+    { "LF 20 sp gloves and resist cloak, hand over mats", BARE },
+    { "LF 20 sp gloves and resist cloak hand over mats", BARE },
+    { "LF 20 sp gloves and healing cloak", GEAR }, -- no enchant puts healing on a cloak
+    { "LF 22 int weapon and healing robe", GEAR },
+    { "LF 20 sp gloves and cloth cloak resist", GEAR },
+  })
+  -- Without a lead for the enchanter the tailor keeps such a slot, as in "LF healing bracers".
+  local rows = {
+    { "LF 20 sp gloves and resist cloak", GEAR },
+    { "LF 20 sp gloves and healing bracers", GEAR },
+    { "LF 20 sp gloves, bracer def", GEAR },
+    { "LF 20 sp gloves and bracers", GEAR },
+  }
+  expectRows(openWithoutEnchanter(), rows)
+  ns = open(function(_, db)
+    db.settings.professionWordAlerts = false
+  end)
+  expectRows(ns, rows)
+  expect(ns, "LF 8 sp bracer and resist cloak", enchant(1), "the best known enchant needs no such lead")
+  expect(ns, "LF superior 8 sp bracer and resist cloak", GEAR, "a rank word rules that enchant out")
+end
+
+-- The piece that gets the enchant and the customer's own things are no second want.
+local function testOwnPiece()
+  local ns = open()
+  expectRows(ns, {
+    { "LF 100 mana chest for my robe", BARE },
+    { "LF 100 mana chest on my robe", BARE },
+    { "LF 100 mana chest, its for my cloth robe", BARE },
+    { "LF 100 mana chest on a robe", BARE },
+    { "LF 100 mana chest, hop on, robe", GEAR },
+    { "LF 20 sp gloves on my cloth gloves", BARE },
+    { "LF 20 sp gloves on cloth gloves", BARE },
+    { "LF 20 sp gloves, i have the shards in my bag", BARE },
+    { "LF 30sp weapon, have mats in bag", BARE },
+    { "LF 30sp weapon, mats in a bag", BARE },
+    { "LF 30sp weapon, in, bag", "item:35" },
+    { "LF 30sp weapon in org, bag", "item:35" },
+    { "LF 20 sp gloves for my alt and robe", GEAR },
+    { "LF 20 sp gloves for my alt, robe", GEAR },
+    { "LF 20 sp gloves, someone to craft my robe", GEAR },
+    { "LF 20 sp gloves and work on a robe", GEAR },
+    { "LF 20 sp gloves for my robe and bag", "item:35" },
+  })
+  expect(openWithoutEnchanter(), "LF 20 sp gloves for my robe", GEAR)
+end
+
+-- What a line says about its weapon is no second want, also where a smith makes such weapons.
+local function testWeaponKinds()
+  local ns, index = open(function(crafter)
+    for id in pairs(SWORDS) do
+      crafter.recipes[id] = { name = "Old Blade " .. id, prof = Fixture.BS, item = id }
+    end
+    crafter.professions[Fixture.BS] = crafter.professions[TAILOR]
+  end)
+  expectRows(ns, {
+    { "LF sword", "profession:" .. Fixture.BS },
+    { "LF 40 sp weapon, sword", BARE },
+    { "LF 40 sp weapon, swords", BARE },
+    { "LF 40 sp enchant on my weapon (sword)", BARE },
+    { "LF 20 sp gloves and a sword", "profession:" .. Fixture.BS },
+  })
+  -- Without a lead for the enchanter the smith keeps the line.
+  index.professionWordAlerts = false
+  expect(ns, "LF 40 sp weapon, also need a sword", "profession:" .. Fixture.BS)
+end
+
+-- "LF lvl 40 healing gloves": the number is a level. In "any lvl, 40 healing gloves" it is not.
+local function testLevels()
+  local ns = open()
+  expectRows(ns, {
+    { "LF lvl 40 healing gloves", GEAR },
+    { "LF level 40 healing gloves", GEAR },
+    { "LF lv 40 healing gloves", GEAR },
+    { "LF ilvl 40 healing gloves", GEAR },
+    { "LF req 40 healing gloves", GEAR },
+    { "LF lvl: 40 healing gloves", GEAR },
+    { "LF any lvl, 40 healing gloves", BARE },
+    { "LF 40 healing gloves lvl 60", BARE },
+    { "LF lvl 60 16 sp bracer", enchant(1) },
+  })
+end
+
+-- A known "Enchant Weapon" whose text the game has not sent yet may give the amount, so the enchant for
+-- two-handers does not stand in for it.
+local function testMissingWeaponText()
+  local ns, index = open(function(_, db)
+    db.catalog[ENCH].texts[21] = nil
+    db.catalog[ENCH].texts[22] = "Permanently enchant a two-handed melee weapon to increase agility by 15."
+  end)
+  expectRows(ns, {
+    { "LF 15 agi weapon", enchant(21) },
+    { "LF enchanter +15 agility weapon", enchant(21) },
+    { "LF 15 agi 2h", enchant(22) },
+    { "LF 65sp to my weapon", enchant(8) }, -- no known "Enchant Weapon" is named after spell power
+  })
+  Assert.equal(index.cannot.given.agility.weapon, nil, "its amount is not known")
 end
 
 -- Nobody knows one: a bare Enchanting lead, which the "nobody can make it" check may silence.
@@ -213,6 +528,11 @@ local function testGear()
     { "LF cloth bracer 16 sp", GEAR },
     { "LF shadowy gloves 20 sp", GEAR }, -- may be an item nobody here knows
     { "LF 2 healing gloves", GEAR }, -- two of them
+    { "LF 20 sp gloves cloth", GEAR }, -- an armor type behind the ask
+    { "LF gloves 20 sp cloth", GEAR },
+    { "LF 20 sp gloves, cloth", BARE },
+    { "LF 20 sp gloves leather", BARE }, -- nobody makes leather gloves here
+    { "LF 16 sp bracer cloth", enchant(1) },
     { "LF gloves, 20 healing potions", GEAR },
     { "LF gloves 20 healing potions", GEAR },
     { "LF 30 sp helm and gloves", GEAR },
@@ -242,12 +562,7 @@ end
 
 -- A crafter who has no Enchanting: the line asks for no bracer either.
 local function testNoEnchanter()
-  local ns = open(function(crafter)
-    crafter.professions[ENCH] = nil
-    for id = 1, 20 do
-      crafter.recipes[id] = nil
-    end
-  end)
+  local ns = openWithoutEnchanter()
   expect(ns, "LF 16sp bracer", "stop:nomatch")
   expect(ns, "LF bracer", GEAR)
 end
@@ -267,6 +582,17 @@ end
 return function()
   testKnownAmount()
   testExactFirst()
+  testShortNameInAsk()
+  testRefusedRank()
+  testProfessionWordsOff()
+  testSecondWant()
+  testBareStatBesideGear()
+  testUnknownAmounts()
+  testSecondEnchant()
+  testOwnPiece()
+  testWeaponKinds()
+  testLevels()
+  testMissingWeaponText()
   testUnknown()
   testGear()
   testBreaksAndEverydayWords()

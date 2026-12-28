@@ -12,15 +12,16 @@ local Talk = ns.CannotMakeTalk or require("CraftAlert.Model.CannotMakeTalk")
 -- Forever: enchants asked for by amount, stat and slot ("LF 16sp bracer", "LF 70 armor cloak"). Players
 -- write the amount of the effect text, which no recipe name holds, so without this step the slot word
 -- alone went to the tailor (user complaint 2026-12-28).
--- Build side: Given, for CannotMakeLookup. Hot path: Find and EndsAt read the Tokenizer buffers; no
--- table or closure per line.
+-- Build side: Given, for CannotMakeLookup. Hot path: Find and EndsAt read the Tokenizer buffers, Hide
+-- changes the token buffer until Show; no table or closure per line.
 local EnchantAsk = {}
 
 local ipairs, pairs, tonumber = ipairs, pairs, tonumber
-local byte, find, gsub, lower, match = string.byte, string.find, string.gsub, string.lower, string.match
-local max = math.max
+local byte, find, gsub, lower, match, upper = string.byte, string.find, string.gsub, string.lower, string.match, string.upper
+local max, min = math.max, math.min
 local tokens, BreakBefore, JoinedBefore = Tokenizer.tokens, Tokenizer.BreakBefore, Tokenizer.JoinedBefore
 local set, slotClass, handSide, family, canon = Words.Set, Words.slotClass, Words.handSide, Words.family, Words.canon
+local offers = Words.offers
 local HandPair, NumberThenStat, StatThenNumber = Amounts.HandPair, Amounts.NumberThenStat, Amounts.StatThenNumber
 local filler = Talk.filler
 
@@ -58,6 +59,7 @@ local slotsOf = {
   skinning = set("gloves"),
 }
 -- Stat words that name an enchant without a number. Any other stat may then describe gear ("LF healing gloves").
+-- Given finds the known ones by these words in their names; only mp5 has an amount to read.
 local bareStats = { mp5 = "mp5", threat = "threat", subtlety = "threat", dodge = "dodge", stealth = "stealth" }
 -- The words of a stat of two words ("spell power", "fire res").
 local firstWords = set("spell all fire nature frost shadow arcane")
@@ -82,6 +84,30 @@ for _, words in ipairs({ slotClass, handSide }) do
     slotWords[word] = true
   end
 end
+-- The slots an enchant goes on by the word that names its stat, also for one without an amount ("resist
+-- cloak", "herb gloves"). "Fire res" and "holy dmg" are told by their last word.
+local slotsOfWord = {
+  herb = slotsOf.herbalism,
+  absorb = set("chest"),
+  absorption = set("chest"),
+  protection = set("cloak shield"),
+  haste = set("gloves"),
+  riding = set("gloves"),
+  fishing = set("gloves"),
+  holy = set("gloves"),
+  skill = set("gloves"), -- "riding skill gloves"
+  speed = set("boots"),
+  runspeed = set("boots"),
+  ac = slotsOf.armor,
+  armour = slotsOf.armor,
+  defence = slotsOf.defense,
+}
+for word, stat in pairs(bareStats) do
+  slotsOfWord[word] = slotsOf[stat]
+end
+for word in pairs(endsStat) do
+  slotsOfWord[word] = slotsOf[family[canon[word] or word]] or (find(word, "^res") and slotsOf.resistance or slotsOf.sp)
+end
 -- What may stand between an amount and its slot ("16 sp enchant on my bracer"). Any other word may start
 -- another thought or name another slot ("30 sp helm and gloves").
 local reach = set("to on onto for of a an the my your enchant enchants enchantment ench")
@@ -89,11 +115,28 @@ local reach = set("to on onto for of a an the my your enchant enchants enchantme
 local goods = set("potion potions pot pots elixir elixirs oil oils kit kits")
 -- Slot words that name gear as often as an enchant: a lead for them needs an enchant that gives the amount.
 local gearWords = set("robe")
+-- "LF lvl 40 healing gloves": the number behind one of these is a level, no amount.
+local levelWords = set("lvl level lv ilvl req")
+-- The customer's own things: "for my robe", "on my leather gloves", "the shards are in my bag".
+local ownBefore = set("on for to in")
+local articles = set("a an the")
+local bagWords = set("bag bags")
 -- Weapon kinds are gear of a smith; only "weapon" and the hand words name the slot.
 local weaponNouns = Slang.weaponNouns
 
 -- The last ask Find returned: its tokens, and the slot's.
 EnchantAsk.first, EnchantAsk.last, EnchantAsk.slotFirst, EnchantAsk.slotLast = 0, 0, 0, 0
+-- After "near": nobody can tell whether a known enchant gives what one of the asks wants, so it is no proof
+-- that nobody here does.
+EnchantAsk.isDoubtful = false
+-- For Hide: the tokens of every ask Find read, per ask the slots its stat has enchants for, whether one is
+-- for a weapon, and the tokens of an ask that may be gear.
+local askTokens, askTokenCount = {}, 0
+local askSlots, askCount = {}, 0
+local isForWeapon = false
+local gearFirst, gearLast = 0, 0
+-- hiddenAt[n], hiddenWord[n]: what Hide took out of the token buffer.
+local hiddenAt, hiddenWord, hiddenCount = {}, {}, 0
 
 -- "14 to all resistances", "resistance to fire by 10", "12 Fire Resistance", "4 mana every 5 seconds".
 -- text: in small letters. fn(stat, amount).
@@ -115,27 +158,60 @@ local function eachMore(text, fn)
   end
 end
 
+-- Marks every stat word of an enchant's name.
+local function noteStats(stats, suffix)
+  for word, stat in pairs(family) do
+    if find(" " .. suffix .. " ", " " .. word .. " ", 1, true) then
+      stats[stat] = true
+    end
+  end
+end
+
+-- The recipes of a stat on a slot in given (see Given), made at the first ask.
+local function recipesOf(given, stat, slot)
+  local bySlot = given[stat] or {}
+  local ids = bySlot[slot] or { most = 0 }
+  given[stat], bySlot[slot] = bySlot, ids
+  return ids
+end
+
+-- "Dodge", "Greater Stealth": notes a known enchant whose name says a stat that is asked for without an amount.
+local function noteBare(given, slot, suffix, id)
+  for word, stat in pairs(bareStats) do
+    if find(" " .. suffix .. " ", " " .. word .. " ", 1, true) then
+      local ids = recipesOf(given, stat, slot)
+      ids.best = max(ids.best or 0, id)
+    end
+  end
+end
+
 -- What the known enchants give, for the build of CannotMakeLookup. known: CannotMakeKnown.Read's list;
 -- texts: [recipeID] = effect text. → [stat][recipe slot] = { [amount] = recipeID, best = recipeID, most = amount }.
 -- An enchant that only sometimes works ("often when ...") gives no stat, and one with healing in its name
 -- answers no request for spell power (the user's rule, 2026-12-27).
+-- Second result: [stat] = true for each stat in the name of a known "Enchant Weapon" whose text the game
+-- has not sent yet, so nobody can tell what it gives.
 function EnchantAsk.Given(known, texts, pause)
-  local given = {}
+  local given, unread = {}, {}
   for _, row in ipairs(known) do
     local slot, suffix = nil, nil
     if row.prof == ENCHANTING then
       slot, suffix = Words.EnchantParts(row.name)
     end
     local text = slot and texts and texts[row.id]
+    if slot == "weapon" and not Words.IsLoaded(text) then
+      noteStats(unread, suffix)
+    end
+    if slot then
+      noteBare(given, slot, suffix, row.id)
+    end
     if text and slot and suffix and Words.IsLoaded(text) and not find(text, "often", 1, true) and not find(text, "chance", 1, true) then
       local heals = find(suffix, "healing", 1, true) ~= nil
       local function note(stat, n)
         if heals and stat == "sp" then
           return
         end
-        local bySlot = given[stat] or {}
-        local ids = bySlot[slot] or { most = 0 }
-        given[stat], bySlot[slot] = bySlot, ids
+        local ids = recipesOf(given, stat, slot)
         ids[n] = max(ids[n] or 0, row.id) -- two of one amount: the same one on every build
         if n >= ids.most then
           ids.most, ids.best = n, ids[n]
@@ -147,7 +223,7 @@ function EnchantAsk.Given(known, texts, pause)
     end
     pause()
   end
-  return given
+  return given, unread
 end
 
 -- "digits" for "16", "unit" for "16sp"; nil for a word, for the hand words "1h" and "2h", and for the
@@ -261,7 +337,9 @@ local function askFor(first, last)
     k = k - 1
   end
   local from, stat, n = amountEndingAt(k)
-  if from and isJoined(k, first) then
+  if from and levelWords[tokens[from - 1]] and isJoined(from - 1, from) then
+    return nil
+  elseif from and isJoined(k, first) then
     return from, k, stat, n, false
   end
   k = last + 1
@@ -296,11 +374,31 @@ local function entriesFor(index, stat, class, key)
     return nil
   end
   local id = recipeFor(bySlot, class, key)
-  if id == nil and class == "weapon" and key ~= "best" then
+  if id == nil and class == "weapon" and key ~= "best" and not lookup.unread[stat] then
     id = recipeFor(bySlot, "2h", key) -- "65sp to my weapon": only a two-hander takes that much
   end
   local record = id and index.recipeRecords[id] -- nil: a recipe the index leaves out (unbound)
   return record and record.entries or nil
+end
+
+-- Whether a known enchant for a slot class may give more than the lookup says: its text is missing, or the
+-- lookup is while somebody here enchants.
+local function isBlind(index, class)
+  local lookup = index.cannot
+  if lookup == nil then
+    return index.professionWords.enchanter ~= nil
+  end
+  for _, slot in ipairs(offers[class]) do
+    if lookup.blind[slot] then
+      return true
+    end
+  end
+  return false
+end
+
+-- The recipe slot an ask for a slot class means in slotsOf: every hand word is a "weapon" there.
+local function slotName(class)
+  return (class == "1h" or class == "2h") and "weapon" or class
 end
 
 -- Whether the word before the slot at tokens[k] leaves it a plain slot. Another word may make it an item
@@ -326,7 +424,7 @@ local function isClear(index, class, stat, n, isAfter)
     return false
   end
   local slots = slotsOf[stat]
-  return slots ~= nil and slots[(class == "1h" or class == "2h") and "weapon" or class] == true
+  return slots ~= nil and slots[slotName(class)] == true
 end
 
 local function setAsk(first, last, slotFirst, slotLast)
@@ -334,16 +432,40 @@ local function setAsk(first, last, slotFirst, slotLast)
   EnchantAsk.slotFirst, EnchantAsk.slotLast = slotFirst, slotLast
 end
 
+local function noteTokens(first, last)
+  for k = first, last do
+    askTokenCount = askTokenCount + 1
+    askTokens[askTokenCount] = k
+  end
+end
+
+-- With an armor type right behind it ("gloves 20 sp cloth") the ask may be gear, so Hide leaves it.
+local function noteAsk(index, stat, class)
+  local behind = max(EnchantAsk.last, EnchantAsk.slotLast) + 1
+  if index.armorTags[tokens[behind]] == "type" and not BreakBefore(behind) then
+    gearFirst, gearLast = min(EnchantAsk.first, EnchantAsk.slotFirst), behind
+    return
+  end
+  noteTokens(EnchantAsk.first, EnchantAsk.last)
+  noteTokens(EnchantAsk.slotFirst, EnchantAsk.slotLast)
+  askCount = askCount + 1
+  askSlots[askCount] = slotsOf[stat]
+  isForWeapon = isForWeapon or slotName(class) == "weapon"
+end
+
 -- The enchant the line asks for by amount, stat and slot, with its tokens in EnchantAsk.first..slotLast.
--- → "exact" and the entries of the known enchant that gives the amount; else "near" for the first ask that
--- is clear, with the entries of the best known enchant of that stat and slot, or nil when nobody knows one;
--- else nil. An armor type before the slot ("cloth bracer") keeps it gear.
+-- → "exact" and the entries of the known enchant that gives the amount, or that has a stat asked for without
+-- one ("mp5 bracer"); else "near" for the first clear ask with a known enchant of its stat and slot, and the
+-- entries of the best one, or for the first clear ask and nil when nobody knows one; else nil. See isDoubtful for "near". An armor type
+-- before the slot ("cloth bracer") keeps it gear.
 function EnchantAsk.Find(index, count)
   if not index.readsAmounts then
     return nil
   end
   local slots, isNear, best = 0, false, nil
   local nearFirst, nearLast, nearSlot, nearSlotLast
+  askTokenCount, askCount, isForWeapon, gearFirst, gearLast = 0, 0, false, 0, 0
+  EnchantAsk.isDoubtful = false
   for k = 1, count do
     local token = tokens[k]
     if slotWords[token] then
@@ -357,10 +479,19 @@ function EnchantAsk.Find(index, count)
         setAsk(first, last, k, slotLast)
         local entries = entriesFor(index, stat, class, n)
         if entries then
+          noteAsk(index, stat, class)
           return "exact", entries
-        elseif not isNear and isClear(index, class, stat, n, isAfter) then
-          isNear, best = true, entriesFor(index, stat, class, "best")
-          nearFirst, nearLast, nearSlot, nearSlotLast = first, last, k, slotLast
+        elseif isClear(index, class, stat, n, isAfter) then
+          noteAsk(index, stat, class)
+          entries = entriesFor(index, stat, class, "best")
+          if entries and n == nil then
+            return "exact", entries
+          end
+          EnchantAsk.isDoubtful = EnchantAsk.isDoubtful or isBlind(index, class)
+          if not isNear or (entries and not best) then
+            isNear, best = true, entries
+            nearFirst, nearLast, nearSlot, nearSlotLast = first, last, k, slotLast
+          end
         end
       end
       if slots == MAX_SLOTS then
@@ -373,6 +504,113 @@ function EnchantAsk.Find(index, count)
   end
   setAsk(nearFirst, nearLast, nearSlot, nearSlotLast)
   return "near", best
+end
+
+-- Not lowercase, so no step knows the word, and as long, so token positions hold.
+local function hide(k)
+  hiddenCount = hiddenCount + 1
+  hiddenAt[hiddenCount], hiddenWord[hiddenCount] = k, tokens[k]
+  tokens[k] = upper(tokens[k])
+end
+
+-- Whether the stat of an ask has an enchant for the slot class: "LF 20 sp gloves and bracer" may ask for two.
+local function isAskedFor(class)
+  local slot = slotName(class)
+  for n = 1, askCount do
+    if askSlots[n][slot] then
+      return true
+    end
+  end
+  return false
+end
+
+-- Whether a stat right before or after the slot at tokens[first..last] has an enchant for it: "resist cloak",
+-- "resist to my cloak", "cloak resist", not "resist, cloak" and not "healing cloak".
+local function isEnchantSlot(class, first, last)
+  local slot = slotName(class)
+  local k = first - 1
+  while reach[tokens[k]] do
+    k = k - 1
+  end
+  local slots = slotsOfWord[tokens[k]]
+  if slots and slots[slot] and isJoined(k, first) then
+    return true
+  end
+  k = last + 1
+  while reach[tokens[k]] do
+    k = k + 1
+  end
+  slots = slotsOfWord[tokens[k]]
+  return slots ~= nil and slots[slot] == true and isJoined(last, k)
+end
+
+-- Whether the piece or bag at tokens[k] is one the customer has: "for my robe", "on my cloth gloves", "mats
+-- in bag", or, where an ask is for that slot, "on a robe". "Craft my robe" asks for one.
+local function isOwnThing(tags, k)
+  local from = tags[tokens[k - 1]] == "type" and k - 2 or k - 1
+  local before, isMine = tokens[from], false
+  while before == "my" or articles[before] do
+    isMine = isMine or before == "my"
+    from = from - 1
+    before = tokens[from]
+  end
+  isMine = isMine or (before == "in" and bagWords[tokens[k]] ~= nil)
+  if not ownBefore[before] or not (isMine or (before == "on" and slotWords[tokens[k]] and isAskedFor(slotAt(k)))) then
+    return false
+  end
+  return isJoined(from, k)
+end
+
+-- Whether the word at tokens[k] only says more about the asks: another slot they may be for, the kind of the
+-- weapon ("30sp weapon, sword") or what the wearer has on ("for my plate alt"). "Plate helm" is gear.
+-- Without hasLead only the last: any other word may be gear, and nobody else would get the line.
+local function isDetail(tags, k, hasLead)
+  local token = tokens[k]
+  if tags[token] == "type" then
+    return tags[tokens[k + 1]] ~= "slot"
+  elseif not hasLead then
+    return false
+  elseif isForWeapon and weaponNouns[token] then
+    return true
+  end
+  local class, last = nil, k
+  if slotWords[token] and not gearWords[token] and tags[tokens[k - 1]] ~= "type" then
+    class, last = slotAt(k)
+  end
+  if class and isAskedFor(class) then
+    return true -- first, for a long list: the looks around the slot below cost more
+  elseif (tags[token] == "slot" or bagWords[token]) and isOwnThing(tags, k) then
+    return true
+  end
+  return class ~= nil and isEnchantSlot(class, k, last)
+end
+
+-- Takes the asks of the last Find out of the token buffer, with the words that say more about them, so the
+-- steps for gear read only what else the line asks for ("LF 30sp weapon and bag"). Show puts them back.
+-- hasLead: whether the enchanter gets the line when nothing else is left; without that, a word that may be
+-- gear stays, so no line falls silent for it.
+function EnchantAsk.Hide(index, count, hasLead)
+  hiddenCount = 0
+  for n = 1, askTokenCount do
+    hide(askTokens[n])
+  end
+  local tags = index.armorTags
+  for k = count, 1, -1 do -- backwards: an armor type goes with the piece behind it ("on my cloth gloves")
+    local token = tokens[k]
+    -- The lookups spare a call for every other word of a long line.
+    if (tags[token] or slotWords[token] or bagWords[token] or weaponNouns[token]) and (k < gearFirst or k > gearLast) then
+      if isDetail(tags, k, hasLead) then
+        hide(k)
+      end
+    end
+  end
+end
+
+function EnchantAsk.Show()
+  for n = hiddenCount, 1, -1 do -- backwards: a token two asks share was hidden twice
+    tokens[hiddenAt[n]] = hiddenWord[n]
+  end
+  hiddenCount = 0
 end
 
 ns.EnchantAsk = EnchantAsk

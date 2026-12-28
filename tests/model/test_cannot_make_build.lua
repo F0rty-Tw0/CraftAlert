@@ -636,6 +636,18 @@ local function testNothingToSilence()
   end
 end
 
+-- A crafter who knows every listed enchant: nothing can be silenced, but EnchantAsk still reads what they give.
+local function testNothingToSilenceButGiven()
+  local _, lookup =
+    built(nil, { { 101, ENCH, "Enchant Bracer - Greater Spellpower", "Permanently enchant Bracers to add 16 to spell power.", true } })
+  Assert.truthy(lookup)
+  Assert.equal(next(lookup.links) or next(lookup.phrases), nil)
+  Assert.equal(lookup.given.sp.bracer[16], 101)
+  Assert.same(lookup.unread, {})
+  _, lookup = built(nil, { { 101, ENCH, "Enchant Weapon - Agility", false, true } })
+  Assert.equal(lookup, nil, "a missing text gives nothing")
+end
+
 return function()
   testWords()
   testBook()
@@ -665,5 +677,6 @@ return function()
   testMutedInDoubt()
   testProfessionNobodyHas()
   testNothingToSilence()
+  testNothingToSilenceButGiven()
   Wow.reset()
 end

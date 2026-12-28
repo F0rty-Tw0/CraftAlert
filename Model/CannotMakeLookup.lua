@@ -136,15 +136,16 @@ local function addStarts(out, pause)
 end
 
 -- Pure. opts = { build = game build, now = time() }; pause as in Index.Build. → lookup, or nil when
--- nothing can be silenced:
+-- nothing can be silenced and no enchant can be named by its amount:
 --   phrases  [normalized name] -> professionKey, or for an enchant { prof, any = answer, [class] = answer?,
---            from = "name", percents = { [percentage] = { any = true, [class] = true } }? }
+--            from = "name"?, percents = { [percentage] = { any = true, [class] = true } }? }
 --   starts   [first word of a phrase] -> the longest phrase from there, in words
 --   amounts  [family][amount] -> { prof, any = answer, [class] = answer? }
 --   links    [recipeID] -> professionKey
 --   ids      [normalized name] -> recipeID, for the item that teaches the recipe
 --   items    [itemID] -> recipeID, for a link to the item in any language
---   given    what the known enchants give, for EnchantAsk.Find (see EnchantAsk.Given)
+--   given, unread   what the known enchants give, for EnchantAsk.Find (see EnchantAsk.Given)
+--   blind    [recipe slot] -> true: a known enchant there has no text yet, so given may lack it
 -- An answer is true (nobody can make it) or false, and nil for a class no such enchant goes on. `any` is
 -- the answer when the line names no slot.
 function CannotMakeLookup.Build(db, opts, pause)
@@ -155,7 +156,9 @@ function CannotMakeLookup.Build(db, opts, pause)
   local texts = enchanting and enchanting.texts
   book.offered = Known.Offered(book.known, texts, pause)
   book.withWord = Answers.KnownByWord(book.known, pause)
-  local out = { phrases = {}, starts = {}, amounts = {}, links = {}, ids = {}, items = {}, given = EnchantAsk.Given(book.known, texts, pause) }
+  local out = { phrases = {}, starts = {}, amounts = {}, links = {}, ids = {}, items = {} }
+  out.given, out.unread = EnchantAsk.Given(book.known, texts, pause)
+  out.blind = book.offered.blind
   addListed(out, book, lists, pause)
   addMuted(out, book, lists, pause)
   addItems(out, lists, pause)
@@ -164,7 +167,7 @@ function CannotMakeLookup.Build(db, opts, pause)
     prune(byAmount, pause)
   end
   addStarts(out, pause)
-  return (next(out.links) or next(out.phrases)) and out or nil
+  return (next(out.links) or next(out.phrases) or next(out.given)) and out or nil
 end
 
 local JOB = "lookup"

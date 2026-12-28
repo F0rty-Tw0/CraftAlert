@@ -655,7 +655,7 @@ function PhraseMatch.HasOwnSecondWord(record)
   return false
 end
 
--- R4: drops every hit whose slot word (hitSlot) leaves its record no entry, and compacts hits,
+-- R4: drops every hit whose slot word (hitSlot) leaves its record no entry, and compacts hits, hitAt,
 -- hitSlot, hitRank and hitWhy. A dropped hit's tokens are stamped for the typo pass. The hits all span
 -- hitLength tokens (a longer hit resets the list), and only hits from the token loop have a slot.
 local function dropFiltered()
@@ -668,7 +668,7 @@ local function dropFiltered()
       end
     else
       kept = kept + 1
-      hits[kept], hitSlot[kept], hitRank[kept] = hits[h], slot, hitRank[h]
+      hits[kept], hitAt[kept], hitSlot[kept], hitRank[kept] = hits[h], hitAt[h], slot, hitRank[h]
       local last = (h < hitCount and hitWhyFrom[h + 1] or hitWhyCount + 1) - 1
       for k = hitWhyFrom[h], last do
         keptWhy = keptWhy + 1
@@ -764,6 +764,12 @@ function PhraseMatch.Run(newIndex, count, intentToken, afterNames)
   Candidates.Item(intentToken)
   Candidates.WhyList(hitWhy, hitWhyCount)
   return "match"
+end
+
+-- Whether the last Run's "match" is one name written within tokens[first..last], not in a link.
+function PhraseMatch.IsWithin(first, last)
+  local at = hitCount == 1 and hitAt[1]
+  return at and at >= first and at + hitLength - 1 <= last or false
 end
 
 -- The last Run's set as an Enchanting lead, when every recipe of it is an enchant (step 4.4 narrows

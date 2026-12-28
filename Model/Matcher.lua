@@ -444,15 +444,16 @@ local function whyAsk(slotFrom)
   end
 end
 
+-- Whether no rank word beside the ask rules the enchant of entries out.
+local function fitsRank(entries)
+  local rank = PhraseMatch.RankNear(EnchantAsk.first, EnchantAsk.last)
+  return not rank or Candidates.HasRank(index.ranksOf, entries[1].group, rank)
+end
+
 -- Step 4.3 on Forever: a known enchant asked for by amount, stat and slot ("16sp bracer"), unless the line
 -- names another profession or a rank word rules the enchant out.
 local function matchAsk(entries)
-  local first, last = EnchantAsk.first, EnchantAsk.last
-  if PhraseMatch.IsForeign(entries, first, last) then
-    return false
-  end
-  local rank = PhraseMatch.RankNear(first, last)
-  if rank and not Candidates.HasRank(index.ranksOf, entries[1].group, rank) then
+  if PhraseMatch.IsForeign(entries, EnchantAsk.first, EnchantAsk.last) or not fitsRank(entries) then
     return false
   end
   Candidates.FromList(entries)
@@ -461,16 +462,23 @@ local function matchAsk(entries)
   return true
 end
 
+-- Whether an ask may become a lead for the enchanter without a recipe: somebody here enchants, and leads by
+-- profession are wanted, or a known enchant may be the one asked for (EnchantAsk.isDoubtful).
+local function hasEnchanterLead()
+  return index.professionWords.enchanter ~= nil and (index.professionWordAlerts or EnchantAsk.isDoubtful)
+end
+
 -- An ask that no known enchant gives exactly: the best known one of its stat and slot, else a lead for the
--- enchanter without a recipe. Not once a rank word refused an enchant (PhraseMatch.RefuseSlot).
+-- enchanter without a recipe (hasEnchanterLead). Not once a rank word refused an enchant
+-- (PhraseMatch.RefuseSlot). best: also the exact one, when a rank word ruled it out ("superior 16 sp bracer").
 -- → whether it matched, and whether the line asks for an enchant, so for no gear.
 local function matchNearAsk(best)
   if PhraseMatch.HasRefusedSlot() or PhraseMatch.IsForeign(ENCHANTER, EnchantAsk.first, EnchantAsk.last) then
     return false, false
   elseif best and matchAsk(best) then
     return true, true
-  elseif index.professionWords.enchanter == nil then
-    return false, true -- no enabled character enchants
+  elseif not hasEnchanterLead() then
+    return false, true
   end
   Candidates.Profession(intentToken, CannotMakeWords.ENCHANTING, tokens[EnchantAsk.slotFirst])
   whyAsk(EnchantAsk.slotFirst + 1)
@@ -656,24 +664,47 @@ local function matchBlockedAlias()
   return true
 end
 
+-- What else a line asks for beside an enchant nobody here gives exactly ("LF 30sp weapon and bag"), when
+-- somebody here makes it. A profession word counts only where it names the crafter asked for. Not while an
+-- enchant somebody knows may be that one. best: the entries matchNearAsk would take, or nil.
+local function matchBesideAsk(best)
+  if EnchantAsk.isDoubtful or PhraseMatch.HasRefusedSlot() or PhraseMatch.IsForeign(ENCHANTER, EnchantAsk.first, EnchantAsk.last) then
+    return false
+  end
+  EnchantAsk.Hide(index, tokenCount, hasEnchanterLead() or (best ~= nil and fitsRank(best)))
+  local isMatch = matchWords(false) or matchTypos(false) or matchProfessionWord(true)
+  EnchantAsk.Show()
+  return isMatch and result.prof ~= CannotMakeWords.ENCHANTING
+end
+
 local function matchTokens()
   if matchItemLink() then
     return true
   end
-  local phrases = PhraseMatch.Run(index, tokenCount, intentToken, hasSleepingBag and hideSleepingBags or nil)
-  if phrases == "match" then
+  local afterNames = hasSleepingBag and hideSleepingBags or nil
+  local phrases = PhraseMatch.Run(index, tokenCount, intentToken, afterNames)
+  local ask, known = EnchantAsk.Find(index, tokenCount)
+  -- "LF 65 spellpower 2h": a short name that only says the stat of an ask ("Greater Spellpower") yields to it,
+  -- unless that name may be the enchant asked for.
+  local isStat = phrases == "match" and ask ~= nil and not EnchantAsk.isDoubtful and PhraseMatch.IsWithin(EnchantAsk.first, EnchantAsk.last)
+  if phrases == "match" and not isStat then
     return true
   end
   local hasSet = phrases == "set"
-  local ask, known = EnchantAsk.Find(index, tokenCount)
   if (ask == "exact" and matchAsk(known)) or matchStatSlot() then
     return true
   end
-  if ask == "near" and not hasSet then
+  if ask and not hasSet then
+    if matchBesideAsk(known) then
+      return true
+    end
     local isMatch, isEnchant = matchNearAsk(known)
-    if isEnchant then
+    if isMatch or (isEnchant and not isStat) then
       return isMatch
     end
+  end
+  if isStat then -- nothing answers the ask, so the name counts after all
+    return PhraseMatch.Run(index, tokenCount, intentToken, afterNames) == "match"
   end
   PhraseMatch.HideRefusedSlots()
   if matchWords(hasSet) or matchTypos(hasSet) or matchProfessionWord(hasSet) then
