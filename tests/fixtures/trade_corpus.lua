@@ -735,9 +735,9 @@ return {
   {
     text = "Whats peoples views on removing weapon based racials? I feel it kills some of the flavour",
     expect = "silent",
-    stop = "prefilter",
+    stop = "intent",
     src = "forever",
-    note = "step 2: no intent word as a substring",
+    note = "step 3: no intent word as a whole token | 'some' passes the prefilter for 'someone' (RequestWords)",
   },
   { text = "no maces for hunters", expect = "silent", stop = "prefilter", src = "forever", note = "step 2: no intent word as a substring" },
 }

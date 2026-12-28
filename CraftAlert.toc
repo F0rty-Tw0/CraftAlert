@@ -35,6 +35,8 @@ Persistence/ForeverKeys.lua
 Model/Tokenizer.lua
 Model/Slang.lua
 Model/ItemKeywords.lua
+Model/ItemNames.lua
+Model/RequestWords.lua
 Model/ProfessionWords.lua
 Model/ClassArmor.lua
 Model/StatSlot.lua
@@ -48,6 +50,7 @@ Model/CannotMakeAmounts.lua
 Model/CannotMakeTalk.lua
 Model/CannotMake.lua
 Model/EnchantAsk.lua
+Model/FieryName.lua
 Model/RealmTag.lua
 Model/Index.lua
 Model/CannotMakeKnown.lua

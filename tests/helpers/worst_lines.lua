@@ -213,6 +213,15 @@ function WorstLines.cases(index)
     { "asks", fill("lf", "9sp bracer") },
     { "ask_stats", fill("lf", "sp bracer") },
     { "ask_reach", fill("lf", "belt for my") },
+    -- step 3 without an intent word (RequestWords), a misspelled word put right, "fiery" repeated,
+    -- and slot words behind and before an item's name (no names on Retail: they cost there what plain words do)
+    { "someone", fill("a", "someone") },
+    { "how_much", fill("a", "how much") },
+    { "misspelled", fill("lf", "cloack") },
+    { "fiery", fill("lf", "fiery") },
+    { "fiery_weapon", fill("lf", "fiery and") },
+    { "item_names", fill("lf", "lionheart helm") },
+    { "item_names_of", fill("lf", "helm of valor") },
   }
 end
 
