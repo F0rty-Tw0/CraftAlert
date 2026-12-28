@@ -81,6 +81,7 @@ local canon = {
   sta = "stamina",
   int = "intellect",
   agi = "agility",
+  agil = "agility",
   str = "strength",
   spi = "spirit",
   def = "defense",

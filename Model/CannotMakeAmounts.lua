@@ -15,6 +15,7 @@ local tonumber = tonumber
 local sub, find = string.sub, string.find
 local tokens, BreakBefore, JoinedBefore = Tokenizer.tokens, Tokenizer.BreakBefore, Tokenizer.JoinedBefore
 local OpenBefore, PercentAfter, HyphenBefore = Tokenizer.OpenBefore, Tokenizer.PercentAfter, Tokenizer.HyphenBefore
+local OrMoreAfter = Tokenizer.OrMoreAfter
 local set, handSide, handWord = Words.Set, Words.handSide, Words.handWord
 local canon, family, schools = Words.canon, Words.family, Words.schools
 
@@ -47,13 +48,13 @@ local function statAt(i)
 end
 
 -- The stat of the number at tokens[i]: in the same word ("30sp") or right after it ("30 spell
--- power"). → family or nil, tokens used after the number's own.
+-- power", "30+ sp"). → family or nil, tokens used after the number's own.
 local function statOf(i, unit)
   if unit == "spell" then -- "30spell power"
     return afterSpell[tokens[i + 1]] and not BreakBefore(i + 1) and "sp" or nil, 1
   elseif unit ~= "" then
     return family[canon[unit] or unit], 0
-  elseif BreakBefore(i + 1) then
+  elseif BreakBefore(i + 1) and not OrMoreAfter(i) then
     return nil, 0
   end
   return statAt(i + 1)

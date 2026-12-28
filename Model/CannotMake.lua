@@ -282,7 +282,8 @@ end
 -- second want, so it keeps the alert. With several wants, or one named twice ("30 sp to my weapon and
 -- 30 sp to my dagger"), the slot may belong to only one of them, so each must be out of reach without it too.
 -- In "crusader +10 stam on chest" it does: no Crusader goes on a chest, so the slot says nothing about it.
--- An amount has no slot of its own ("for dagger, 30 sp or 7 agi"), so there the slot stays a doubt.
+-- An amount has no slot of its own ("for dagger, 30 sp or 7 agi"), and a name that only says a stat may mean
+-- another enchant ("superior def to bracer" is Deflection), so there the slot stays a doubt.
 local function allOutOfReach(lookup, prof)
   if mentions > 1 and mayBeTwoSlots then
     return false

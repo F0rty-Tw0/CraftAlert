@@ -314,6 +314,15 @@ local function testItemLinksByID()
     end),
     { { "A", "LF tailor " .. link(MOONCLOTH, "Bolsa de tela lunar") } }
   )
+  -- The crafter's own copy names the item, the saved list only does for the recipe nobody knows.
+  expectAll(
+    start(function(crafter, db)
+      items(crafter, db)
+      db.catalog[Fixture.TAILOR].items[RUNECLOTH_BAG] = nil
+      crafter.recipes[RUNECLOTH_BAG].item = MOONCLOTH
+    end),
+    { { "A", "LF tailor " .. link(MOONCLOTH, "Bolsa de tela lunar") } }
+  )
   -- A doubt about the profession.
   expectAll(
     start(function(crafter, db)
@@ -461,6 +470,8 @@ local function testExactOnly()
     { "S", "LF 2h lesser agility enchant" },
     { "S", "lf +15 agility 2h weapon ench" },
     { "S", "LF enchanter + 7 agi bracer" },
+    { "S", "LF enchanter +7 agil bracer" },
+    { "A", "LF enchanter 9agil bracer" },
   })
   for _, line in ipairs({
     "agi 7+ bracer pst",
@@ -473,6 +484,8 @@ local function testExactOnly()
     "bracer +7 agi+",
     "+7 agi bracer +",
     "7+ agi bracer",
+    "7+agi bracer",
+    "7+ agil bracer",
     "at least 7 agi bracer",
     "min 7 agi bracer",
     ">7 agi bracer",
@@ -549,6 +562,33 @@ local function testSlotOfOneWant()
   rows[6], rows[7] = nil, nil
   rows[1][5] = true
   expectAll(start(nil, rows), { { "A", "LF enchanter crusader and +10 stam on chest" }, { "A", "lf crusader +10 stam on chest" } })
+end
+
+-- "Superior def to bracer" is Superior Deflection, although a cloak enchant is called Superior Defense: a
+-- name that only says a stat is no proof that the slot belongs to the other want.
+local function testStatNameOnAnotherSlot()
+  local rows = {
+    { 1, ENCH, "Enchant Bracer - Superior Strength", "Permanently enchant bracers to increase Strength by 9.", false },
+    { 2, ENCH, "Enchant Bracer - Superior Deflection", "Permanently enchant bracers to give +9 defense skill.", true },
+    { 3, ENCH, "Enchant Cloak - Superior Defense", "Permanently enchant a cloak to give 70 additional armor.", false },
+    { 4, ENCH, "Enchant Weapon - Crusader", "A proc.", false },
+    { 5, ENCH, "Enchant Cloak - Subtlety", "Permanently enchant a cloak to decrease threat by 2%.", true },
+    { 6, ENCH, "Enchant Gloves - Threat", "Permanently enchant gloves to increase threat by 2%.", false },
+    { 7, ENCH, "Enchant Boots - Minor Speed", "Permanently enchant boots to give a slight movement speed increase.", false },
+    { 8, ENCH, "Enchant Weapon - Spell Power", "Permanently enchant a Melee Weapon to add up to 30 damage to spells.", false },
+    { 9, ENCH, "Enchant Gloves - Greater Strength", "Permanently enchant gloves to increase Strength by 15.", false },
+    { 10, ENCH, "Enchant Gloves - Minor Haste", "Permanently enchant gloves to grant a 1% attack speed bonus.", true },
+  }
+  expectAll(start(nil, rows), {
+    { "A", "LF enchanter +9 str and superior def to bracer" },
+    { "A", "LF enchanter superior def and +9 str to bracer" },
+    { "A", "LF enchanter superior def and threat to cloak" }, -- less threat is Subtlety
+    { "A", "LF enchanter 15 str and minor speed to gloves" }, -- Minor Haste
+    { "A", "LF enchanter +9 str and spell power to bracer" },
+    { "S", "LF enchanter +9 str and crusader to bracer" }, -- no enchant for bracers is like Crusader
+    { "S", "LF enchanter +9 str to bracer" },
+    { "S", "LF enchanter superior def to cloak" },
+  })
 end
 
 local function testSlotOfSeveralWants()
@@ -793,6 +833,7 @@ return function()
   testSecondRequestAfterJoin()
   testExactOnly()
   testSlotOfOneWant()
+  testStatNameOnAnotherSlot()
   testSlotOfSeveralWants()
   testSignsJoin()
   testAnyAndPlural()

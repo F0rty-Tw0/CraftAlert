@@ -145,13 +145,29 @@ local function shortName(suffix)
   return match(suffix, "^(%S+) weapon$") or match(suffix, "^(riding) skill$")
 end
 
+-- Whether a name says what the enchant gives in a word customers also use for one of another name:
+-- "superior def bracer" is Deflection, "threat cloak" Subtlety, "speed gloves" Haste. Words.RankOf leaves
+-- only "spell" of "spell power".
+local saysStat = { spell = true, threat = true, speed = true }
+
+local function isStatName(core)
+  for _, word in ipairs(core) do
+    if Words.family[word] or saysStat[word] then
+      return true
+    end
+  end
+  return false
+end
+
+-- want.from: "name" for a name that means this enchant only, so a slot it has no version for belongs to
+-- another want ("crusader +10 stam on chest"). In "+9 str and superior def to bracer" it may not.
 local function addName(phrases, book, enchant)
   local offered = book.offered
   if not enchant.muted and CannotMakeAnswers.MayBeShort(book.withWord, enchant.suffix, true) then
     return
   end
   local want = wantOf(phrases, enchant.suffix)
-  want.from = "name"
+  want.from = not isStatName(enchant.core) and "name" or nil
   addPercents(want, enchant)
   local short = shortName(enchant.suffix)
   if short and phrases[short] == nil and not CannotMakeAnswers.MayBeShort(book.withWord, short, true) then
