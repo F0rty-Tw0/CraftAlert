@@ -33,6 +33,7 @@ local SPACES = "^%s*" -- anchored, so BreakBefore reads only the gap between two
 local HYPHEN_SPACES = "^%-?%s*" -- always matches: one optional hyphen, then spaces
 local AT_GAP = "^%s*@%s*" -- one `@` between optional spaces (AtBefore)
 local JOINED_GAP = "^%s*[+:]?%s*" -- always matches (JoinedBefore)
+local OR_MORE_GAP = "^%+%s+" -- (OrMoreAfter)
 local OPEN_GAP = "^[%s+(,.!?:%-]*" -- always matches (OpenBefore)
 local SIGN = "[&+/]" -- (SignBefore)
 local ITEM_LINK = "^|hitem:(%d+)"
@@ -321,6 +322,16 @@ function Tokenizer.JoinedBefore(k)
   return gapEnd + 1 == starts[k]
 end
 
+-- "16+ sp": whether the gap after token k is one "+" that touches the token, then spaces: "or more" of
+-- what follows. Not "16+sp" or "16 + sp".
+function Tokenizer.OrMoreAfter(k)
+  if k < 1 or k >= count then
+    return false
+  end
+  local _, gapEnd = find(line, OR_MORE_GAP, starts[k] + #tokens[k])
+  return gapEnd ~= nil and gapEnd + 1 == starts[k + 1]
+end
+
 -- "(+30 sp": whether the gap before token k (from the line start, for k = 1) holds only spaces and
 -- + ( , . ! ? : -, so a number there stands alone. "1/30" and "~30" do not, nor does one after an
 -- escape or a link.
@@ -341,6 +352,11 @@ function Tokenizer.PercentAfter(k)
   end
   local first = starts[k]
   return byte(line, first + #tokens[k]) == BYTE_PERCENT and byte(line, first - 1) ~= BYTE_DOT
+end
+
+-- "looking for work?": whether a question mark follows token k, with nothing but spaces between.
+function Tokenizer.QuestionAfter(k)
+  return k >= 1 and k <= count and find(line, "^%s*%?", starts[k] + #tokens[k]) ~= nil
 end
 
 -- "- 2%": whether a hyphen sits anywhere in the gap before token k (from the line start, for k = 1),

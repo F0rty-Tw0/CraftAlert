@@ -290,6 +290,45 @@ local function testJoinedAndOpenBefore()
   end
 end
 
+-- "16+ sp": OrMoreAfter(k) says one "+" touches token k and spaces part it from the next one.
+local function testOrMoreAfter()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    { "16+ sp", 1, true },
+    { "16+  sp", 1, true },
+    { "16+sp", 1, false },
+    { "16 + sp", 1, false },
+    { "16 +sp", 1, false },
+    { "16++ sp", 1, false },
+    { "16+, sp", 1, false },
+    { "16 sp", 1, false },
+    { "16+ ", 1, false },
+    { "16+ sp", 0, false },
+    { "16+ sp", 2, false },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    Assert.equal(Tokenizer.OrMoreAfter(case[2]), case[3], case[1] .. " at " .. case[2])
+  end
+end
+
+-- "looking for work?": whether a question mark follows token k, with nothing but spaces between.
+local function testQuestionAfter()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    { "work? need", 1, true },
+    { "work ?", 1, true },
+    { "work", 1, false },
+    { "work! ?", 1, false },
+    { "work, need?", 1, false },
+    { "work, need?", 2, true },
+    { "work?", 0, false },
+    { "work?", 2, false },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    Assert.equal(Tokenizer.QuestionAfter(case[2]), case[3], case[1] .. " at " .. case[2])
+  end
+end
+
 -- "1% crit" (spec 2026-12-27-cannot-make 7.3): PercentAfter(k) says a "%" touches token k. The digits
 -- after a decimal point are only the end of a number.
 local function testPercentAfter()
@@ -427,6 +466,8 @@ end
 return function()
   testMeansOrMore()
   testJoinedAndOpenBefore()
+  testOrMoreAfter()
+  testQuestionAfter()
   testPercentAfter()
   testHyphenAndMinusBefore()
   testSignBefore()
