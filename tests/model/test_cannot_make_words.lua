@@ -184,15 +184,17 @@ local function testSpellPower()
   })
   -- A text that cannot be split counts all its numbers.
   expectAll(bracers("Increase healing and damage by up to 24 and 8."), {
-    { "A", "LF enchanter +16 spellpower bracer" },
-    { "A", "LF Enchanter with Enchant Bracer - Greater Spellpower" },
+    { "A", "LF enchanter 8 sp bracer" },
+    { "A", "LF enchanter 24 healing bracer" },
+    { "S", "LF enchanter +16 spellpower bracer" },
+    { "S", "LF Enchanter with Enchant Bracer - Greater Spellpower" },
   })
-  expectAll(start(), { { "A", "LF enchanter 30 sp 2h weapon" } }) -- 2H Mighty Spell Power gives 55 of both
+  expectAll(start(), { { "S", "LF enchanter 30 sp 2h weapon" } }) -- 2H Mighty Spell Power gives 55 of both
   -- Only a name with "spell power" asks for spell power: healing answers this one.
   expectAll(
     start(nil, {
       { 1, ENCH, "Enchant Bracer - Mending", "Increase healing by up to 24 and spell damage by up to 8.", false },
-      { 2, ENCH, "Enchant Bracer - Renewal", "Increase healing by up to 30.", true },
+      { 2, ENCH, "Enchant Bracer - Renewal", "Increase healing by up to 24.", true },
     }),
     { { "A", "LF Enchant Bracer - Mending" } }
   )
@@ -208,8 +210,8 @@ local function testSpellPowerWithHealing()
     return start(nil, {
       { NECK, ENCH, "Enchant Necklace - Spell Power", "Increase spell damage and healing by up to 6.", knowsSpellPower },
       { TWO_HAND, ENCH, "Enchant 2H Weapon - Mighty Spell Power", "Increase damage and healing by up to 55.", knowsSpellPower },
-      { 1249058, ENCH, "Enchant Necklace - Healing Power", "Increase healing by up to 11 and spell damage by up to 4.", true },
-      { 1248636, ENCH, "Enchant 2H Weapon - Mighty Healing Power", "Increase healing by up to 100 and damage by up to 34.", true },
+      { 1249058, ENCH, "Enchant Necklace - Healing Power", "Increase healing by up to 6 and spell damage by up to 4.", true },
+      { 1248636, ENCH, "Enchant 2H Weapon - Mighty Healing Power", "Increase healing by up to 55 and damage by up to 34.", true },
       { 22750, ENCH, "Enchant Weapon - Healing Power", "Add up to 55 points of healing to healing spells.", false },
       { 5, ENCH, "Enchant Weapon - Crusader", false, false },
     })

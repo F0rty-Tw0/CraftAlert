@@ -78,8 +78,8 @@ local WEAKER, OTHER_REQUEST = "LF enchanter greater agility bracer", "LF enchant
 local SILENT, ALERTS = "stop:cannotMake", "profession:333"
 
 -- On Forever, both windows read before: "Me" knows Bracer - Health, and the saved list has two
--- better enchants. So WEAKER is silenced until something is learned. opts: { locale, noList, names },
--- names being another saved list of Enchanting.
+-- better enchants without texts, so any rank answers. WEAKER is silenced until something is learned.
+-- opts: { locale, noList, names }, names being another saved list of Enchanting.
 local function markSetup(opts)
   opts = opts or {}
   local ns, state, _, db = setup("forever", nil, opts.locale)

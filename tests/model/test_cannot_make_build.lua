@@ -52,29 +52,35 @@ local function testBook()
   Assert.equal(lookup.phrases["runecloth bag"], nil, "known")
   Assert.equal(lookup.phrases["flame gown"], nil, "may be short for the known Filigreed Flame Gown")
   local thirty = lookup.amounts.sp[30]
-  Assert.same({ thirty.any, thirty["1h"], thirty.weapon, thirty["2h"] }, { true, true, true, nil }, "+55 is known for two-handers only")
+  Assert.same({ thirty.any, thirty["1h"], thirty.weapon, thirty["2h"] }, { true, true, true, true }, "+55 for two-handers is no +30")
 end
 
--- Spec 11 point 8: a linked enchant asks for its slot, so a known one that gives more keeps the alert.
+-- The Greater Agility of the book gives what the known Superior Agility gives: one answers the other.
+local function equalAgility(db)
+  local texts = db.catalog[ENCH].texts
+  texts[GREATER_AGILITY] = texts[SUPERIOR_AGILITY]
+end
+
+-- Spec 11 point 8: a linked enchant asks for its slot and its rank or amount; a stronger one is no answer.
 local function testLinkedEnchant()
-  local lookup = built()
-  Assert.equal(lookup.links[GREATER_AGILITY], nil, "Bracer - Superior Agility is known")
-  lookup = built(function(crafter)
-    crafter.recipes[SUPERIOR_AGILITY] = nil
+  local lookup = built(function(_, db)
+    equalAgility(db)
   end)
+  Assert.equal(lookup.links[GREATER_AGILITY], nil, "Bracer - Superior Agility gives the same")
+  lookup = built()
   Assert.equal(lookup.links[GREATER_AGILITY], ENCH)
   Assert.equal(lookup.links[SPELL_POWER], ENCH, "the known +55 is for two-handers only")
 end
 
--- No link is refused here, only "9 spirit" without a slot: the lookup must not be dropped as empty.
+-- No link is refused here, only "superior spirit" without a slot (compared by rank alone): the lookup must not be dropped as empty.
 local function testLookupWithoutLinks()
   local _, lookup = built(nil, {
     { 1, ENCH, "Enchant Off-Hand - Superior Spirit", "Permanently enchant it to add 9 to spirit.", false },
-    { 2, ENCH, "Enchant Shield - Radiance", "Permanently enchant it to add 12 to spirit.", true },
+    { 2, ENCH, "Enchant Shield - Radiance", "Permanently enchant it to add 9 to spirit.", true },
   })
   Assert.truthy(lookup, "a lookup without links")
   Assert.equal(next(lookup.links), nil)
-  Assert.equal(lookup.amounts.spirit[9].any, true)
+  Assert.equal(lookup.phrases["superior spirit"].any, true)
 end
 
 -- Spec 11 point 1: `learnt` is per character, and only enabled ones count.
@@ -267,7 +273,8 @@ end
 
 -- Spec 11 point 7: the list's name comes first; the stored one may be in another language.
 local function testStoredNameInAnotherLanguage()
-  local lookup = built(function(crafter)
+  local lookup = built(function(crafter, db)
+    equalAgility(db)
     crafter.recipes[SUPERIOR_AGILITY].name = "Armschiene verzaubern - Überragende Beweglichkeit"
   end)
   Assert.equal(lookup.links[GREATER_AGILITY], nil)
@@ -314,7 +321,7 @@ local function testMissingText()
     db.catalog[ENCH].texts[1248607] = nil
   end)
   Assert.truthy(crusaderIsSilent(lookup))
-  Assert.same({ lookup.amounts.sp[30].any, lookup.amounts.sp[30]["1h"] }, { nil, true })
+  Assert.same({ lookup.amounts.sp[30].any, lookup.amounts.sp[30]["1h"] }, { false, true })
 end
 
 -- Amounts of effect texts: a duration is no amount, and "1,000" is one number.
@@ -398,7 +405,7 @@ local function testKnownOnUnusualSlot()
     { 101, ENCH, "Enchant Boots - Stamina", "Increase Stamina by 5.", false },
     { 102, ENCH, "Enchant Ring - Greater Stamina", "Increase Stamina by 9.", true },
   })
-  Assert.same({ lookup.phrases.stamina.any, lookup.phrases.stamina.boots }, { nil, true })
+  Assert.same({ lookup.phrases.stamina.any, lookup.phrases.stamina.boots }, { false, true })
 end
 
 -- Two professions with a recipe of one name: the build must not trip over it.
@@ -419,6 +426,7 @@ local function testUnlistedRecipeStoredDuringBuild()
     at = at + 1
     local ns, db = Book.load()
     local crafter, names = db.characters[Book.CRAFTER], db.catalog[ENCH].names
+    equalAgility(db)
     local recipe, step = { name = names[SUPERIOR_AGILITY], prof = ENCH }, 0
     names[SUPERIOR_AGILITY], crafter.recipes[SUPERIOR_AGILITY] = nil, nil
     crafter.learnt = { [SUPERIOR_AGILITY] = true }
@@ -437,26 +445,21 @@ end
 -- One rule per row (spec 7.1, 7.3), each on a book of its own. A request for `asked` is silent while
 -- nobody knows a recipe, and alerts once a character knows `known`: without its rule, the row would
 -- silence a request the player can fill. probe = the path to the answer in the lookup.
+local PROC = "A proc." -- a loaded text without an amount: only the rank can answer
 local SP_30 = { "Enchant Weapon - Spell Power", "Adds up to 30 spell power." }
 local SP_30_2H = { "Enchant 2H Weapon - Spell Power", "Adds up to 30 spell power." }
-local SP_55 = { "Enchant Weapon - Mighty Spell Power", "Adds up to 55 spell power." }
-local SP_55_2H = { "Enchant 2H Weapon - Mighty Spell Power", "Adds up to 55 spell power." }
+local MIGHTY_30 = { "Enchant Weapon - Mighty Spell Power", "Adds up to 30 spell power." }
+local MIGHTY_30_2H = { "Enchant 2H Weapon - Mighty Spell Power", "Adds up to 30 spell power." }
 local AGILITY_5 = { "Enchant Bracer - Agility", "Increase Agility by 5." }
-local AGILITY_9 = { "Enchant Bracer - Greater Agility", "Increase Agility by 9." }
+local GREATER_5 = { "Enchant Bracer - Greater Agility", "Increase Agility by 5." }
 local STAMINA_3 = { "Enchant Chest - Major Stamina", "Increase Stamina by 3." }
-local STATS_4 = { "Enchant Chest - Greater Stats", "Increase all stats by 4." }
+local STATS_3 = { "Enchant Chest - Greater Stats", "Increase all stats by 3." }
 local KNOWN_ANSWERS = {
-  { "false wins over true", { SP_30, SP_30_2H }, { SP_55_2H }, { "amounts", "sp", 30, "any" } },
-  { "no slot: more on the own slot", { AGILITY_5 }, { AGILITY_9 }, { "amounts", "agility", 5, "any" } },
-  { "name and slot: more under another name", { STAMINA_3 }, { STATS_4 }, { "phrases", "major stamina", "chest" } },
-  { "all stats give each stat", { STAMINA_3 }, { STATS_4 }, { "amounts", "stamina", 3, "chest" } },
-  { "no text on the named slot", { SP_30 }, { { SP_55_2H[1], false } }, { "amounts", "sp", 30, "2h" } },
-  {
-    "a name without a rank word has a rank",
-    { { "Enchant Bracer - Lesser Agility", false } },
-    { { "Enchant Bracer - Agility", false } },
-    { "phrases", "lesser agility", "bracer" },
-  },
+  { "false wins over true", { SP_30, SP_30_2H }, { MIGHTY_30_2H }, { "amounts", "sp", 30, "any" } },
+  { "no slot: the same amount on the own slot", { AGILITY_5 }, { GREATER_5 }, { "amounts", "agility", 5, "any" } },
+  { "name and slot: the same amount under another name", { STAMINA_3 }, { STATS_3 }, { "phrases", "major stamina", "chest" } },
+  { "all stats give each stat", { STAMINA_3 }, { STATS_3 }, { "amounts", "stamina", 3, "chest" } },
+  { "no text on the named slot", { SP_30 }, { { MIGHTY_30_2H[1], false } }, { "amounts", "sp", 30, "2h" } },
   {
     "the short name may be short for another recipe",
     { { "Enchant Weapon - Fiery Weapon", false } },
@@ -489,20 +492,20 @@ local KNOWN_ANSWERS = {
   },
   {
     "the same rank is enough",
-    { { "Enchant Bracer - Greater Stamina", false } },
-    { { "Enchant Bracer - Advanced Stamina", false } },
+    { { "Enchant Bracer - Greater Stamina", PROC } },
+    { { "Enchant Bracer - Advanced Stamina", PROC } },
     { "phrases", "greater stamina", "bracer" },
   },
   {
-    "the best known rank counts",
-    { { "Enchant Bracer - Advanced Agility", false } },
-    { { "Enchant Bracer - Superior Agility", false }, { "Enchant Bracer - Lesser Agility", false } },
+    "every known rank counts",
+    { { "Enchant Bracer - Advanced Agility", PROC } },
+    { { "Enchant Bracer - Superior Agility", PROC }, { "Enchant Bracer - Greater Agility", PROC } },
     { "phrases", "advanced agility", "bracer" },
   },
   {
-    "the highest known amount counts",
+    "every known amount counts",
     { AGILITY_5 },
-    { AGILITY_9, { "Enchant Bracer - Lesser Agility", "Increase Agility by 3." } },
+    { GREATER_5, { "Enchant Bracer - Lesser Agility", "Increase Agility by 3." } },
     { "amounts", "agility", 5, "bracer" },
   },
   {
@@ -511,12 +514,12 @@ local KNOWN_ANSWERS = {
     { { "Enchant Boots - Arcana", "Adds up to 6 spell power." } },
     { "phrases", "spell power", "boots" },
   },
-  { "a weapon enchant goes on a two-hander", { SP_30_2H }, { SP_55 }, { "amounts", "sp", 30, "2h" } },
-  { "weapon: more on a weapon", { SP_30 }, { SP_55 }, { "amounts", "sp", 30, "weapon" } },
-  { "weapon: more on a weapon, also asked for a two-hander", { SP_30, SP_30_2H }, { SP_55 }, { "amounts", "sp", 30, "weapon" } },
-  { "weapon: only two-handers have it", { SP_30_2H }, { SP_55_2H }, { "amounts", "sp", 30, "weapon" } },
+  { "a weapon enchant goes on a two-hander", { SP_30_2H }, { MIGHTY_30 }, { "amounts", "sp", 30, "2h" } },
+  { "weapon: the same on a weapon", { SP_30 }, { MIGHTY_30 }, { "amounts", "sp", 30, "weapon" } },
+  { "weapon: the same on a weapon, also asked for a two-hander", { SP_30, SP_30_2H }, { MIGHTY_30 }, { "amounts", "sp", 30, "weapon" } },
+  { "weapon: only two-handers have it", { SP_30_2H }, { MIGHTY_30_2H }, { "amounts", "sp", 30, "weapon" } },
 }
--- A known enchant that gives 9 answers a request for 5 across these slots and stats as well.
+-- A known enchant that gives 5 answers a request for 5 across these slots and stats as well.
 for _, pair in ipairs({
   { "Off-Hand", "Spirit", "Shield", "Spirit", "offhand", "spirit" },
   { "Off-Hand", "Spirit", "Weapon", "Spirit", "offhand", "spirit" },
@@ -530,7 +533,7 @@ for _, pair in ipairs({
   KNOWN_ANSWERS[#KNOWN_ANSWERS + 1] = {
     slot .. " " .. stat .. " and " .. knownSlot .. " " .. knownStat,
     { { "Enchant " .. slot .. " - " .. stat, "Increase " .. stat .. " by 5." } },
-    { { "Enchant " .. knownSlot .. " - Greater " .. knownStat, "Increase " .. knownStat .. " by 9." } },
+    { { "Enchant " .. knownSlot .. " - Greater " .. knownStat, "Increase " .. knownStat .. " by 5." } },
     { "amounts", family, 5, class },
   }
 end
@@ -556,9 +559,28 @@ local function testKnownAnswers()
   for _, case in ipairs(KNOWN_ANSWERS) do
     for _, ids in ipairs({ { 101, 102, 103 }, { 102, 103, 101 }, { 103, 101, 102 } }) do
       Assert.equal(probe(case, ids, false), true, case[1] .. ": nobody knows it")
-      Assert.equal(probe(case, ids, true), nil, case[1])
+      Assert.falsy(probe(case, ids, true), case[1])
     end
   end
+end
+
+-- Only the exact rank answers (the user's rule, 2026-12-28). A name without a rank word has a rank of its
+-- own, which a link asks for; typed, it may mean any. While a text is missing, any rank answers.
+local function testExactRank()
+  local function agility(asked, known, text)
+    local lookup = built(nil, {
+      { 101, ENCH, "Enchant Bracer - " .. asked, text, false },
+      { 102, ENCH, "Enchant Bracer - " .. known, text, true },
+      { MOONCLOTH_BAG, TAILOR, "Mooncloth Bag", false, false },
+    })
+    local want = lookup.phrases[string.lower(asked)] or {}
+    return { want.bracer == true, want.any == true, lookup.links[101] == ENCH }
+  end
+  Assert.same(agility("Lesser Agility", "Agility", PROC), { true, true, true }, "a stronger one")
+  Assert.same(agility("Superior Agility", "Agility", PROC), { true, true, true }, "a weaker one")
+  Assert.same(agility("Agility", "Lesser Agility", PROC), { false, false, true }, "typed: any rank; linked: its own")
+  Assert.same(agility("Agility", "Agility Skill", PROC), { false, false, false }, "both without a rank word")
+  Assert.same(agility("Lesser Agility", "Agility", false), { false, true, false }, "no texts: any rank on the slot")
 end
 
 -- A name of rank words only does not say what it gives.
@@ -637,6 +659,7 @@ return function()
   testSameNameInTwoProfessions()
   testUnlistedRecipeStoredDuringBuild()
   testKnownAnswers()
+  testExactRank()
   testRankWordsOnly()
   testSameNameUnderAnotherId()
   testMutedInDoubt()

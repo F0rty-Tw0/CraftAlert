@@ -8,6 +8,8 @@ Player-friendly release notes for Craft Alert.
 - Fixed: a recipe you muted, or one Craft Alert leaves out, no longer alerts as another item with a similar name: "WTB Runecloth Bag" offered an Enchanted Runecloth Bag.
 - Fixed: times such as "raid in 1h" or "back in 2h" no longer count as weapon requests.
 - Fixed: on WoW: Forever, an enchant asked for by its amount and slot, such as "LF 16sp bracer", "LF 70 armor cloak" or "LF 65sp 2h", now alerts your enchanter with that enchant. It used to alert your tailor, or nobody.
+- WoW: Forever: only the exact enchant alerts. "WTB +7 agi bracer" no longer alerts when you only know the +9, and "greater agility bracer" no longer alerts for Superior. "7+ agi" and "agility bracer" still do.
+- Fixed: on WoW: Forever, a request for two enchants you do not know, such as "LF crusader +10 stam on chest", no longer alerts.
 - Fixed: a crafter's ad that says "looking for work" no longer alerts, just like "LFW".
 - Fewer false alerts from enchants named by one everyday word, such as Fishing, Skinning or Striking: "anyone fishing in STV?" and "LF striking +9" no longer alert.
 - Fixed: a request that names a profession no longer alerts as another profession's item: "lf enchanter tb cloak 70 armor" offered a Green Silk Armor.

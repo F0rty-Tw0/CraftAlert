@@ -86,9 +86,11 @@ end
 local function testWants()
   local ns = start()
   expectAll(ns, {
-    { "A", "LF enchanter greater agility bracer" }, -- Bracer - Superior Agility is known
+    { "S", "LF enchanter greater agility bracer" }, -- the known Superior Agility is another rank and amount
+    { "A", "LF enchanter superior agility bracer" },
+    { "A", "LF enchanter agility bracer" },
     { "S", "LF enchanter superior strength bracer" },
-    { "A", "LF enchanter greater agility" }, -- known for the bracer only
+    { "S", "LF enchanter greater agility" },
     { "S", "LF enchanter superior defense" },
     { "S", "LF enchanter 30 sp to weapon" }, -- the known +55 is for two-handers
     { "S", "lf enchanter with 30sp on weapon" },
@@ -97,8 +99,8 @@ local function testWants()
     { "S", "LF enchanter weapon spell power" },
     { "A", "LF Enchant 2H Weapon Spell Power" },
     { "A", "LF Enchant Weapon Spell Power for my staff" },
-    { "A", "LF enchanter 30 sp to weapon 2h" },
-    { "A", "LF enchanter 30 sp to 2h weapon" },
+    { "S", "LF enchanter 30 sp to weapon 2h" },
+    { "S", "LF enchanter 30 sp to 2h weapon" },
     { "A", "LF enchanter spell power" }, -- no slot named
     { "S", "LF enchanter |cffffd000|Henchant:22749|h[Enchanting: Enchant Weapon - Spell Power]|h|r" },
     { "S", "LF enchanter 22 int to weapon" },
@@ -106,7 +108,7 @@ local function testWants()
     { "A", "LF enchanter 9 int" }, -- Bracer - Superior Intellect gives exactly that
     { "A", "LF enchanter 77 sp" }, -- no text gives that amount
     { "A", "LF tailor 30 sp" }, -- amounts are for Enchanting only
-    { "A", "LF enchanter |cffffd000|Henchant:1248500|h[Enchanting: Enchant Bracer - Greater Agility]|h|r" },
+    { "S", "LF enchanter |cffffd000|Henchant:1248500|h[Enchanting: Enchant Bracer - Greater Agility]|h|r" },
     { "S", "LF enchanter |cffffd000|Henchant:20034|h[Enchanting: Enchant Weapon - Crusader]|h|r" },
     { "S", "LF tailor |cffa335ee|Hitem:14155::::::::60:::::|h[Mooncloth Bag]|h|r" },
     { "S", "LF enchanter +30sp 1h" },
@@ -136,7 +138,7 @@ local function testRecipeItems()
     { "S", "LF tailor who has pattern: mooncloth bag" },
     { "A", "LF enchanter " .. item("Formula: Enchant Weapon - Fiery Weapon") }, -- known
     { "A", "LF enchanter who got [Formula: Enchant Weapon - Fiery Weapon]" },
-    { "A", "LF enchanter " .. item("Formula: Enchant Bracer - Greater Agility") }, -- a better one is known
+    { "S", "LF enchanter " .. item("Formula: Enchant Bracer - Greater Agility") }, -- only a better one is known
     { "A", "LF tailor " .. item("Pattern: Runecloth Bag") }, -- known
     { "A", "LF tailor " .. item("Formula: Enchant Weapon - Crusader") }, -- another profession's
     { "A", "LF enchanter " .. item("Formula: Enchant Weapon - Nobody Listed It") },
@@ -220,23 +222,24 @@ local function testRecipeItems()
     crafter.recipes[FIERY].muted = true
   end)
   expectAll(ns, { { "S", "LF enchanter " .. item("Formula: Enchant Weapon - Fiery Weapon") } })
-  -- Two recipes of one name: the item may teach the +5 one, which the known +6 answers.
+  -- Two recipes of one name: the item may teach the +5 one, which the known all stats +5 answers.
   for low = 1, 2 do
     local function agility(id, amount)
       return { id, ENCH, "Enchant Bracer - Agility", "Permanently enchant bracers to increase agility by " .. amount .. ".", false }
     end
-    local stats = { 3, ENCH, "Enchant Bracer - Greater Stats", "Permanently enchant bracers to increase all stats by 6.", true }
+    local stats = { 3, ENCH, "Enchant Bracer - Greater Stats", "Permanently enchant bracers to increase all stats by 5.", true }
     ns = start(nil, { agility(low, 5), agility(3 - low, 9), stats })
     expectAll(ns, { { "A", "LF enchanter " .. item("Formula: Enchant Bracer - Agility") } })
   end
 end
 
--- Spec 7.3, the slot table: want +9 on `slot`, known +12 on `knownSlot`.
+-- Spec 7.3, the slot table: want +9 on `slot`, known +9 under another name on `knownSlot`. A known +12
+-- answers none of them.
 local function testSlots()
-  local function book(unlearned, known)
+  local function book(unlearned, known, amount)
     return {
       { 1, ENCH, "Enchant " .. unlearned .. " - Superior Spirit", "Permanently enchant it to add 9 to spirit.", false },
-      { 2, ENCH, "Enchant " .. known .. " - Excellent Spirit", "Permanently enchant it to add 12 to spirit.", true },
+      { 2, ENCH, "Enchant " .. known .. " - Excellent Spirit", "Permanently enchant it to add " .. amount .. " to spirit.", true },
       { 3, ENCH, "Enchant Chest - Stamina", "Permanently enchant it to add 5 to stamina.", true },
     }
   end
@@ -265,10 +268,15 @@ local function testSlots()
     { "shield", "Shield", "Weapon", "S" },
     { "cloak", "Cloak", "Bracer", "S" },
   }) do
-    local ns = start(nil, book(case[2], case[3]))
+    local ns = start(nil, book(case[2], case[3], 9))
     local label = table.concat(case, ", ")
     Assert.equal(answer(ns, "LF enchanter 9 spirit " .. case[1]), case[4], label)
     Assert.equal(answer(ns, "LF enchanter superior spirit " .. case[1]), case[4], label .. " by name")
+    if not (case[1] == "1h" and case[2] == "2H Weapon") then -- that one asks for nothing in the book
+      ns = start(nil, book(case[2], case[3], 12))
+      Assert.equal(answer(ns, "LF enchanter 9 spirit " .. case[1]), "S", label .. ", known +12")
+      Assert.equal(answer(ns, "LF enchanter superior spirit " .. case[1]), "S", label .. " by name, known +12")
+    end
   end
 end
 
@@ -374,6 +382,128 @@ local function testSecondRequestAfterJoin()
 end
 
 -- Spec 7.1: with two or three wants the one slot of the line may belong to only one of them.
+-- Only the exact amount or rank alerts (the user's rule, 2026-12-28), but "7+ agi" asks for more as well.
+local function testExactOnly()
+  local GREATER_LINK = "|cffffd000|Henchant:3|h[Enchanting: Enchant Bracer - Greater Agility]|h|r"
+  local CRUSADER_LINK = "|cffffd000|Henchant:20034|h[Enchanting: Enchant Weapon - Crusader]|h|r"
+  local function agility(id, name, amount, known)
+    return { id, ENCH, "Enchant " .. name, "Permanently enchant it to increase Agility by " .. amount .. ".", known }
+  end
+  local rows = {
+    agility(1, "Bracer - Superior Agility", 9, true),
+    agility(2, "Bracer - Lesser Agility", 4, true),
+    agility(3, "Bracer - Greater Agility", 7, false),
+    agility(1248497, "Bracer - Agility", 5, false),
+    agility(1217203, "Bracer - Agility", 9, false),
+    agility(6, "2H Weapon - Agility", 25, true),
+    agility(7, "2H Weapon - Lesser Agility", 15, false),
+    { 20034, ENCH, "Enchant Weapon - Crusader", "A proc.", false },
+  }
+  local ns = start(nil, rows)
+  expectAll(ns, {
+    { "S", "WTB +7 Agi on bracers!" },
+    { "S", "LF enchanter +7 agi bracer" },
+    { "A", "LF enchanter +9 agi bracer" },
+    { "S", "LF enchanter greater agility bracer" },
+    { "A", "LF enchanter agility bracer" },
+    { "S", "LF enchanter greater agility" },
+    { "S", "LF enchanter 7 agi" },
+    { "A", "LF enchanter 9 agi" },
+    { "S", "LF enchanter " .. GREATER_LINK },
+    { "S", "LF enchanter |Henchant:1248497|h[Enchanting: Enchant Bracer - Agility]|h" },
+    { "S", "LF 2h lesser agility enchant" },
+    { "S", "lf +15 agility 2h weapon ench" },
+    { "S", "LF enchanter + 7 agi bracer" },
+  })
+  for _, line in ipairs({
+    "agi 7+ bracer pst",
+    "bracer agi 7+",
+    "bracer agi 7+ pst",
+    "+7 agi+ bracer have mats",
+    "+7 agi+ bracer tip 5g",
+    "7 agi bracer+ pls",
+    "greater agility bracer+ pst",
+    "bracer +7 agi+",
+    "+7 agi bracer +",
+    "7+ agi bracer",
+    "at least 7 agi bracer",
+    "min 7 agi bracer",
+    ">7 agi bracer",
+    "7 agi or more bracer",
+    "7 agi bracer or better",
+    "7-9 agi bracer",
+    "7/9 agi bracer",
+    "best agi bracer",
+    GREATER_LINK .. "+ pst",
+    "|Henchant:3|h[Enchanting: Enchant Bracer - Greater Agility]|h+ pst",
+    "tip 5g " .. GREATER_LINK .. "+ pst",
+    GREATER_LINK .. " +",
+    "crusader, tip 5+", -- a number without a unit is not understood
+  }) do
+    Assert.equal(answer(ns, "LF enchanter " .. line), "A", line)
+  end
+  for _, line in ipairs({
+    "crusader, tip 5g+",
+    "crusader, tip 5g +",
+    "crusader, tip 5 gold+",
+    "crusader, back in 5+",
+    "w/ " .. CRUSADER_LINK,
+    CRUSADER_LINK .. " + " .. GREATER_LINK,
+    CRUSADER_LINK .. "+" .. GREATER_LINK,
+  }) do
+    Assert.equal(answer(ns, "LF enchanter " .. line), "S", line)
+  end
+  -- Greater Agility on another slot; then Superior Agility without its text.
+  rows[#rows + 1] = agility(9, "Gloves - Greater Agility", 15, true)
+  expectAll(start(nil, rows), { { "A", "LF enchanter greater agility" }, { "S", "LF enchanter greater agility bracer" } })
+  rows[#rows] = nil
+  local greaterText = rows[3][4]
+  rows[3][4] = false
+  expectAll(start(nil, rows), { { "A", "LF enchanter greater agility bracer" } }) -- its own amount is not known yet
+  rows[3][4] = greaterText
+  rows[1][4] = false
+  expectAll(start(nil, rows), {
+    { "A", "LF enchanter greater agility bracer" },
+    { "A", "LF enchanter +7 agi bracer" },
+    { "A", "LF enchanter " .. GREATER_LINK },
+    { "S", "LF enchanter greater agility" },
+  })
+end
+
+-- "crusader +10 stam on chest": Crusader has no chest version, so the slot is the other want's.
+local function testSlotOfOneWant()
+  local rows = {
+    { 1, ENCH, "Enchant Weapon - Crusader", "A proc.", false },
+    { 2, ENCH, "Enchant Chest - Major Stamina", "Permanently enchant it to grant +10 Stamina.", false },
+    { 3, ENCH, "Enchant Chest - Superior Stamina", "Permanently enchant it to grant +8 Stamina.", true },
+    { 4, ENCH, "Enchant Gloves - Agility", "Permanently enchant it to add 5 to agility.", true },
+    { 5, ENCH, "Enchant Bracer - Agility", "Permanently enchant it to add 7 to agility.", false },
+  }
+  expectAll(start(nil, rows), {
+    { "S", "lf crusader +10 stam on chest" },
+    { "S", "LF enchanter crusader and +10 stam on chest" },
+    { "S", "LF enchanter +10 stam on chest and crusader" },
+    { "S", "LF enchanter crusader and major stamina chest" },
+    { "A", "LF enchanter crusader and +8 stam on chest" }, -- somebody gives that one
+    { "A", "LF enchanter crusader on chest" }, -- one want: the slot is its own, and nobody lists it
+    { "A", "LF enchanter crusader and agility gloves" },
+    { "A", "LF enchanter crusader and +10 stam boots" }, -- no want has a version for boots
+    { "A", "LF enchanter crusader and major stamina boots" },
+    { "A", "LF enchanter for my weapon, crusader or 10 stam" }, -- an amount may be for any slot
+  })
+  -- The same +10 under another name, on the slot of the line.
+  rows[6] = { 6, ENCH, "Enchant Chest - Greater Stats", "Permanently enchant it to grant +10 to all stats.", true }
+  rows[7] = { 7, ENCH, "Enchant Chest - Major Absorption", "A proc.", false }
+  expectAll(start(nil, rows), {
+    { "A", "LF enchanter crusader and major stamina chest" },
+    { "A", "LF enchanter major absorption and major stamina chest" },
+    { "S", "LF enchanter crusader and major absorption chest" },
+  })
+  rows[6], rows[7] = nil, nil
+  rows[1][5] = true
+  expectAll(start(nil, rows), { { "A", "LF enchanter crusader and +10 stam on chest" }, { "A", "lf crusader +10 stam on chest" } })
+end
+
 local function testSlotOfSeveralWants()
   expectAll(start(), {
     -- "weapon" and a hand word apart from it may be two slots.
@@ -613,6 +743,8 @@ return function()
   testSlots()
   testDoubtKeepsTheAlert()
   testSecondRequestAfterJoin()
+  testExactOnly()
+  testSlotOfOneWant()
   testSlotOfSeveralWants()
   testSignsJoin()
   testAnyAndPlural()

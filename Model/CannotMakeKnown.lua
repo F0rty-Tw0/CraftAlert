@@ -15,7 +15,6 @@ local Words = ns.CannotMakeWords or require("CraftAlert.Model.CannotMakeWords")
 local CannotMakeKnown = {}
 
 local pairs, ipairs = pairs, ipairs
-local max = math.max
 local near = Words.near
 
 local ENCHANTING = Words.ENCHANTING
@@ -131,9 +130,10 @@ function CannotMakeKnown.Read(db, lists, now, pause)
 end
 
 local function offerAmounts(offered, slot, text)
-  local most = offered.max[slot]
+  local amounts = offered.amounts[slot]
   Words.EachLoose(text, function(stat, n)
-    most[stat] = max(most[stat] or 0, n)
+    amounts[stat] = amounts[stat] or {}
+    amounts[stat][n] = true
     offered.exact[stat] = offered.exact[stat] or {}
     offered.exact[stat][n] = true
   end)
@@ -141,26 +141,27 @@ end
 
 -- What the known enchants give. → offered:
 --   slots   every slot with a known enchant
---   tier    [slot][content word] -> the highest rank
---   max     [slot][family] -> the highest amount
+--   ranks   [slot][content word][rank] -> true
+--   amounts [slot][family][amount] -> true
 --   exact   [family][amount] -> true, on any slot
 --   blind   [slot] -> true, and blind.any: a known enchant there has no text yet
 function CannotMakeKnown.Offered(known, texts, pause)
-  local offered = { slots = {}, tier = {}, max = {}, exact = {}, blind = {} }
+  local offered = { slots = {}, ranks = {}, amounts = {}, exact = {}, blind = {} }
   for _, row in ipairs(known) do
     local slot, suffix = nil, nil
     if row.prof == ENCHANTING then
       slot, suffix = Words.EnchantParts(row.name)
     end
     if slot then
-      if offered.tier[slot] == nil then
-        offered.tier[slot], offered.max[slot] = {}, {}
+      if offered.ranks[slot] == nil then
+        offered.ranks[slot], offered.amounts[slot] = {}, {}
         offered.slots[#offered.slots + 1] = slot
       end
-      local tiers = offered.tier[slot]
+      local ranks = offered.ranks[slot]
       local rank, core = Words.RankOf(suffix)
       for _, word in ipairs(core) do
-        tiers[word] = max(tiers[word] or 0, rank or Words.BASE_TIER)
+        ranks[word] = ranks[word] or {}
+        ranks[word][rank or Words.BASE_TIER] = true
       end
       local text = texts and texts[row.id]
       if Words.IsLoaded(text) then
@@ -174,13 +175,13 @@ function CannotMakeKnown.Offered(known, texts, pause)
   return offered
 end
 
--- Whether a known enchant in one of slots gives n or more of the family; one without a text does
--- not count.
-function CannotMakeKnown.GivesMore(offered, slots, stat, n)
+-- Whether a known enchant in one of slots gives exactly n of the family (the user's rule, 2026-12-28: a
+-- stronger one does not count); one without a text does not count either.
+function CannotMakeKnown.Gives(offered, slots, stat, n)
   for _, slot in ipairs(slots) do
-    local most = offered.max[slot]
-    for _, other in ipairs(most and near[stat] or {}) do
-      if most[other] and most[other] >= n then
+    local amounts = offered.amounts[slot]
+    for _, other in ipairs(amounts and near[stat] or {}) do
+      if amounts[other] and amounts[other][n] then
         return true
       end
     end
@@ -188,24 +189,29 @@ function CannotMakeKnown.GivesMore(offered, slots, stat, n)
   return false
 end
 
--- The same for an amount asked for: true as well when a known enchant of these slots has no text yet.
-function CannotMakeKnown.AmountMet(offered, slots, stat, n)
+-- Whether a known enchant in one of slots has no text yet, so nobody can tell what it gives.
+function CannotMakeKnown.IsBlind(offered, slots)
   for _, slot in ipairs(slots) do
     if offered.blind[slot] then
       return true
     end
   end
-  return CannotMakeKnown.GivesMore(offered, slots, stat, n)
+  return false
 end
 
--- Whether a known enchant in one of slots shares a content word with the name asked for, at the same
--- rank or higher. A name without a rank word may mean any rank.
+-- The same as Gives for an amount asked for: true as well when a known enchant of these slots has no text yet.
+function CannotMakeKnown.AmountMet(offered, slots, stat, n)
+  return CannotMakeKnown.IsBlind(offered, slots) or CannotMakeKnown.Gives(offered, slots, stat, n)
+end
+
+-- Whether a known enchant in one of slots shares a content word with the name asked for, at exactly the
+-- rank tier; nil means any rank.
 function CannotMakeKnown.NameMet(offered, slots, tier, core)
   for _, slot in ipairs(slots) do
-    local tiers = offered.tier[slot] or {}
+    local ranks = offered.ranks[slot] or {}
     for _, word in ipairs(core) do
-      local best = tiers[word]
-      if best and (tier == nil or best >= tier) then
+      local known = ranks[word]
+      if known and (tier == nil or known[tier]) then
         return true
       end
     end

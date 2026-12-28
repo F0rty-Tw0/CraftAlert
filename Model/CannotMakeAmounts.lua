@@ -69,6 +69,14 @@ function CannotMakeAmounts.Price(i)
   return unit == "" and money[tokens[i + 1]] and not BreakBefore(i + 1) and 2 or nil
 end
 
+-- Whether tokens[k] ends a price: "5g", "5 gold", or the bare number of "tip 5".
+function CannotMakeAmounts.EndsPrice(k)
+  if CannotMakeAmounts.Price(k) == 1 or (k > 1 and CannotMakeAmounts.Price(k - 1) == 2) then
+    return true
+  end
+  return k > 1 and priceWords[tokens[k - 1]] ~= nil and tonumber(tokens[k]) ~= nil
+end
+
 -- Whether the number at tokens[i] stands alone: no price without its unit ("tip 30 ..."), and no
 -- part of "1/30" or "~30". "w/30sp" is fine.
 local function standsAlone(i)

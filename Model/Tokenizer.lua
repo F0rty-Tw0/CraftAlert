@@ -42,7 +42,7 @@ local HUGE = math.huge
 
 local BYTE_A, BYTE_C, BYTE_H, BYTE_K = 97, 99, 104, 107
 local BYTE_N, BYTE_R, BYTE_T, BYTE_BAR = 110, 114, 116, 124
-local BYTE_PERCENT, BYTE_HYPHEN, BYTE_DOT = 37, 45, 46
+local BYTE_PERCENT, BYTE_HYPHEN, BYTE_DOT, BYTE_SPACE = 37, 45, 46, 32
 -- Escapes that span to a closing code of the same letter: textures, atlases, protected names.
 local PAIRED_CLOSER = { [BYTE_T] = "|t", [BYTE_A] = "|a", [BYTE_K] = "|k" }
 -- Two-byte escapes: color reset, newline, a literal pipe.
@@ -355,6 +355,32 @@ end
 -- "have mats + [link]": whether a sign follows the last token.
 function Tokenizer.SignAfterLast()
   return count > 0 and find(line, SIGN, starts[count] + #tokens[count]) ~= nil
+end
+
+-- "agi 7+ pst", "[link]+", "+7 agi bracer +": whether some "+" of the line means "or more": it touches what
+-- stands before it and ends the thought, or it stands apart as the last character. Not behind a price
+-- ("tip 5g+"): endsPrice(k) says whether token k ends one. A "+" between two wants or before a number
+-- means something else.
+function Tokenizer.MeansOrMore(endsPrice)
+  local at = find(line, "+", 1, true)
+  while at do
+    local isLast = find(line, "^%s*$", at + 1) ~= nil
+    local last = at - 1
+    while isLast and byte(line, last) == BYTE_SPACE do
+      last = last - 1
+    end
+    if last > 0 and byte(line, last) ~= BYTE_SPACE and (isLast or find(line, "^[%s,.!?)]", at + 1)) then
+      local isPrice = false
+      for k = 1, count do
+        isPrice = isPrice or (starts[k] + #tokens[k] - 1 == last and endsPrice(k))
+      end
+      if not isPrice then
+        return true
+      end
+    end
+    at = find(line, "+", at + 1, true)
+  end
+  return false
 end
 
 -- "-threat": whether a hyphen touches token k but not the token before it, so it reads as a minus.

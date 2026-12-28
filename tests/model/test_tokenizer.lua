@@ -385,7 +385,39 @@ local function testSkippedLinks()
   end
 end
 
+local function testMeansOrMore()
+  local Tokenizer = load()
+  local link = "|cffffd000|henchant:3|h[greater agility]|h|r"
+  local function isFive(k)
+    return Tokenizer.tokens[k] == "5g"
+  end
+  for text, expected in pairs({
+    ["agi 7+ pst"] = true,
+    ["agi 7+"] = true,
+    ["agi 7+, pst"] = true,
+    ["agi 7 +  "] = true,
+    ["agi 7 + pst"] = false,
+    ["+7 agi"] = false,
+    ["+ 7 agi"] = false,
+    ["a+b"] = false,
+    ["+"] = false,
+    [""] = false,
+    ["tip 5g+"] = false,
+    ["tip 5g +"] = false,
+    ["tip 5g+ agi 7+"] = true,
+    [link .. "+ pst"] = true,
+    [link .. " +"] = true,
+    [link .. " + " .. link] = false,
+    [link .. "+" .. link] = false,
+    ["tip 5g " .. link .. "+"] = true,
+  }) do
+    Tokenizer.Tokenize(text)
+    Assert.equal(Tokenizer.MeansOrMore(isFive), expected, text)
+  end
+end
+
 return function()
+  testMeansOrMore()
   testJoinedAndOpenBefore()
   testPercentAfter()
   testHyphenAndMinusBefore()

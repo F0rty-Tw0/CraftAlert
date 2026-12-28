@@ -90,24 +90,22 @@ local function addMuted(out, book, lists, pause)
   end
 end
 
--- → whether an answer is left once the false ones are gone.
-local function keepTrue(want)
+-- → whether the want can silence anything. Its false answers stay: they tell a slot somebody serves from
+-- one that has no such enchant (CannotMake reads the difference).
+local function isUseful(want)
   Answers.SettleWeapon(want)
-  local useful = false
-  for class, value in pairs(want) do
+  for _, value in pairs(want) do
     if value == true then
-      useful = true
-    elseif value == false then
-      want[class] = nil
+      return true
     end
   end
-  return useful
+  return false
 end
 
 -- Drops the wants that can silence nothing.
 local function prune(map, pause)
   for key, want in pairs(map) do
-    if type(want) == "table" and not keepTrue(want) then
+    if type(want) == "table" and not isUseful(want) then
       map[key] = nil
     end
     pause()
@@ -126,14 +124,15 @@ end
 
 -- Pure. opts = { build = game build, now = time() }; pause as in Index.Build. → lookup, or nil when
 -- nothing can be silenced:
---   phrases  [normalized name] -> professionKey, or for an enchant { prof, any = true?, [class] = true?,
---            percents = { [percentage] = { any = true, [class] = true } }? }
+--   phrases  [normalized name] -> professionKey, or for an enchant { prof, any = answer, [class] = answer?,
+--            from = "name", percents = { [percentage] = { any = true, [class] = true } }? }
 --   starts   [first word of a phrase] -> the longest phrase from there, in words
---   amounts  [family][amount] -> { prof, any = true?, [class] = true? }
+--   amounts  [family][amount] -> { prof, any = answer, [class] = answer? }
 --   links    [recipeID] -> professionKey
 --   ids      [normalized name] -> recipeID, for the item that teaches the recipe
 --   given    what the known enchants give, for EnchantAsk.Find (see EnchantAsk.Given)
--- `any` is the answer when the line names no slot.
+-- An answer is true (nobody can make it) or false, and nil for a class no such enchant goes on. `any` is
+-- the answer when the line names no slot.
 function CannotMakeLookup.Build(db, opts, pause)
   pause = pause or Slicer.NoPause
   local lists = currentLists(db, opts.build)

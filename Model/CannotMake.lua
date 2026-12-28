@@ -270,22 +270,30 @@ end
 -- Whether nobody can make any of the wants. A slot beside a link or a full recipe name may be a
 -- second want, so it keeps the alert. With several wants, or one named twice ("30 sp to my weapon and
 -- 30 sp to my dagger"), the slot may belong to only one of them, so each must be out of reach without it too.
+-- In "crusader +10 stam on chest" it does: no Crusader goes on a chest, so the slot says nothing about it.
+-- An amount has no slot of its own ("for dagger, 30 sp or 7 agi"), so there the slot stays a doubt.
 local function allOutOfReach(lookup, prof)
   if mentions > 1 and mayBeTwoSlots then
     return false
   end
+  local isSlotTaken = false -- whether the slot fits one of the wants
   for k = 1, wantCount do
     local ask = wantList[k]
     if type(ask) == "table" then
+      local cannot = ask[class or "any"]
+      isSlotTaken = isSlotTaken or cannot == true
       local withoutSlot = mentions == 1 or ask.any == true
-      if ask.prof ~= prof or ask[class or "any"] ~= true or not withoutSlot then
+      local isOut = cannot == true or (cannot == nil and mentions > 1 and ask.from == "name")
+      if ask.prof ~= prof or not isOut or not withoutSlot then
         return false
       end
     elseif class ~= nil or (type(ask) == "string" and lookup.phrases[ask] ~= prof) then
       return false
+    else
+      isSlotTaken = true -- a full name or a link, and the line names no slot
     end
   end
-  return wantCount > 0
+  return isSlotTaken
 end
 
 -- Whether a want by name has exactly n percent in its own text, for the slot the line names.
@@ -355,7 +363,10 @@ function CannotMake.Judge(index, result)
     end
     i = i + used
   end
-  return allOutOfReach(lookup, prof) and percentsMatch() and not (namesItem and mayHoldItem())
+  if not allOutOfReach(lookup, prof) or Tokenizer.MeansOrMore(Amounts.EndsPrice) then
+    return false
+  end
+  return percentsMatch() and not (namesItem and mayHoldItem())
 end
 
 ns.CannotMake = CannotMake

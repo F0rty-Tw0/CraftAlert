@@ -141,7 +141,7 @@ local function testKnownAmount()
   Assert.equal(Fixture.why(expect(ns, "LF 5 int bracer", enchant(6))), "lf+bracer+int")
 end
 
--- The exact amount beats the best enchant, and the best one answers an amount nobody gives.
+-- The exact amount beats the best enchant, and the best one answers an amount no enchant of the book gives.
 local function testExactFirst()
   local ns = open()
   expectRows(ns, {
@@ -150,7 +150,7 @@ local function testExactFirst()
     { "LF 7 int bracer", enchant(7) },
     { "LF int bracer", enchant(7) },
     { "LF superior 5 int bracer", enchant(7) }, -- the rank word rules the exact one out
-    { "LF 12 sp bracer", enchant(1) }, -- healing answers no request for spell power
+    { "LF 12 sp bracer", "stop:cannotMake" }, -- the book lists it, nobody knows it, and only the exact one counts
     { "LF 8 sp bracer", enchant(1) },
     { "LF 15 fire res cloak", enchant(14) },
     { "LF 5 int bracer, 60 armor cloak", enchant(6) },

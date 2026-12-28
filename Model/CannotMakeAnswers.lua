@@ -8,7 +8,7 @@ local Words = ns.CannotMakeWords or require("CraftAlert.Model.CannotMakeWords")
 
 -- For the build of CannotMakeLookup only: compares one recipe that nobody can make with what is
 -- known, and writes the answers for an enchant: by name, by amount and per slot class. An answer is
--- true (nobody can make it) or false; the build drops the false ones, and absent keeps the alert.
+-- true (nobody can make it) or false; false and absent keep the alert.
 -- `book` is that of CannotMakeKnown.Read with two fields more: offered (CannotMakeKnown.Offered) and
 -- withWord (KnownByWord below).
 local CannotMakeAnswers = {}
@@ -46,9 +46,8 @@ local function answer(want, class, cannot)
   end
 end
 
--- "weapon" takes the answer of "1h" when that has one, so a stronger enchant that goes on two-handers
--- only does not count: "30 sp to weapon" with only the +55 for two-handers known is silent (the user's
--- rule, 2026-12-28). Without one ("weapon impact") only two-handers have it, and the answer stays.
+-- "weapon" takes the answer of "1h" when that has one, so an enchant that goes on two-handers only does
+-- not count: "30 sp to weapon" with only a +30 for two-handers known is silent (the user's rule, 2026-12-28). Without one ("weapon impact") only two-handers have it, and the answer stays.
 function CannotMakeAnswers.SettleWeapon(want)
   if want["1h"] ~= nil then
     want.weapon = want["1h"]
@@ -80,16 +79,19 @@ local function isForSpellPower(suffix, amounts)
 end
 
 -- Whether a known enchant in one of slots answers the enchant asked for by name: the same stat at
--- the same rank or higher, or the same amount or more under another name. A name of rank words only
--- says nothing, so it counts as met. Healing never answers a request for spell power, also where the
--- enchant asked for gives both.
-local function isMet(offered, enchant, slots)
-  if #enchant.core == 0 or Known.NameMet(offered, slots, enchant.tier, enchant.core) then
+-- exactly the rank tier (nil: any), or the same amount under another name. While a text is missing the
+-- amounts cannot be compared, so any rank counts. A name of rank words only says nothing, so it counts
+-- as met. Healing never answers a request for spell power, also where the enchant asked for gives both.
+local function isMet(offered, enchant, slots, tier)
+  if not enchant.loaded or Known.IsBlind(offered, slots) then
+    tier = nil
+  end
+  if #enchant.core == 0 or Known.NameMet(offered, slots, tier, enchant.core) then
     return true
   end
   for _, amount in ipairs(enchant.amounts) do
     local counts = amount.stat ~= "healing" or not enchant.forSpellPower
-    if counts and Known.GivesMore(offered, slots, amount.stat, amount.n) then
+    if counts and Known.Gives(offered, slots, amount.stat, amount.n) then
       return true
     end
   end
@@ -149,13 +151,14 @@ local function addName(phrases, book, enchant)
     return
   end
   local want = wantOf(phrases, enchant.suffix)
+  want.from = "name"
   addPercents(want, enchant)
   local short = shortName(enchant.suffix)
   if short and phrases[short] == nil and not CannotMakeAnswers.MayBeShort(book.withWord, short, true) then
     phrases[short] = want
   end
   for _, class in ipairs(classesOf[enchant.slot] or {}) do
-    answer(want, class, not isMet(offered, enchant, offers[class]))
+    answer(want, class, not isMet(offered, enchant, offers[class], enchant.tier))
   end
   -- No slot named: a known one on any slot may be meant, compared by rank word only.
   answer(want, "any", #enchant.core > 0 and not Known.NameMet(offered, offered.slots, enchant.tier, enchant.core))
@@ -183,23 +186,23 @@ local function addAmounts(amounts, offered, enchant)
     for _, class in ipairs(classesOf[enchant.slot] or {}) do
       answer(want, class, not Known.AmountMet(offered, offers[class], stat, n))
     end
-    -- Exactly the enchant's own slot, not offers: "30 sp" with only a +55 for two-handers known is
-    -- about the +30 for weapons.
-    answer(want, "any", not (mayBeExact(offered, amount) or Known.AmountMet(offered, { enchant.slot }, stat, n)))
+    answer(want, "any", not mayBeExact(offered, amount))
   end
 end
 
 -- → whether a link to it can be refused. A link names its slot, so it is judged like the name with
--- that slot: "Enchant Weapon" as a one-hander (SettleWeapon).
+-- that slot: "Enchant Weapon" as a one-hander (SettleWeapon). It also names its rank: "Agility" is the
+-- base rank there, where the typed word may mean any.
 function CannotMakeAnswers.AddEnchant(out, book, row, text)
   local slot, suffix = Words.EnchantParts(row.name)
   local tier, core = Words.RankOf(suffix)
   local enchant = { slot = slot, suffix = suffix, tier = tier, core = core, muted = row.muted }
   enchant.amounts, enchant.percents = readText(text)
+  enchant.loaded = Words.IsLoaded(text)
   enchant.forSpellPower = isForSpellPower(suffix, enchant.amounts)
   addName(out.phrases, book, enchant)
   addAmounts(out.amounts, book.offered, enchant)
-  return not isMet(book.offered, enchant, offers[slot == "weapon" and "1h" or slot] or { slot })
+  return not isMet(book.offered, enchant, offers[slot == "weapon" and "1h" or slot] or { slot }, tier or Words.BASE_TIER)
 end
 
 ns.CannotMakeAnswers = CannotMakeAnswers
