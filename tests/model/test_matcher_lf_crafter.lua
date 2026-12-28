@@ -156,6 +156,16 @@ local function testNamedSomething()
     check(ns, talk, "LF crafter " .. talk .. " for torch of light", W, "stop:nomatch", 0)
     check(ns, talk .. " after a break", "LF crafter, " .. talk .. " if you can make torch of light", W, "stop:nomatch", 0)
   end
+  -- An offer may say what it is for.
+  for _, offer in ipairs({ "offer", "offers", "offering" }) do
+    check(ns, offer, "LF crafter " .. offer .. " 5g for torch of light", W, "stop:nomatch", 0)
+    check(ns, offer .. " after a break", "LF crafter, " .. offer .. " 5g for torch of light", W, "stop:nomatch", 0)
+    check(ns, offer .. ", no naming word", "LF crafter " .. offer .. " torch of light", W, "stop:nomatch", 0)
+    check(ns, offer .. " and no want", "LF crafter " .. offer .. " 5g pst", W, "profession:" .. BS, 1)
+    check(ns, offer .. " alone", "LF crafter, " .. offer, W, "profession:" .. BS, 1)
+    check(ns, offer .. ", everyday words", "LF crafter " .. offer .. " 5g, back in 5", W, "profession:" .. BS, 1)
+    check(ns, offer .. ", everyday word", "LF crafter " .. offer .. " 5g, hand over", W, "profession:" .. BS, 1)
+  end
   check(ns, "break before for", "LF crafter, for a friend", W, "profession:" .. BS, 1)
   check(ns, "uncounted slot word", "LF crafter pls, legs", W, "stop:nomatch", 0)
   check(ns, "uncounted slot word", "LF crafter, feet", W, "stop:nomatch", 0)

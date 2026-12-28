@@ -575,6 +575,21 @@ local lfFillerWords = { a = true, any = true, some = true }
 local namingWords = { ["for"] = true, to = true, who = true, that = true, ["2"] = true, ["4"] = true }
 -- "lmk if you can make ...", "how much for ...", "let me know ...": the want may follow, also after a break.
 local leadsToWant = { lmk = true, how = true, let = true }
+local offerWords = CannotMakeWords.Set("offer offers offering")
+
+-- Whether the words from tokens[k] on, behind "LF crafter offer", say what is wanted: "5g for torch of light",
+-- not "10g pst, back in 5".
+local function offersForWant(k)
+  while k <= tokenCount and not namingWords[tokens[k]] do
+    local used = Talk.AsksNothing(index, k)
+    if not used then
+      return not everydaySlot[tokens[k]]
+    end
+    k = k + used
+  end
+
+  return k <= tokenCount
+end
 
 -- Whether the word after the "crafter" at tokens[at] names what the customer wants: a naming word with
 -- no break before it, or one that is no small talk, also when nothing here knows it ("LF crafter torch
@@ -583,6 +598,8 @@ local function namesWant(at)
   local word = tokens[at + 1]
   if word == nil or leadsToWant[word] or (namingWords[word] and not BreakBefore(at + 1)) then
     return word ~= nil
+  elseif offerWords[word] then
+    return offersForWant(at + 2)
   end
 
   return not (everydaySlot[word] or Talk.AsksNothing(index, at + 1))

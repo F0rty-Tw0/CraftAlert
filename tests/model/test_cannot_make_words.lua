@@ -170,6 +170,9 @@ local function testOffer()
     { "S", "LF enchanter crusader pst offer" },
     { "S", "LF enchanter crusader, /w me with offer" },
     { "S", "LF enchanter crusader pm offers" },
+    { "S", "LF enchanter crusader, offering 50g" },
+    { "S", "LF enchanter, offering 50g for crusader" },
+    { "A", "LF enchanter fiery weapon, offering 50g" }, -- known
     { "A", "LF enchanter crusader, offer for fiery weapon" }, -- known
     { "A", "LF enchanter crusader, best offer" },
     { "A", "LF enchanter, pst offer" }, -- names no want
