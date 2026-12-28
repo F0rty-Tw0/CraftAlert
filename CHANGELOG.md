@@ -7,6 +7,7 @@ Player-friendly release notes for Craft Alert.
 - Fixed: on WoW: Forever, one character could be saved twice, once with a realm and once without. A recipe you muted could still alert through the older copy, the greeting then called your own character "my alt", and the export under Linked accounts left out the character you play. The copies are merged at your next login: recipes, mutes and your main crafter are kept.
 - Fixed: a recipe you muted, or one Craft Alert leaves out, no longer alerts as another item with a similar name: "WTB Runecloth Bag" offered an Enchanted Runecloth Bag.
 - Fixed: times such as "raid in 1h" or "back in 2h" no longer count as weapon requests.
+- Fixed: a crafter's ad that says "looking for work" no longer alerts, just like "LFW".
 - Fewer false alerts from enchants named by one everyday word, such as Fishing, Skinning or Striking: "anyone fishing in STV?" and "LF striking +9" no longer alert.
 - Fixed: a request that names a profession no longer alerts as another profession's item: "lf enchanter tb cloak 70 armor" offered a Green Silk Armor.
 - Fixed: "LF bags for my bs alt" no longer alerts blacksmiths. The customer's own character is not the crafter they want.

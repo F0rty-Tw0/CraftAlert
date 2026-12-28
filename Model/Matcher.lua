@@ -162,6 +162,18 @@ local function namesCraft()
   return false
 end
 
+-- "Enchanter looking for work": whether the "work" at tokens[i] ends the long form of "lfw". Not across
+-- punctuation, nor in "looking for enchanter, work on 5 items". "Looking for work on my cloak" and
+-- "... work done" are a customer's.
+local function isLookingForWork(i)
+  local after = tokens[i + 1]
+  if (after == "on" or after == "done") and not BreakBefore(i + 1) then
+    return false
+  end
+  local link = tokens[i - 1]
+  return (link == "for" or link == "4") and tokens[i - 2] == "looking" and not BreakBefore(i - 1) and not BreakBefore(i)
+end
+
 -- Step 3: an intent token, then no blocker token and no ad shape. "/w me" is an ad shape
 -- unless a buyer's word asks (user ruling 2026-10-24: "lfc [item] /w me" is a request).
 local function intentStop(lower)
@@ -193,7 +205,7 @@ local function intentStop(lower)
         ad = ad or crafting -- "crafting ... pst"
       elseif token == "craft" and tokens[i - 1] == "can" then
         canCraft = true
-      elseif token == "work" and tokens[i - 1] == "lf" and tokens[i + 1] ~= "order" then
+      elseif token == "work" and tokens[i + 1] ~= "order" and (tokens[i - 1] == "lf" or isLookingForWork(i)) then
         ad = true -- "Enchanter LF work /w me" (user ruling 2026-10-24); "LF work order" is a buyer
       end
     end

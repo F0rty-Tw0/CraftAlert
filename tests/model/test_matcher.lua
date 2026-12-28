@@ -102,6 +102,16 @@ local function testIntentAndAds()
   expect(ns, "LF fiery weapon, will work for tips", "item:enchant weapon - fiery weapon", "work not right after lf")
   expect(ns, "LF work order fiery weapon", "item:enchant weapon - fiery weapon", "a work order is a buyer's request")
   expect(ns, "LF Work-Order fiery weapon", "item:enchant weapon - fiery weapon", "hyphenated work order")
+  -- "looking for work" is the long form of "lfw", with no punctuation between its words.
+  expect(ns, "Enchanter (300) & Tailor (300) looking for work, let me know what you need! Got fiery weapon", "stop:blocker")
+  expect(ns, "enchanter looking 4 work, fiery weapon", "stop:blocker", "looking 4 work")
+  expect(ns, "looking for enchanter, work on 5 items, fiery weapon", "item:enchant weapon - fiery weapon", "not in a row")
+  expect(ns, "looking for, work on fiery weapon", "item:enchant weapon - fiery weapon", "a comma before work")
+  expect(ns, "I am looking. 4 work items, fiery weapon", "item:enchant weapon - fiery weapon", "a period before 4")
+  expect(ns, "looking for work order fiery weapon", "item:enchant weapon - fiery weapon", "a buyer's work order")
+  expect(ns, "looking for work on my sword, fiery weapon", "item:enchant weapon - fiery weapon", "a customer's gear")
+  expect(ns, "looking for work done, fiery weapon", "item:enchant weapon - fiery weapon", "a customer's gear")
+  expect(ns, "fiery weapon enchanter looking for work, on now", "stop:blocker", "an ad: another thought after the comma")
 end
 
 -- §6.3 step 3: "need to skill up" is a crafter's ad, so that "need" asks for nothing. Any other request
