@@ -8,8 +8,10 @@ local Book = require("tests.helpers.cannot_make_fixture")
 local BS, ENCH, TAILOR = Fixture.BS, Fixture.ENCH, Fixture.TAILOR
 local FIERY = "item:enchant weapon - fiery weapon"
 
-local function openIndex(ns)
+-- intentWords: the player's list, when it is not the default one.
+local function openIndex(ns, intentWords)
   Fixture.itemIndex(ns, function(db)
+    db.settings.intentWords = intentWords or db.settings.intentWords
     db.characters["Tai-Realm"] = Fixture.character({ TAILOR }, {
       [1] = { item = 603, name = "Silk Hood", prof = TAILOR },
       [2] = { item = 604, name = "Silk Pants", prof = TAILOR },
@@ -53,6 +55,19 @@ local function testRequests()
     "searching for enchanter with fiery weapon",
     "seeking an enchanter, fiery weapon",
     "searching for a enchanter fiery weapon",
+    -- The customer's own mats or wish, no offer.
+    "someone want to do fiery weapon",
+    "anybody want to do fiery weapon for me",
+    "can someone use my mats for fiery weapon",
+    "would someone like to do fiery weapon",
+    -- Only a buyer writes these either, so "/w me" is no ad.
+    "can someone do fiery weapon /w me",
+    "is there anybody with fiery weapon /w me",
+    "can you do fiery weapon /w me",
+    "How much is fiery weapon? /w me",
+    "how much for fiery weapon /w me",
+    "searching for enchanter with fiery weapon /w me",
+    "lfg enchanter fiery weapon /w me",
   })
   expectAll(ns, "profession:" .. ENCH, { "LFG enchanter", "searching for an enchanter", "seeking enchanter" })
   expectAll(ns, "profession:" .. BS, { "LFG bs", "can someone make me a plate belt or plate legs" })
@@ -92,15 +107,38 @@ local function testNoRequests()
     "some fiery weapon",
     "can you see my fiery weapon",
     "would you like fiery weapon",
+    -- A crafter's offer.
+    "Someone want fiery weapon? i am enchanter",
+    "somebody wants fiery weapon?",
+    "Can someone use fiery weapon? i do it free",
+    "can someone use fiery weapon? /w me",
+    "Would someone like fiery weapon? /w me",
   })
   -- A blocker word wins here too.
-  expectAll(ns, "stop:blocker", { "can someone buy fiery weapon, wts", "buying gold, selling fiery weapon", "can someone use fiery weapon? /w me" })
+  expectAll(ns, "stop:blocker", {
+    "can someone buy fiery weapon, wts",
+    "buying gold, selling fiery weapon",
+    "someone here with fiery weapon /w me", -- crafters write these two as well
+    "fiery weapon price? /w me",
+    "enchanter here, someone need fiery weapon /w me",
+  })
   -- Everyday slot words are no request (.claude/rules/matcher-adjacent-words.md).
   expectAll(
     ns,
     "stop:nomatch",
     { "someone ring me", "can someone give me a hand", "can someone get back to me", "someone, back in 5", "buying portal", "price?" }
   )
+end
+
+-- The same requests with another list of intent words: one without "any", which "anybody" does not need, and one
+-- with "buying", which is a buyer's first word there as well.
+local function testOtherLists()
+  local ns = Fixture.load()
+  openIndex(ns, { "suche", "brauche" })
+  expectAll(ns, FIERY, { "anybody with fiery weapon?", "can anybody do fiery weapon", "suche fiery weapon" })
+  openIndex(ns, { "wtb", "buying" })
+  expectAll(ns, FIERY, { "buying fiery weapon /w me", "buying fiery weapon" })
+  expectAll(ns, "stop:blocker", { "enchanter here buying mats, fiery weapon /w me" })
 end
 
 -- On Forever a request for an enchant nobody knows is silent in these words as well.
@@ -123,6 +161,7 @@ end
 return function()
   testRequests()
   testNoRequests()
+  testOtherLists()
   testCannotMake()
   Wow.reset()
 end

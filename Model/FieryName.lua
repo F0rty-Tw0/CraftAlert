@@ -15,6 +15,7 @@ local Talk = ns.CannotMakeTalk or require("CraftAlert.Model.CannotMakeTalk")
 -- Belt), so every word next to it must be small talk or about a weapon.
 local FieryName = {}
 
+local find = string.find
 local tokens, BreakBefore = Tokenizer.tokens, Tokenizer.BreakBefore
 local slotClass = CannotMakeWords.slotClass
 
@@ -32,14 +33,38 @@ local function isBeside(index, k)
     or Talk.AsksNothing(index, k) ~= nil
 end
 
--- Whether the word at tokens[k] is gear that no weapon enchant goes on. "back in 5" and "main hand" are none.
+-- The position behind a count that starts at tokens[k], read in the direction of step: "x2", "2x", "2", "x 2"
+-- or "2 x"; or k when there is none. One digit: "10 fiery" and "fiery 80" are other things.
+local function pastCount(k, step)
+  local token, second = tokens[k], tokens[k + step]
+  if not (token and (token == "x" or find(token, "^x?%d$") or find(token, "^%dx$"))) then
+    return k
+  end
+  local isPair = second and (token == "x" and find(second, "^%d$") or (second == "x" and find(token, "^%d$")))
+  if isPair and not BreakBefore(step > 0 and k + 1 or k) then
+    return k + 2 * step
+  end
+  return token == "x" and k or k + step
+end
+
+-- Whether what stands from tokens[k] on, next to "fiery", leaves it the enchant: a break, a word of isBeside, or
+-- one of the two behind a count ("LF fiery x2", "need 2 fiery"). step: 1 behind "fiery", -1 before it.
+local function isFree(index, k, step)
+  local gap = step > 0 and 0 or 1 -- BreakBefore(k + gap) is the gap on the side of "fiery"
+  if BreakBefore(k + gap) or isBeside(index, k) then
+    return true
+  end
+  local past = pastCount(k, step)
+  return past ~= k and (BreakBefore(past + gap) or isBeside(index, past))
+end
+
+-- Whether the word at tokens[k] is gear that no weapon enchant goes on. An everyday word ("be back soon", "i head
+-- to org", "hand mats over") is none: next to "fiery" isFree stops it.
 local function isOtherGear(index, k)
   local token = tokens[k]
   local class = slotClass[token]
-  if token == "hand" and Slang.HandWord(tokens, k, BreakBefore) ~= "hand" then
+  if Slang.everydaySlot[token] then
     return false
-  elseif Slang.everydaySlot[token] then
-    return Talk.ChatPhrase(k) == nil
   end
   return (class ~= nil and not weaponClass[class]) or index.armorTags[token] ~= nil or token == "bag" or token == "bags"
 end
@@ -54,7 +79,7 @@ function FieryName.Find(index, count)
       return nil
     end
   end
-  if at == nil or not ((at == 1 or BreakBefore(at) or isBeside(index, at - 1)) and (BreakBefore(at + 1) or isBeside(index, at + 1))) then
+  if at == nil or not (isFree(index, at - 1, -1) and isFree(index, at + 1, 1)) then
     return nil
   end
   for _, record in ipairs(index.nameIndex.fiery or {}) do

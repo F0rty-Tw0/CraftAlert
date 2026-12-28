@@ -313,6 +313,45 @@ local function testBareStatBesideGear()
   })
 end
 
+-- "LF armor to shield": beside a shield, or with a linking word before a cloak, "armor" is the stat.
+local function testBareArmor()
+  local ns = open(function(crafter, db)
+    crafter.recipes[51] = { name = "Enchant Shield - Lesser Protection", prof = ENCH }
+    db.catalog[ENCH].names[51] = crafter.recipes[51].name
+    db.catalog[ENCH].texts[51] = "Permanently enchant a shield to give 30 additional armor."
+  end)
+  local SHIELD = "item:enchant shield - lesser protection"
+  expectRows(ns, {
+    { "LF armor to shield", SHIELD },
+    { "LF armor shield", SHIELD },
+    { "LF armor on my shield", SHIELD },
+    { "WTB armor for shield 5g", SHIELD },
+    { "LF armour to my shield", SHIELD },
+    { "LF shield armor", SHIELD },
+    { "LF shield - armor", SHIELD },
+    { "LF armor shield, back in 5", SHIELD },
+    { "LF armor shield back in 5", SHIELD },
+    { "LF 30 armor shield", SHIELD },
+    { "LF armor to cloak", enchant(11) },
+    { "LF armor enchant to my cloak", enchant(11) },
+    -- Gear, or two thoughts.
+    { "LF armor cloak", GEAR },
+    { "LF cloak armor", GEAR },
+    { "WTB cloth armor to cloak", GEAR },
+    { "LF tailor armor to cloak", GEAR },
+    { "LF armor", "stop:nomatch" },
+    { "LF plate armor and shield", "stop:nomatch" },
+    { "LF plate armor shield", "stop:nomatch" },
+    { "LF armor, shield", "stop:nomatch" },
+    { "LF shield, armor", "stop:nomatch" },
+    { "LF shield armor kit", "stop:nomatch" },
+    { "LF armor on, shield pls", "stop:nomatch" },
+    { "LF armor to back", "stop:nomatch" },
+    { "LF armor, back in 5", "stop:nomatch" },
+    { "LF armor for 2h", "stop:nomatch" },
+  })
+end
+
 -- While nobody can tell what the known enchants give, one of them may be the one asked for: the enchanter
 -- keeps the line, also with "Profession-word alerts" off.
 local function testUnknownAmounts()
@@ -714,6 +753,30 @@ local function testGluedAmounts()
   })
 end
 
+-- A lead for a profession does not end the reading: the same line without its counts may name a recipe. When it
+-- does not, the lead of the uncut line stays, with its reasons.
+local function testGluedAmountsBesideLead()
+  local ns = open()
+  expectRows(ns, {
+    { "LF crusader weaponx2 and bracers", enchant(20) },
+    { "LF enchanter crusader weaponx2", enchant(20) },
+    { "LF enchanter 9 def bracerx2", enchant(5) },
+    { "LF gloves holy powerx3", enchant(25) },
+    { "LF Gloves - Holy Powerx3", enchant(25) },
+    { "LF cloak 5 agix2", enchant(23) },
+    { "LF bracers, crusader weaponx2, back in 5", enchant(20) },
+    { "LF bracers, crusader weaponx2 back in 5", enchant(20) },
+    { "LF tailor woven drapex2", "item:33" },
+    { "LF robe and glovesx2", GEAR },
+    { "LF enchanter bracersx2", BARE },
+  })
+  -- A longer line is not read three times.
+  expect(ns, "LF gloves holy powerx3" .. string.rep(" pls", 14), enchant(25))
+  expect(ns, "LF gloves holy powerx3" .. string.rep(" pls", 15), GEAR)
+  local result = expect(ns, "LF robe and glovesx2", GEAR)
+  Assert.equal(Fixture.why(result), "lf+robe", "the reasons of the uncut line")
+end
+
 -- "Back" is the cloak only behind an amount and "on", "to" or "for": it is an everyday word far more often.
 local function testBack()
   expectRows(open(), {
@@ -731,6 +794,18 @@ local function testBack()
     { "LF agi on back", "stop:nomatch" }, -- no amount
     { "LF someone, on back", "stop:nomatch" },
     { "LF 5 str to back", "stop:nomatch" }, -- no enchant puts strength on a cloak
+    { "LF 5 agi to my back", enchant(23) },
+    { "LF 5 agi on my back", enchant(23) },
+    { "LF 5 agi to the back", enchant(23) },
+    { "LF 5 agi enchant to back", enchant(23) },
+    { "LF 5 agi enchant to my back, tip 5g", enchant(23) },
+    { "LF 5 agi, on my back in 5", "stop:nomatch" },
+    { "LF 5 agi on my back in 5", "stop:nomatch" },
+    { "LF 5 agi to my, back soon", "stop:nomatch" },
+    { "LF 5 agi on. my back soon", "stop:nomatch" },
+    { "LF 5 agi my back", "stop:nomatch" },
+    { "LF 5 agi, enchant to my back", BARE },
+    { "LF 9 def bracer, on my way back", enchant(5) },
   })
 end
 
@@ -774,6 +849,7 @@ local function testSchoolDamage()
     { "LF +20 holy to my gloves back in 5", enchant(25) },
     { "LF gloves 20 fire dmg", enchant(24) },
     { "LF gloves with 20 fire", GEAR },
+    { "LF gloves 20 holy res", GEAR },
     { "LF gloves 20 fire res", GEAR },
     { "LF 20 fire res gloves", GEAR },
     { "LF 12 fire res cloak", enchant(14) },
@@ -814,6 +890,7 @@ return function()
   testProfessionWordsOff()
   testSecondWant()
   testBareStatBesideGear()
+  testBareArmor()
   testUnknownAmounts()
   testSecondEnchant()
   testOwnPiece()
@@ -829,6 +906,7 @@ return function()
   testBritishSpelling()
   testSignBeforeAmount()
   testGluedAmounts()
+  testGluedAmountsBesideLead()
   testBack()
   testWeaponKindAsSlot()
   testSchoolDamage()

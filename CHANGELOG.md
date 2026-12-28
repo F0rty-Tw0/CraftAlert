@@ -27,7 +27,7 @@ Player-friendly release notes for Craft Alert.
 - "LF fiery weap", "fiery wep" and "fiery wpn" now alert like "fiery weapon" does, and so do "weapons", "weps" and "weaps".
 - "LF enchantment on bracer" now alerts your enchanter. "Bag of enchantment" still goes to your tailor.
 - Fixed: a count or price written against the word, such as "Fiery Weaponx3" or "bracers5g", no longer hides the request.
-- Fixed: everyday words such as "spend", "status" or "starts" are no longer read as a misspelled item or stat.
+- Fixed: everyday words such as "spend", "status" or "starts" are no longer read as a misspelled item or stat, except beside "chest": "+4 starts on chest" still asks for stats.
 - WoW: Forever: the British spellings "defence" and "armour" are now read like "defense" and "armor".
 - Fixed: the word "armor" alone no longer alerts as one of your armor recipes.
 - WoW: Forever: "crusader & 30 sp weapon" and "crusader / 9 str bracer" are now read as two enchants, like "crusader and 9 str bracer".

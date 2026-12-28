@@ -32,7 +32,7 @@ local FieryName = ns.FieryName or require("CraftAlert.Model.FieryName")
 local Matcher = {}
 
 local find = string.find
-local byte = string.byte
+local byte, strLower = string.byte, string.lower
 local type, tonumber, pairs, ipairs = type, tonumber, pairs, ipairs
 local issecretvalue = FlavorCompat.issecretvalue
 local Normalize = PlayerName.Normalize
@@ -48,6 +48,7 @@ local hasHours = false -- whether the line holds "1h" or "2h" (intentStop sets i
 local hasNonGear = false -- whether the line holds "sleeping bag" or "silk cloth" (intentStop sets it)
 local hasItemName = false -- whether the line holds a word of ItemNames (intentStop sets it)
 local hasFiery = false -- whether the line holds "fiery" (intentStop sets it)
+local hasEnchantment = false -- whether the line holds "enchantment" (intentStop sets it)
 local lineGuid = nil -- the sender GUID of the line in flight; nil for MatchUngated (the Settings Test page)
 
 Matcher.lastStop = "nomatch"
@@ -77,9 +78,10 @@ local timeTokens = { ["1h"] = "1H", ["2h"] = "2H" }
 -- "bag" after "sleeping" and "cloth" after its material -> what they become, in the same way (hideNonGear).
 local nonGearTokens = { bag = "BAG", bags = "BAGS", cloth = "CLOTH" }
 local clothMaterials = CannotMakeWords.Set("linen wool woolen silk mageweave rune fel moon netherweave frostweave")
--- The tokens intentStop reads an ad shape from, or that may be a time, no gear, "fiery", the name of an item
--- or a misspelled word.
-local noticedWords = CannotMakeWords.Set("crafting pst craft work 1h 2h bag bags cloth fiery")
+-- The tokens intentStop reads an ad shape from, or that may be a time, no gear, "fiery", "enchantment", the name
+-- of an item or a misspelled word.
+local noticedWords = CannotMakeWords.Set("crafting pst craft work 1h 2h bag bags cloth fiery enchantment enchantments")
+local enchantmentWords = { enchantment = true, enchantments = true }
 local misspelled = Slang.misspelled
 for _, words in ipairs({ ItemNames.words, misspelled }) do
   for word in pairs(words) do
@@ -326,7 +328,7 @@ local function intentStop(lower)
   local intentSet, blockerSet = index.intentSet, index.blockerSet
   local blocked, crafting, pst, ad, canCraft, buyer = false, false, false, false, false, false
   local intent, playersIntent = nil, nil
-  hasHours, hasNonGear, hasItemName, hasFiery, isOffer = false, false, false, false, nil
+  hasHours, hasNonGear, hasItemName, hasFiery, hasEnchantment, isOffer = false, false, false, false, false, nil
   local corrections = 0
   for i = 1, tokenCount do
     local token = tokens[i]
@@ -352,6 +354,8 @@ local function intentStop(lower)
         end
       elseif token == "fiery" then
         hasFiery = true
+      elseif enchantmentWords[token] then
+        hasEnchantment = true
       elseif token == "crafting" then
         crafting = true
       elseif token == "pst" then
@@ -370,9 +374,11 @@ local function intentStop(lower)
     intent = playersIntent
   end
   if intent == nil then
-    intent = RequestWords.Find(index, tokenCount)
-    buyer = buyer or intent == "buying"
+    local isBuyer
+    intent, isBuyer = RequestWords.Find(index, tokenCount)
+    buyer = buyer or isBuyer
   end
+  buyer = buyer or (intent == "buying" and tokens[1] == "buying") -- also where the player's list holds "buying"
   intentToken = intent
   if intentToken == nil then
     return "intent"
@@ -648,6 +654,7 @@ local function matchWords(hasSet)
 end
 
 local NO_SLOTS = {} -- a typo hit has no slot word (R4)
+local NO_RECORDS = {}
 
 -- Step 4.5: the typo pass, only after steps 4.1-4.4 found nothing. hasPhrase: step 4.2 kept
 -- a hit, which (like a wordIndex or enchant slot word) lets kind-c aliases and one-word full
@@ -661,16 +668,30 @@ local function matchTypos(hasPhrase)
   return Candidates.Decide(intentToken, nil, 0, TypoPass.why, TypoPass.whyCount)
 end
 
--- Step 4.3, "fiery" (FieryName): the one word of a name that counts without a second one.
-local function matchFiery()
-  local record, at = FieryName.Find(index, tokenCount)
-  if record == nil then
-    return false
-  end
+-- The recipe of a phrase record, asked for by the word at tokens[at].
+local function takeRecord(record, at)
   Candidates.FromList(record.entries)
   Candidates.Item(intentToken)
   Candidates.Why(tokens[at])
   return true
+end
+
+-- Step 4.3, "fiery" (FieryName): the one word of a name that counts without a second one.
+local function matchFiery()
+  local record, at = FieryName.Find(index, tokenCount)
+  return record ~= nil and takeRecord(record, at)
+end
+
+-- Before step 4.4: "enchantment bag" is what chat calls the Big Bag of Enchantment. No alias, since those also
+-- match across punctuation. Not in a line that names another profession.
+local function matchEnchantmentBag()
+  local at = PhraseMatch.EnchantmentBagAt()
+  for _, record in ipairs(at and index.nameIndex.big or NO_RECORDS) do
+    if record.phrase == "big bag of enchantment" and not PhraseMatch.IsForeign(record.entries, at, at) then
+      return takeRecord(record, at)
+    end
+  end
+  return false
 end
 
 -- Whether step 4.2 hit anything, also a lone hit it set aside, a hit R4 dropped or a blocked name.
@@ -873,6 +894,9 @@ local function matchTokens()
     return PhraseMatch.Run(index, tokenCount, intentToken, afterNames) == "match"
   end
   PhraseMatch.HideRefusedSlots()
+  if hasEnchantment and not hasSet and matchEnchantmentBag() then
+    return true
+  end
   if matchWords(hasSet) or matchTypos(hasSet) or matchProfessionWord(hasSet) then
     return true
   end
@@ -884,16 +908,40 @@ local function matchTokens()
   return matchBlockedAlias() or matchLfCrafter(hasSet)
 end
 
--- Step 4, and once more without the counts and prices glued to words ("Fiery Weaponx3", "bracers5g") when
--- nothing matched. The word before a count may be the "bag" or "cloth" intentStop has not seen.
-local function matchLine()
-  if matchTokens() then
-    return true
+-- Puts back the words that a first read of the line hid (HideRefusedSlots, hideNonGear), which the next one hides
+-- again where it must. A time stays hidden.
+local function showHidden()
+  for i = 1, tokenCount do
+    local shown = strLower(tokens[i])
+    if not timeTokens[shown] then
+      tokens[i] = shown
+    end
   end
-  if not Tokenizer.CutAmounts() then
+end
+
+local MAX_LEAD_TOKENS = 18
+
+-- Step 4, and once more without the counts and prices glued to words ("Fiery Weaponx3", "bracers5g") when
+-- that named no recipe. The word before a count may be one intentStop has not seen. A lead for a profession
+-- counts from the uncut line first: only a recipe beats it, else the line is read a third time, since the
+-- reads share one result. CutAmounts bounds the length of a line read twice, MAX_LEAD_TOKENS that of one read
+-- three times.
+local function matchLine()
+  local hasLead = matchTokens()
+  if hasLead and result.kind == "item" then
+    return true
+  elseif (hasLead and tokenCount > MAX_LEAD_TOKENS) or not Tokenizer.CutAmounts(misspelled) then
+    return hasLead
+  end
+  hasNonGear, hasFiery, hasEnchantment = true, true, true
+  showHidden()
+  if matchTokens() and (not hasLead or result.kind == "item") then
+    return true
+  elseif not hasLead then
     return false
   end
-  hasNonGear = true
+  Tokenizer.RestoreAmounts()
+  showHidden()
   return matchTokens()
 end
 

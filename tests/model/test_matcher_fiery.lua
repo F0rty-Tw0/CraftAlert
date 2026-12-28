@@ -26,6 +26,7 @@ local function openIndex(withFiery)
       ["Ench-Realm"] = Fixture.character({ ENCH }, {
         [11] = withFiery and { name = "Enchant Weapon - Fiery Weapon", prof = ENCH } or nil,
         [12] = { name = "Enchant Boots - Minor Speed", prof = ENCH },
+        [13] = { name = "Enchant Bracer - Lesser Deflection", prof = ENCH },
       }),
     }
   end)
@@ -50,6 +51,27 @@ local BARE = {
   "LF fiery back in 5",
   "LF crusader/fiery",
   "LF crusader and fiery",
+  -- A count of one digit beside it.
+  "LF fiery x2",
+  "LF 2x fiery",
+  "WTB 2 fiery",
+  "need 2 fiery",
+  "LF fiery x 2",
+  "LF 2 x fiery",
+  "LF fiery 2x pst",
+  "LF fiery x2, have mats",
+  "LF fiery x2, back in 5",
+  "LF fiery x2 back in 5",
+  "LF fiery x2, core hound tonight", -- punctuation behind the count
+  "core hound tonight, 2 fiery wtb",
+  "LF fiery 2, x core hounds",
+  "LF fieryx2",
+  "WTB fiery5g",
+  -- Everyday words that are slots too, further on in the line.
+  "LF fiery on my sword, be back soon",
+  "LF fiery, i head to org now",
+  "LF fiery on a dagger, hand mats over in org",
+  "WTB fiery pls, i have a ring for sale",
 }
 
 local function testBareWord()
@@ -86,6 +108,12 @@ local function testOtherFieryThings()
     "LF fiery hand",
     "LF fiery hood",
     "LF fiery ring",
+    "LF fiery band",
+    "LF fiery vest",
+    "LF fiery x2 ring",
+    "LF 2 ring fiery",
+    "LF fiery on cloth",
+    "LF fiery on leather",
     "anyone seen fiery, back in 2h",
     "anyone know where fiery drops",
     "need heals, i have fiery",
@@ -99,6 +127,21 @@ local function testOtherFieryThings()
     "stop:nomatch",
     { "LF fiery core", "LF fiery war axe", "anyone seen fiery, back in 2h", "anyone know where fiery drops", "LF fire weapon" }
   )
+  -- A larger number is no count, and the word behind a count still tells what is fiery.
+  expectAll(ns, "stop:nomatch", {
+    "WTB 10 fiery",
+    "LF fiery 80",
+    "need 2 fiery core",
+    "LF fiery 3 core",
+    "LF fiery x2 core",
+    "LF fiery x 2 core",
+    "need 5 fiery cores",
+    "WTB fiery corex2",
+  })
+  -- Two enchants named beside it are the lead.
+  local result = Fixture.expect(ns, "LF fiery, minor speed and lesser deflection", "profession:" .. ENCH)
+  Assert.equal(Fixture.why(result), "lf+minor speed+lesser deflection")
+  expectAll(ns, "profession:" .. TAILOR, { "LF fiery bagx2" })
   expectAll(ns, "stop:intent", { "enchanter, fiery, somebody told me" })
   expectAll(ns, "profession:" .. TAILOR, { "LF fiery bag", "LF fiery bags", "LF tailor fiery" })
   expectAll(ns, "item:601", { "LF fiery cord" })

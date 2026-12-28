@@ -189,6 +189,12 @@ function WorstLines.cases(index)
     { "off_hand", fill("lf", "off-hand") },
     -- no match, then once more without the counts: 24 tokens at most (Tokenizer.CutAmounts)
     { "glued", "lf" .. string.rep(" fishingx2 cloaksx2", 11) .. " headx2" },
+    -- a lead for a profession each time, so three reads: the line, without the counts, and as it was
+    { "glued_lead", "lf belt" .. string.rep(" fishingx2 cloaksx2", 8) },
+    { "glued_fiery", "lf belt" .. string.rep(" fieryx2 enchantmentx2", 8) },
+    -- "enchantment" repeated, each read as a crafter's word and as a bag's
+    { "enchantment", fill("lf", "enchantment") },
+    { "enchantment_bag", fill("lf", "bag for enchantment on") },
     -- step 3: every "need" is asked whether it wants skill points or players
     { "skill_up", fill("a", "need to skill-up") },
     { "raid_roles", fill("a", "need 3 tanks") },
@@ -220,6 +226,7 @@ function WorstLines.cases(index)
     { "misspelled", fill("lf", "cloack") },
     { "fiery", fill("lf", "fiery") },
     { "fiery_weapon", fill("lf", "fiery and") },
+    { "fiery_count", fill("lf", "2 x fiery") },
     { "item_names", fill("lf", "lionheart helm") },
     { "item_names_of", fill("lf", "helm of valor") },
   }

@@ -704,6 +704,7 @@ local function testAnyAndPlural()
     { "A", "need weapon enchants, crusader" },
     { "A", "need enchants for my 2h, crusader" },
     { "A", "WTB enchants, crusader and lifestealing" },
+    { "A", "LF crusader enchantments" },
     { "A", "WTB enchnts, crusader and lifestealing" }, -- a typo of it
     { "A", "WTB enchs, crusader and lifestealing" },
     { "S", "need weapon enchant, crusader" },

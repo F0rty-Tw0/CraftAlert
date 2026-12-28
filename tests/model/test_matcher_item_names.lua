@@ -58,6 +58,14 @@ local FOREIGN = {
   "need lionheart helm, back in 5",
   "need lionheart helm back in 5",
   "WTB lionheart helm and justice greaves",
+  "on my way, WTB lionheart helm", -- this "my" says nothing about the helm
+  "my guild tank wants a lionheart helm, LF crafter",
+  -- This "for" belongs to the request, not to an owner.
+  "looking for lionheart helm",
+  "how much for lionheart helm",
+  "how much for helm of valor",
+  "LF crafter for lionheart helm",
+  "LF crafters for devilsaur gloves",
 }
 
 local function testNamedItems()
@@ -91,6 +99,9 @@ local function testStillAsked()
     -- The customer's own item is to be worked on, or its slot is what they want.
     "LF help on my lionheart helm",
     "LF something for devilsaur gloves",
+    "LF someone for lionheart helm",
+    "LF someone who is looking, for lionheart helm",
+    "looking for something for lionheart helm",
     "LF something onto devilsaur gloves",
     "LF something on my black dragonscale gloves",
     "LF something to my helm of valor",
@@ -103,16 +114,21 @@ local function testStillAsked()
     "LF robe of the elements",
     -- A bag and an everyday word are no armor of that name.
     "LF lionheart bag",
+    "LF crafter hood of valor",
     -- The line names the crafter.
     "LF tailor lionheart helm",
   }
   expectAll(ns, GEAR, lines)
   expectAll(ns, GEAR, lines, MAGE)
-  expectAll(
-    ns,
-    "item:enchant gloves - agility",
-    { "LF agility on my devilsaur gloves", "LF agility devilsaur gloves", "WTB agility for gloves of valor" }
-  )
+  local result = Fixture.expect(ns, "LF tailor lionheart helm", GEAR)
+  Assert.equal(Fixture.why(result), "lf+helm")
+  expectAll(ns, "item:enchant gloves - agility", {
+    "LF agility on my devilsaur gloves",
+    "LF agility devilsaur gloves",
+    "WTB agility for gloves of valor",
+    "looking for agility for devilsaur gloves",
+    "how much for agility on devilsaur gloves",
+  })
 end
 
 -- A crafter who has a recipe with the word hears of it, and only that word is let through.
@@ -122,6 +138,28 @@ local function testKnownRecipe()
   end)
   expectAll(ns, "item:504", { "WTB lionheart helm", "LF helm of lionheart" })
   expectAll(ns, "stop:nomatch", { "WTB justice greaves", "WTB mithril boots" })
+end
+
+-- A smith with two mithril helms: the word is in names people here make, so "helm" asks for one of them.
+local function testKnownWord()
+  local ns = openIndex("forever", function(db)
+    Fixture.items[6061], Fixture.items[6062] = { "INVTYPE_HEAD", 4, 4 }, { "INVTYPE_HEAD", 4, 4 }
+    db.characters["Smith-Realm"] = Fixture.character({ BS }, {
+      [6061] = { item = 6061, name = "Mithril Dome", prof = BS },
+      [6062] = { item = 6062, name = "Mithril Visor", prof = BS },
+    })
+  end)
+  expectAll(ns, "profession:" .. BS, { "LF mithril helmet", "LF helm of mithril" })
+  expectAll(ns, "stop:nomatch", { "WTB lionheart helm" })
+end
+
+-- The slot word still says which piece of a set of names is wanted.
+local function testChoosesPiece()
+  local ns = openIndex("forever", function(db)
+    local recipes = db.characters["Tai-Realm"].recipes
+    recipes[6005].name, recipes[6007].name = "Black Dreamweave Boots", "Black Dreamweave Mitts"
+  end)
+  expectAll(ns, "item:6007", { "LF black dreamweave gloves", "LF black dreamweave devilsaur gloves", "LF black dreamweave gloves of valor" })
 end
 
 -- The slot word is back for the steps behind step 4.4: a misspelled short name still finds its second word.
@@ -144,6 +182,8 @@ return function()
   testNamedItems()
   testStillAsked()
   testKnownRecipe()
+  testKnownWord()
+  testChoosesPiece()
   testShownAgain()
   testRetail()
   Wow.reset()

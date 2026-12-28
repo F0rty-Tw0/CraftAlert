@@ -82,9 +82,11 @@ end
 
 -- "agility on my devilsaur gloves", "enchant for lionheart helm": the customer has the item and wants
 -- something done to it, so the slot word counts. "on" and "my" say so from further away as well ("on
--- my black dragonscale helm"); "someone to make lionheart helm" does not.
+-- my black dragonscale helm"); "someone to make lionheart helm" does not, nor does the "for" of "looking for
+-- lionheart helm" or "crafter for lionheart helm".
 local ownedNear = { on = true, onto = true, my = true, to = true, ["for"] = true }
 local ownedFar = { on = true, onto = true, my = true }
+local asksFor = { looking = true, searching = true, seeking = true, much = true, crafter = true, crafters = true }
 local OWNED_REACH = 3
 
 local function isOwned(first)
@@ -92,7 +94,7 @@ local function isOwned(first)
     if k < 1 or BreakBefore(k + 1) then
       return false
     elseif (k == first - 1 and ownedNear or ownedFar)[tokens[k]] then
-      return true
+      return not (tokens[k] == "for" and asksFor[tokens[k - 1]] and not BreakBefore(k))
     end
   end
   return false

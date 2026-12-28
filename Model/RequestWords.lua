@@ -16,14 +16,18 @@ local tokens, BreakBefore, QuestionAfter = Tokenizer.tokens, Tokenizer.BreakBefo
 local anybody = { someone = true, somebody = true, anybody = true }
 local beforeAnybody = { can = true, could = true, would = true, will = true, any = true }
 local askedYou = { can = true, could = true, would = true }
+local offered = { want = true, wants = true, use = true, like = true }
 local you = { you = true, u = true }
 local crafts = { make = true, craft = true, ["do"] = true, enchant = true }
 local searches = { lfg = true, searching = true, seeking = true }
 
 -- "Someone make me a robe", "can somebody ...", "is there anybody ...". Not "i can enchant for someone" and "if
--- somebody wants fiery weapon", which crafters write.
+-- somebody wants fiery weapon", which crafters write, nor "someone want enchants?"; "someone want to make me a
+-- robe" and "can someone use my mats" are a customer's again.
 local function asksAnybody(i)
   if not anybody[tokens[i]] then
+    return false
+  elseif offered[tokens[i + 1]] and tokens[i + 2] ~= "to" and tokens[i + 2] ~= "my" then
     return false
   end
   local before = tokens[i - 1]
@@ -60,18 +64,23 @@ local function searchesCrafter(index)
   return index.professionWords[tokens[at]] ~= nil
 end
 
--- → the word that makes the line a request, or nil.
+-- → the word that makes the line a request, or nil, and whether only a buyer writes it so ("/w me" beside it is
+-- no ad then). A first "someone" and "price?" stand in ads too.
 function RequestWords.Find(index, count)
   if tokens[1] == "buying" or searchesCrafter(index) then
-    return tokens[1]
+    return tokens[1], true
   end
   for i = 1, count do
     local token = tokens[i]
-    if asksAnybody(i) or asksYou(i) or asksPrice(i) or (token == "price" and QuestionAfter(i)) then
-      return token
+    if asksYou(i) or asksPrice(i) then
+      return token, true
+    elseif asksAnybody(i) then
+      return token, i > 1
+    elseif token == "price" and QuestionAfter(i) then
+      return token, false
     end
   end
-  return nil
+  return nil, false
 end
 
 ns.RequestWords = RequestWords

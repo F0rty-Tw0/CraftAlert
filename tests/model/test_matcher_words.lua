@@ -144,6 +144,7 @@ local function testClothToCraftWith()
     expect(ns, "need linen cloth pants", "item:604", nil, guid)
     expect(ns, "LF pants, i have silk cloth", "item:604", nil, guid)
     expect(ns, "LF hood, have silk cloth", "item:603", nil, guid)
+    expect(ns, "LF silk cloth pantsx2", "item:604", "read again without the count", guid)
     local tailor = "profession:" .. TAILOR
     expect(ns, "LF silk cloth shirt", tailor, "a piece no slot word names", guid)
     local pieces = "headband headbands mask gown kilt circlet cord britches breeches pantaloons overalls mittens blouse jacket "

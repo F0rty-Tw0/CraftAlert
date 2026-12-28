@@ -47,6 +47,31 @@ local function testEverydayNeighbours()
   expect(ns, "LF enchanter speeed", "item:enchant boots - speed")
   expect(ns, "LF ench chest 4 states", "item:enchant chest - stats", "a likely typo of stats")
   expect(ns, "LF enchanter skining", "item:enchant gloves - skinning")
+  -- Beside "chest" three of them are "stats" after all.
+  for _, line in ipairs({
+    "LF +4 starts on chest",
+    "LF all state to chest",
+    "LF chest starts",
+    "LF chest starts, back in 5",
+    "LF +4 stays to my chest",
+    "LF enchanter +4 starts to chest",
+    "LF +4 starts chest enchant",
+    "LF chest starts enchant",
+  }) do
+    expect(ns, line, "item:enchant chest - stats")
+  end
+  for _, line in ipairs({
+    "LF enchanter for chest state your price",
+    "LF enchanter chest starts now",
+    "LF enchanter for chest, state your price",
+    "LF enchanter, state your price, chest",
+    "LF enchanter chest, starts",
+    "LF enchanter, starts on, chest",
+    "LF enchanter status on chest",
+    "LF enchanter will spend 5g on boots", -- not a typo of "speed" there
+  }) do
+    expect(ns, line, "profession:" .. ENCH)
+  end
 end
 
 return function()

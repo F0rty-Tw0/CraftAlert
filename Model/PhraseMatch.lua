@@ -229,16 +229,44 @@ local function isOwnCharacter(i)
 end
 
 -- Whether the profession word at tokens[i] is the "enchantment" that says which bag is wanted, so the tailor
--- is: "enchantment bag", "bag of enchantment". "Enchantment, bag" is two thoughts; a hyphen joins.
+-- is: "enchantment bag", "enchantment mats bag", "reagent bag enchantment", "bag of the enchantment".
+-- "Enchantment, bag" is two thoughts; a hyphen joins. Behind "bag for" it must end the thought or go on with
+-- the materials: "bag for enchantment on bracers" asks for the enchant.
 local enchantmentWords, bagWords = { enchantment = true, enchantments = true }, { bag = true, bags = true }
+local matsWords = { reagent = true, reagents = true, mat = true, mats = true, material = true, materials = true }
+
+local function endsBagWish(i)
+  local after = tokens[i + 1]
+  return after == nil or matsWords[after] or politeWords[after] or BreakBefore(i + 1, true) or find(after, "^%d+g$") ~= nil
+end
 
 local function isOfBag(i)
   if not enchantmentWords[tokens[i]] then
     return false
   elseif bagWords[tokens[i + 1]] then
     return not BreakBefore(i + 1, true)
+  elseif matsWords[tokens[i + 1]] and bagWords[tokens[i + 2]] then
+    return not anyBreak(i, i + 2)
   end
-  return tokens[i - 1] == "of" and bagWords[tokens[i - 2]] == true and not anyBreak(i - 2, i)
+  local k = i - 1
+  if matsWords[tokens[k - 1]] and bagWords[tokens[k]] then
+    return not anyBreak(k - 1, i)
+  elseif tokens[k] == "my" or tokens[k] == "the" then
+    k = k - 1
+  end
+  local isLinked = tokens[k] == "of" or (tokens[k] == "for" and endsBagWish(i))
+  return isLinked and bagWords[tokens[k - 1]] == true and not anyBreak(k - 1, i)
+end
+
+-- The "enchantment" of the last Run's line that names a bag as "enchantment bag" does, else nil. With "mats" or
+-- "reagent" beside it any bag for materials may do.
+function PhraseMatch.EnchantmentBagAt()
+  for i = 1, tokenCount do
+    if isOfBag(i) and not (matsWords[tokens[i + 1]] or matsWords[tokens[i - 2]]) then
+      return i
+    end
+  end
+  return nil
 end
 
 -- ownAt[i] == dropRun: the profession word at tokens[i] asks for no crafter: it is the customer's own
@@ -645,23 +673,38 @@ PhraseMatch.IsNamed = isNamed
 
 -- Whether an Enchanting recipe can be what "<its short name> <slot word>" asks for. Something nobody wears
 -- ("arcanite helm" and Runed Arcanite Rod) cannot; an enchant cannot on a slot no enchant goes on ("speed belt"),
--- but "haste boots" may want one by its effect. Words.slotClass holds the slots with enchants.
+-- but "haste boots" may want one by its effect. Words.slotClass holds the usual words of the slots with enchants;
+-- index.enchantSlotWords has every word of the slots the known ones go on ("tunic", Retail's helms).
 local function takesSlot(entry, word)
   if entry.prof ~= index.enchantingKey or index.groupWords[entry.group] then
     return true
   end
   local isEnchant = type(entry.group) == "string" and find(entry.group, "^enchant ") ~= nil
-  return isEnchant and Words.slotClass[word] ~= nil
+  return isEnchant and (Words.slotClass[word] ~= nil or index.enchantSlotWords[word] == true or weaponNouns[word] == true)
+end
+
+-- Whether every recipe of the hit is a rod.
+local function isRod(record)
+  for n = 1, #record.entries do
+    local full = index.recipeRecords[record.entries[n].recipeKey]
+    if not (full and find(full.phrase, " rod$")) then
+      return false
+    end
+  end
+  return true
 end
 
 -- The position of the slot word right behind the one-word hit at tokens[at] when none of its recipes takes that
 -- slot, else 0. Not behind punctuation, not an everyday word ("speed, back in 5", "arcane head"), and not
--- "weapon", which an oil goes on. A line that asks for Enchanting keeps its recipe.
+-- "weapon", which an oil goes on, unless the hit is a rod ("arcanite weapon"). A line that asks for Enchanting
+-- keeps its recipe.
 local function misfitBehind(record, at)
   local k = at + 1
   local word = tokens[k]
   local isPiece = armorTags[word] == "slot" or weaponNouns[word] or bagWords[word]
-  if not isPiece or everydaySlot[word] or word == "weapon" or word == "weapons" or BreakBefore(k, true) then
+  if not isPiece or everydaySlot[word] or BreakBefore(k, true) then
+    return 0
+  elseif (word == "weapon" or word == "weapons") and not isRod(record) then
     return 0
   end
   for n = 1, #record.entries do
