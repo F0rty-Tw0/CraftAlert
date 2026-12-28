@@ -206,11 +206,18 @@ local function testRecipeLinkIDs()
   expect(ns, "LF |Henchant:9|h[Transmute: Arcanite]|h", "item:transmute: arcanite", "a colon in the name itself")
   expect(ns, "LF |Henchant:9|h[Tailoring: Bolt of Silk]|h", "item:bolt of silk", "name-keyed recipe")
   expect(ns, "LF |Henchant:9|h[Tailoring: Mongoose]|h", "stop:nomatch", "the stripped text matches full names only")
-  -- Only enchant links carry IDs: an item ID equal to a recipe key is not that recipe.
+  -- A spell link carries the recipe's ID too, with no profession before the name.
+  expect(ns, "LF |cff71d5ff|Hspell:12|h[Enchant Weapon - Mongoose]|h|r", "item:enchant weapon - mongoose", "spell link")
+  expect(ns, "LF |Hspell:12:0|h[Renamed]|h", "item:enchant weapon - mongoose", "spell link, the ID wins")
+  expect(ns, "LF |Hspell:9|h[Bolt of Silk]|h", "item:bolt of silk", "spell link, name-keyed recipe")
+  expect(ns, "LF |Hspell:9|h[Mongoose]|h", "stop:nomatch", "a spell that shares a recipe's short name")
+  expect(ns, "LF healer with |Hspell:139|h[Renew]|h", "stop:nomatch", "a spell that is no recipe")
+  -- An item link's ID is no recipe's: an item ID equal to a recipe key is not that recipe.
   expect(ns, "LF |Hitem:12|h[Something]|h", "stop:nomatch")
   db.characters["Ench-Realm"].recipes[12].muted = true
   fixture(ns, Fixture.index(ns, db))
   expect(ns, "LF |Henchant:12|h[Enchanting: Renamed]|h", "stop:nomatch", "a muted recipe")
+  expect(ns, "LF |Hspell:12|h[Enchant Weapon - Mongoose]|h", "stop:nomatch", "a muted recipe, spell link")
 end
 
 -- §6.3 4.2: longest phrase wins, so a full name beats its own alias; several -> 4.4 set.

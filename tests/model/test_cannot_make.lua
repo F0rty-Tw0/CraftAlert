@@ -286,7 +286,10 @@ local function testDoubtKeepsTheAlert()
   expectAll(start(), {
     { "S", "LF enchanter crusader" },
     { "A", "LF enchanter crusader |cffa335ee|Hitem:18348::::::::60:::::|h[Quel'Serrar]|h|r" },
-    { "A", "LF enchanter crusader |cff71d5ff|Hspell:7418|h[Enchant Bracer - Minor Health]|h|r" },
+    { "A", "LF enchanter crusader |cff71d5ff|Hspell:7418|h[Enchant Bracer - Minor Health]|h|r" }, -- not in the book
+    { "A", "LF enchanter crusader |cff71d5ff|Hspell:139|h[Renew]|h|r" },
+    { "A", "LF enchanter |cff71d5ff|Hspell:13898|h[Enchant Weapon - Fiery Weapon]|h|r" }, -- known
+    { "S", "LF enchanter |cff71d5ff|Hspell:20034|h[Enchant Weapon - Crusader]|h|r" },
     { "A", "LF enchanter crusader |Htrade:Player-1-1:7411:333|h[Enchanting]|h" },
     { "A", "LF enchanter " .. crusaderLink .. " to my 1h" },
     { "S", "LF enchanter brilliant wizard oil" },

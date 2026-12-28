@@ -8,10 +8,11 @@ end
 -- valid until the next Tokenize call, and the string is walked with string.find (never gmatch).
 -- Item links (`|Hitem:<id>...|h[Name]|h`) give their ID and normalized name; enchant links
 -- (`|Henchant:<spellID>|h[Name]|h`: Classic enchants, and every recipe link on Retail and
--- Forever, named "[Profession: Name]") give their normalized name plus, per link name, the
--- spell ID (linkIDs) and the text after the first colon (linkTails). Link data and link text
+-- Forever, named "[Profession: Name]") and spell links (`|Hspell:<spellID>|h[Name]|h`: the same
+-- recipe linked as a spell) give their normalized name plus, per link name, the spell ID (linkIDs)
+-- and the text after the first colon (linkTails). Link data and link text
 -- never become tokens, so a linked "[Thunderbrow Ring]" does not read as "ring". Other link
--- types (battle pets, spells, ...) leave only a count, skippedLinks; other escapes leave nothing behind.
+-- types (battle pets, quests, ...) leave only a count, skippedLinks; other escapes leave nothing behind.
 local Tokenizer = {}
 
 local find = string.find
@@ -36,6 +37,7 @@ local OPEN_GAP = "^[%s+(,.!?:%-]*" -- always matches (OpenBefore)
 local SIGN = "[&+/]" -- (SignBefore)
 local ITEM_LINK = "^|hitem:(%d+)"
 local ENCHANT_LINK = "^|henchant:(%d*)"
+local SPELL_LINK = "^|hspell:(%d*)"
 local ANY_LINK = "^|h%a+:"
 local MAX_TOKENS = 64 -- word tokens kept per line (§6.3 step 2; bounds the §4.4 per-line max)
 local HUGE = math.huge
@@ -55,8 +57,8 @@ local tokens = {}
 local starts = {} -- starts[k]: where token k begins in the line (BreakBefore)
 local itemIDs = {}
 local linkNames = {}
-local linkIDs = {} -- linkIDs[k]: the enchant link's spell ID, or false
-local linkTails = {} -- linkTails[k]: an enchant link name's words after its first colon, or false
+local linkIDs = {} -- linkIDs[k]: the enchant or spell link's spell ID, or false
+local linkTails = {} -- linkTails[k]: an enchant or spell link name's words after its first colon, or false
 Tokenizer.WORD = WORD -- Index normalizes recipe phrases with the same word class
 Tokenizer.tokens = tokens
 Tokenizer.itemIDs = itemIDs
@@ -66,7 +68,7 @@ Tokenizer.linkTails = linkTails
 Tokenizer.tokenCount = 0
 Tokenizer.itemCount = 0
 Tokenizer.linkNameCount = 0
-Tokenizer.skippedLinks = 0 -- links that are neither item nor enchant (spell, quest, trade, ...)
+Tokenizer.skippedLinks = 0 -- links that are neither item, enchant nor spell (quest, trade, ...)
 
 -- Per-call state, module-level so the helpers below need no closures.
 local count, items, names, skipped = 0, 0, 0, 0
@@ -74,8 +76,8 @@ local lastCount, lastItems, lastNames = 0, 0, 0
 local linkEnd = nil -- position of the open named link's closing `|h`
 local linkFirst = 0 -- first token index of the open named link's text
 ---@type number|false
-local linkID = false -- the open enchant link's spell ID
-local linkColon = nil -- position of the first colon in the open enchant link's text
+local linkID = false -- the open enchant or spell link's spell ID
+local linkColon = nil -- position of the first colon in the open enchant or spell link's text
 local line = "" -- the lowercase text of the last Tokenize call (BreakBefore)
 
 -- Replaces the intent list (lowercased here, once, so Scan never lowercases a word).
@@ -132,7 +134,7 @@ local function closeLink(p)
   return p + 2
 end
 
--- At a `|h`: closes the open named link, opens an item or enchant link, or skips a whole
+-- At a `|h`: closes the open named link, opens an item, enchant or spell link, or skips a whole
 -- other link.
 local function link(s, p)
   if p == linkEnd then
@@ -153,6 +155,9 @@ local function link(s, p)
     itemIDs[items] = tonumber(id)
   else
     local _, _, spellID = find(s, ENCHANT_LINK, p)
+    if not spellID then
+      _, _, spellID = find(s, SPELL_LINK, p)
+    end
     if not spellID then
       skipped = skipped + 1
       return textEnd + 2

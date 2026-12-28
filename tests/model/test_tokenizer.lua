@@ -51,7 +51,8 @@ end
 
 -- Review Focus 1: several links, `|cnIQ` and `|cff` colors, bonus IDs, a Retail quality atlas
 -- inside the name, and a battle-pet link. Item links give IDs and normalized names in order;
--- link text and link data never become tokens; other link types leave nothing behind.
+-- link text and link data never become tokens; a pet link leaves nothing behind. A spell link reads
+-- like an enchant link: customers link a recipe from the spell too.
 local function testLinkShapes()
   local Tokenizer = load()
   local line = "WTB |cnIQ4:|Hitem:19019:0:0:0:0:0:0:0:60:::::2:1234:5678|h[Thunderfury, Blessed Blade]|h|r"
@@ -63,8 +64,12 @@ local function testLinkShapes()
   Assert.equal(Tokenizer.Normalized(), "wtb and or or pst")
   Assert.equal(Tokenizer.itemCount, 2)
   Assert.same({ unpack(Tokenizer.itemIDs, 1, Tokenizer.itemCount) }, { 19019, 2575 })
-  Assert.equal(Tokenizer.linkNameCount, 2)
-  Assert.same({ unpack(Tokenizer.linkNames, 1, Tokenizer.linkNameCount) }, { "thunderfury blessed blade", "red linen shirt" })
+  Assert.equal(Tokenizer.linkNameCount, 3)
+  Assert.same(
+    { unpack(Tokenizer.linkNames, 1, Tokenizer.linkNameCount) },
+    { "thunderfury blessed blade", "red linen shirt", "enchant bracer minor health" }
+  )
+  Assert.same({ unpack(Tokenizer.linkIDs, 1, Tokenizer.linkNameCount) }, { false, false, 7418 })
 end
 
 -- §6.3 step 2: an enchant link (Classic/TBC) gives its bracketed name as a link name, no item
@@ -379,7 +384,7 @@ local function testSkippedLinks()
   local Tokenizer = load()
   local spell, trade = "|hspell:7418|h[minor health]|h", "|htrade:player-1-1:7411:333|h[enchanting]|h"
   local item, enchant = "|hitem:2575|h[red linen shirt]|h", "|henchant:7418|h[minor health]|h"
-  for _, case in ipairs({ { spell, 1 }, { spell .. " " .. trade, 2 }, { item .. " " .. enchant, 0 }, { "crusader |r||", 0 } }) do
+  for _, case in ipairs({ { spell, 0 }, { trade, 1 }, { spell .. " " .. trade, 1 }, { item .. " " .. enchant, 0 }, { "crusader |r||", 0 } }) do
     Tokenizer.Tokenize("lf " .. case[1])
     Assert.equal(Tokenizer.skippedLinks, case[2], case[1])
   end
