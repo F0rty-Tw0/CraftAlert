@@ -32,11 +32,11 @@ local JOB_NAME = "read"
 local GUARDS = { "IsNPCCrafting", "IsTradeSkillGuild", "IsTradeSkillGuildMember", "IsTradeSkillLinked", "IsRuneforging" }
 
 local db = nil
-local reads = {} -- by profession: { count, settled } of the last read that stored a recipe for it
+local reads = {} -- by profession: the finished job of the last read that stored a recipe for it
 local windowOpen = false
 local updatePending = false -- a list update waits for the next frame
 local activeJob = nil -- the job last started; running only while Slicer.IsRunning(JOB_NAME)
-local keptJob = nil -- a job its window cut off; the same key and recipe count resume it
+local keptJob = nil -- a job its window cut off; the same key and recipe count may resume it
 
 -- The last window read, for the sim and /ca perf: { prof, stored, pendingBind, ms, steps }.
 ModernReader.lastRead = nil
@@ -81,20 +81,22 @@ local function copyList(list)
   return copy
 end
 
--- → the recipe info of a recipe worth storing, else nil. `learned` is checked by the window
--- read only: it is still false inside NEW_RECIPE_LEARNED (§5.3).
+-- → the recipe info of a recipe worth storing, else nil; and on Forever, where an empty name has not
+-- loaded yet, whether the character may know a recipe left out here: the game gives nothing for it, or it
+-- is learned without a name. The window read alone checks `learned`: it is still false inside
+-- NEW_RECIPE_LEARNED (§5.3).
 local function usableInfo(api, recipeID, requireLearned)
+  local isForever = FlavorCompat.isForever
   local info = api.GetRecipeInfo(recipeID)
-  if type(info) ~= "table" or type(info.name) ~= "string" then
-    return nil
+  if type(info) ~= "table" then
+    return nil, isForever
   end
-  if info.isRecraft or info.isDummyRecipe or info.isSalvageRecipe or info.isGatheringRecipe then
-    return nil
+  local isOddKind = info.isRecraft or info.isDummyRecipe or info.isSalvageRecipe or info.isGatheringRecipe
+  local hasName = type(info.name) == "string" and not (isForever and info.name == "")
+  if isOddKind or not hasName then
+    return nil, isForever and not isOddKind and info.learned == true
   end
-  if requireLearned and not info.learned then
-    return nil
-  end
-  return info
+  return (info.learned or not requireLearned) and info or nil, false
 end
 
 -- The expansion's skill line of a recipe: the ProfessionInfo's own professionID, only when it
@@ -107,6 +109,13 @@ local function lineOf(profInfo)
     return line
   end
   return nil
+end
+
+-- The ID of the item a recipe makes, or nil: an enchant makes none.
+local function outputItem(api, recipeID)
+  local schematic = api.GetRecipeSchematic(recipeID, false)
+  local itemID = schematic and schematic.outputItemID
+  return type(itemID) == "number" and itemID > 0 and itemID or nil
 end
 
 -- → { item, ranks, name, line } of a usable recipe (usableInfo); `profInfo` is its
@@ -171,22 +180,25 @@ end
 -- profession lists the recipe, storeKey's rule decides, so a parentless or unloaded answer
 -- belongs to the window as in a window read; otherwise the recipe's base profession: the parent
 -- skill line when there is one, else the skill line itself. A recipe the window does not list
--- borrows nothing from it: a bare Cooking line or a 0 then stores nothing.
+-- borrows nothing from it: a bare Cooking line or a 0 then stores nothing. → the key, and whether it is
+-- the window's only because the recipe's own lookup named no profession.
 function ModernReader.LearnKey(recipeID)
   local api = tradeSkillApi()
   local usable = windowOpen and db ~= nil and api ~= nil and not isBlocked(api)
   local key = usable and windowProfession(api) or nil
   if key ~= nil and inWindowList(api, recipeID) then
-    return (storeKey(PlayerName.Own(), recipeID, key))
+    local own, ownNamed = storeKey(PlayerName.Own(), recipeID, key)
+    return own, own == key and not ownNamed
   end
   local info = professionInfo(recipeID)
-  return info and (info.parentProfessionID or info.professionID) or nil
+  return info and (info.parentProfessionID or info.professionID) or nil, false
 end
 
 local OPS = {
   usableInfo = usableInfo,
   storeKey = storeKey,
   readFields = readFields,
+  outputItem = outputItem,
   store = RecipeStore.Store,
   professionInfo = professionInfo,
 }
@@ -200,14 +212,15 @@ local function windowApiFor(job)
   return windowProfession(api) == job.key and api or nil
 end
 
+-- The walk reached its end. An incomplete one that stored nothing for the window forgets the read before.
 local function finishRead(job)
   ModernReader.lastRead = ReadJob.Finish(job)
   if job.readKeys[job.key] then
-    reads[job.key] = { count = #job.recipeIDs, settled = job.named and not job.lineless and not job.learnedDuring }
+    reads[job.key] = job
+  elseif job.incomplete then
+    reads[job.key] = nil
   end
-  if job.anyChanged then
-    Index.RequestRebuild("read")
-  end
+  ReadJob.Publish(job)
   QualityReach.Queue(job.storedIDs)
 end
 
@@ -244,19 +257,13 @@ local function matches(job, key, count)
   return job ~= nil and job.key == key and #job.recipeIDs == count
 end
 
--- A list update while the data source is rebuilding is yielded; a later update brings the
--- finished list.
-local function isDataSourceChanging(api)
-  local changing = api.IsDataSourceChanging
-  return type(changing) == "function" and changing() == true
-end
-
--- force: the window was just opened. An update starts a read only when the profession or the
--- recipe count differs from the running job, or from the last read that stored a recipe for
--- that profession. An open skips the walk too when that read was settled (a loaded answer named
--- the profession and every stored recipe has its line) and the character still stores recipes
--- for it; the reach job is queued instead. A kept job with the same profession and count
--- resumes instead of starting over. Nothing is read in an instance.
+-- force: the window was just opened. An update starts a read only when the profession or recipe
+-- count differs from the running job or from the last read that stored a recipe for the profession, or
+-- when the list was changing then; while it still changes, a later update brings the finished list. An
+-- open skips the walk too when ReadJob.IsUpToDate says that read still holds and the character stores
+-- recipes for the profession; the reach job and the missing texts are queued instead. A kept job with the
+-- same profession and count resumes. It starts over, as a running one does, when ReadJob.CanGoOn says no.
+-- Nothing is read in an instance.
 local function onWindowEvent(force)
   if FlavorCompat.InInstance() then
     return
@@ -265,7 +272,7 @@ local function onWindowEvent(force)
   if api == nil or db == nil or isBlocked(api) then
     return
   end
-  if not force and isDataSourceChanging(api) then
+  if not force and ReadJob.IsListChanging(api) then
     return
   end
   local key = windowProfession(api)
@@ -275,26 +282,26 @@ local function onWindowEvent(force)
   local recipeIDs = api.GetAllRecipeIDs() or {}
   local count = #recipeIDs
   local running = Slicer.IsRunning(JOB_NAME) and activeJob or nil
-  if matches(running, key, count) then
+  if matches(running, key, count) and ReadJob.CanGoOn(running) then
     return
   end
-  local resumable = matches(keptJob, key, count)
+  local wasCutOff = matches(keptJob, key, count)
   local last = reads[key]
-  local lastReadAgain = last ~= nil and last.count == count
-  if running == nil and not resumable and lastReadAgain then
+  local lastReadAgain = matches(last, key, count) and not last.changing
+  if running == nil and not wasCutOff and lastReadAgain then
     if not force then
       return
     end
-    if last.settled then
-      local ids = ReadJob.RecipeIDsOf(db.characters[PlayerName.Own()], key)
-      if #ids > 0 then
-        QualityReach.Queue(ids)
-        return
-      end
+    local ids = ReadJob.RecipeIDsOf(db.characters[PlayerName.Own()], key)
+    if #ids > 0 and ReadJob.IsUpToDate(last) then
+      QualityReach.Queue(ids)
+      ReadJob.QueueTexts(key)
+      return
     end
   end
-  local job = resumable and keptJob or newJob(key, recipeIDs)
+  local job = wasCutOff and ReadJob.CanGoOn(keptJob) and keptJob or newJob(key, recipeIDs)
   keptJob, activeJob = nil, job
+  ReadJob.NoteChanging(job, api)
   Slicer.Start(JOB_NAME, job)
 end
 

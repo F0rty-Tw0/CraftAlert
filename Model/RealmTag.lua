@@ -110,8 +110,8 @@ end
 -- True when the key is in the player's group: connected to the player's realm, or linked to it
 -- (IsLinked, the key's own linkedRealms). The player's own linkedRealms are left out on purpose:
 -- they say who may see the player, and reading them would put every alt on a linked realm in
--- scope whenever that character is logged in. With the own realm unknown nothing can be
--- filtered, so everything is in scope.
+-- scope whenever that character is logged in. With the own realm unknown (always on Forever, whose
+-- keys carry no realm) nothing can be filtered, so everything is in scope.
 function RealmTag.InScope(db, key)
   local own = PlayerName.Own()
   if PlayerName.RealmOf(own) == nil then

@@ -7,6 +7,7 @@ local FlavorCompat = ns.FlavorCompat or require("CraftAlert.Core.FlavorCompat")
 local EventRouter = ns.EventRouter or require("CraftAlert.Core.EventRouter")
 local PlayerName = ns.PlayerName or require("CraftAlert.Core.PlayerName")
 local Leads = ns.Leads or require("CraftAlert.Model.Leads")
+local GreetAction = ns.GreetAction or require("CraftAlert.Model.GreetAction")
 
 -- Spec §7.1 and §7.2: whispers between the player and a lead's customer. Our own greeting
 -- or a prefill the player sent marks the lead greeted; the customer's answer marks it
@@ -26,12 +27,20 @@ local function keyOf(name)
   return PlayerName.Normalize(name)
 end
 
--- The player whispered somebody: (text, target). Their newest lead counts as greeted.
+-- The player whispered somebody: (text, target). The lead the whisper was sent or opened from
+-- counts as greeted (our own greeting's already is); typed by hand, the customer's newest lead.
 local function onInform(_, target)
   local key = keyOf(target)
-  local lead = key and Leads.FindActiveByCustomer(key)
-  if lead then
-    Leads.MarkGreeted(lead.id)
+  if key == nil then
+    return
+  end
+  local id = GreetAction.TakeWhispered(key)
+  if id == nil then
+    local newest = Leads.FindActiveByCustomer(key)
+    id = newest and newest.id
+  end
+  if id then
+    Leads.MarkGreeted(id)
   end
 end
 

@@ -54,8 +54,16 @@ local function answer(db, accepted)
   end)
 end
 
+-- The template's close button hides through HideUIPanel unless this returns false, and in combat
+-- HideUIPanel refuses addon code (UI/LeadsWindow.lua's onClose has the source), so it hides here.
+local function onClose(closeButton)
+  closeButton:GetParent():Hide()
+  return false
+end
+
 local function create()
   local window = _G["CreateFrame"]("Frame", FRAME_NAME, _G["UIParent"], "ButtonFrameTemplate")
+  window.onCloseCallback = onClose
   window:SetFrameStrata("DIALOG")
   window:SetSize(WIDTH, HEIGHT)
   window:SetPoint("CENTER", _G["UIParent"], "CENTER", 0, 0)

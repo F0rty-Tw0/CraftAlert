@@ -341,6 +341,12 @@ local function newContext(plan, out)
   Wow.stub("SlashCmdList", {})
   Wow.stub("SLASH_CRAFTALERT1", nil)
   Wow.stub("SLASH_CRAFTALERT2", nil)
+  -- Forever's "cannot make" check runs in an English client only; no other flavor reads the language.
+  if plan.flavor == "forever" then
+    Wow.stub("GetLocale", function()
+      return "enUS"
+    end)
+  end
   -- The player is the fixture's Crafter-OwnRealm.
   Wow.stub("UnitName", function()
     return OWN_NAME

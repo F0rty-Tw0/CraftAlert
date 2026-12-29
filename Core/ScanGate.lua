@@ -15,6 +15,7 @@ local Leads = ns.Leads or require("CraftAlert.Model.Leads")
 local ProfessionList = ns.ProfessionList or require("CraftAlert.Professions.ProfessionList")
 local Status = ns.Status or require("CraftAlert.Core.Status")
 local Slicer = ns.Slicer or require("CraftAlert.Core.Slicer")
+local SilencedLines = ns.SilencedLines or require("CraftAlert.Core.SilencedLines")
 
 -- Spec §6.1: the public chat events are registered only while scanning is active (not in an
 -- instance, enabled, the index has entries, a Trade channel exists here unless "Only where Trade
@@ -29,6 +30,7 @@ local CHANNEL_EVENT = "CHAT_MSG_CHANNEL"
 local GUILD_EVENT = "CHAT_MSG_GUILD"
 local COMMUNITIES_EVENT = "CHAT_MSG_COMMUNITIES_CHANNEL"
 local YELL_EVENT = "CHAT_MSG_YELL" -- players only; an NPC's yell is CHAT_MSG_MONSTER_YELL
+local SAY_EVENT = "CHAT_MSG_SAY" -- players only, like the yell
 
 -- Settings keys in the order they are listed, each with its name (the one table behind the
 -- status line, the General page's toggles and a lead's channel word), and below, the event each
@@ -42,6 +44,7 @@ ScanGate.CHANNELS = {
   { key = "guild", label = "Guild" },
   { key = "communities", label = "Communities" },
   { key = "yell", label = "Yell" },
+  { key = "say", label = "Say" },
 }
 local CHANNEL_EVENTS = {
   trade = CHANNEL_EVENT,
@@ -51,6 +54,7 @@ local CHANNEL_EVENTS = {
   guild = GUILD_EVENT,
   communities = COMMUNITIES_EVENT,
   yell = YELL_EVENT,
+  say = SAY_EVENT,
 }
 local CHANNEL_NAMES = {}
 
@@ -60,8 +64,9 @@ end
 
 -- CHAT_MSG_CHANNEL: the zone channel ID, never secret and the same on every client language.
 local TRADE_ZONE_CHANNEL = 2
-local ZONE_CHANNELS = { [1] = "general", [TRADE_ZONE_CHANNEL] = "trade", [42] = "services", [26] = "lfg" }
-local EVENT_CHANNELS = { [GUILD_EVENT] = "guild", [COMMUNITIES_EVENT] = "communities", [YELL_EVENT] = "yell" }
+local LOCAL_TRADE_ZONE_CHANNEL = 46 -- "Trade (Local)" on Forever, beside the one for the whole game
+local ZONE_CHANNELS = { [1] = "general", [TRADE_ZONE_CHANNEL] = "trade", [LOCAL_TRADE_ZONE_CHANNEL] = "trade", [42] = "services", [26] = "lfg" }
+local EVENT_CHANNELS = { [GUILD_EVENT] = "guild", [COMMUNITIES_EVENT] = "communities", [YELL_EVENT] = "yell", [SAY_EVENT] = "say" }
 
 local available = Constants.flavors[FlavorCompat.flavorKey].channels
 local Normalize = PlayerName.Normalize
@@ -77,8 +82,8 @@ local shims = {} -- event -> the function registered with EventRouter, created o
 local listeners = {}
 local handler -- what the shims call; HandleChat unless SetHandler replaced it
 
--- → "trade", "services", "general", "lfg", "guild", "communities", "yell" or nil. Hot path: table
--- lookups only. The base name is never compared (§6.1); a channel the flavor lacks is nil.
+-- → "trade", "services", "general", "lfg", "guild", "communities", "yell", "say" or nil. Hot path:
+-- table lookups only. The base name is never compared (§6.1); a channel the flavor lacks is nil.
 function ScanGate.ChannelKey(event, _, zoneChannelID)
   local key
   if event == CHANNEL_EVENT then
@@ -96,14 +101,26 @@ end
 
 -- The default chat handler. The arguments follow Blizzard's chat event order: text, sender,
 -- language, channel name, sender again, flags, zone channel ID, channel index, base name,
--- language ID, line ID, guid. Steps 1-4 run in the Matcher, steps 5-7 for a match.
-function ScanGate.HandleChat(event, text, sender, _, _, _, _, zoneChannelID, _, channelBaseName, _, _, guid)
+-- language ID, line ID, guid, Battle.net sender ID. Steps 1-4 run in the Matcher, steps 5-7 for a
+-- match.
+function ScanGate.HandleChat(event, text, sender, _, _, _, _, zoneChannelID, _, channelBaseName, _, _, guid, bnSenderID)
   local key = ScanGate.ChannelKey(event, channelBaseName, zoneChannelID)
   if key == nil then
     return
   end
+  -- A line from a Battle.net community carries an account name: no character to whisper. The ID is
+  -- 0 or absent for a character.
+  if FlavorCompat.issecretvalue(bnSenderID) or (bnSenderID or 0) ~= 0 then
+    return
+  end
   local result = Matcher.Match(key, text, sender, guid)
   if result == nil then
+    -- Kept here, so the Matcher stays free of side effects.
+    if Matcher.lastStop == "cannotMake" then
+      -- A secret GUID is never inspected: it is no test line's.
+      local isTest = not FlavorCompat.issecretvalue(guid) and FlavorCompat.IsTestGuid(guid)
+      SilencedLines.Add(sender, text, isTest)
+    end
     return
   end
   -- Other-capital filter (spec R1-R5): Forever and Classic share Trade across a faction's

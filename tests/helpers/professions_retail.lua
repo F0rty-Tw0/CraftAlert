@@ -7,9 +7,12 @@
 -- state.base: professionID C_TradeSkillUI.GetBaseProfessionInfo reports for the open window.
 -- state.changing: C_TradeSkillUI.IsDataSourceChanging() (the list is still rebuilding).
 -- state.lookups[id]: what GetProfessionInfoByRecipeID reports for a recipe not in the list.
+-- state.texts[id]: what C_Spell.GetSpellDescription gives, read at each call. Only with state.texts is
+-- C_Spell stubbed; state.textRequests records the RequestLoadSpellData calls.
 -- A recipe: { id, name, item, ranks, learned, profession = {professionID, parentProfessionID},
--- isRecraft, isDummyRecipe, isSalvageRecipe, isGatheringRecipe, unlisted }. An unlisted recipe
--- answers every lookup but is left out of GetAllRecipeIDs, like another profession's recipe.
+-- isRecraft, isDummyRecipe, isSalvageRecipe, isGatheringRecipe, unlisted, noInfo }. An unlisted
+-- recipe answers every lookup but is left out of GetAllRecipeIDs, like another profession's recipe; one
+-- with noInfo is listed, and GetRecipeInfo gives nothing for it.
 local Wow = require("tests.helpers.wow")
 
 local ProfessionsRetail = {}
@@ -67,7 +70,7 @@ local function installTradeSkill(state)
     end,
     GetRecipeInfo = function(id)
       local recipe = findRecipe(state, id)
-      return recipe and recipeInfo(recipe) or nil
+      return recipe and not recipe.noInfo and recipeInfo(recipe) or nil
     end,
     GetRecipeSchematic = function(id, isRecraft)
       assert(isRecraft == false, "readers pass isRecraft = false")
@@ -125,6 +128,18 @@ function ProfessionsRetail.installItems(state)
   })
 end
 
+local function installSpellTexts(state)
+  state.textRequests = {}
+  Wow.stub("C_Spell", {
+    RequestLoadSpellData = function(id)
+      state.textRequests[#state.textRequests + 1] = id
+    end,
+    GetSpellDescription = function(id)
+      return state.texts[id]
+    end,
+  })
+end
+
 function ProfessionsRetail.install(state)
   state = state or {}
   state.slots = state.slots or {}
@@ -133,6 +148,9 @@ function ProfessionsRetail.install(state)
   ProfessionsRetail.installSlots(state)
   installTradeSkill(state)
   ProfessionsRetail.installItems(state)
+  if state.texts then
+    installSpellTexts(state)
+  end
   return state
 end
 

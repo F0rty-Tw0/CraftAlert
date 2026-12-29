@@ -9,6 +9,7 @@ local Slicer = ns.Slicer or require("CraftAlert.Core.Slicer")
 local Slang = ns.Slang or require("CraftAlert.Model.Slang")
 local ProfessionWords = ns.ProfessionWords or require("CraftAlert.Model.ProfessionWords")
 local Candidates = ns.MatchCandidates or require("CraftAlert.Model.MatchCandidates")
+local PhraseMatch = ns.PhraseMatch or require("CraftAlert.Model.PhraseMatch")
 
 -- Spec §6.3 step 4.4 (wordIndex intersection, distinct groups, profession tie-break; the union
 -- for slot words of different slots alone, user ruling 2026-10-24) and the structures it
@@ -26,8 +27,9 @@ local Candidates = ns.MatchCandidates or require("CraftAlert.Model.MatchCandidat
 --     (byProfession).
 -- A line that names an armor slot without an armor type takes the sender's armor word
 -- (docs/specs/2026-10-20-class-armor-design.md §4 rules 2-7), except while an Enchanting word
--- is tried (the 2026-10-20 and 2026-10-22 rulings in the -notes.md beside it): one class
--- lookup at most, only adding words, never uncounting one that counts today.
+-- is tried (the 2026-10-20 and 2026-10-22 rulings in the -notes.md beside it) or a cloak or bag
+-- stands beside the one piece (user ruling 2026-12-28): one class lookup at most, only adding
+-- words, never uncounting one that counts today.
 -- Every wordIndex list keeps one global entry order (build order), so an intersection walked
 -- in any list's order comes out in the first list's order. Match is hot path: module-level
 -- buffers only.
@@ -47,6 +49,7 @@ local MAX_WORDS = 6 -- distinct slang words per line (§6.3 step 4.4; bounds the
 -- Class-armor §4 rule 2(c) crafting cues: the fixed cue words and every profession word;
 -- fillers may sit between a cue word and the ambiguous word it partners.
 local enchantingWords, cueWords, fillerWords = {}, {}, {}
+WordGroups.cueWords = cueWords -- Matcher's time rule reads it
 for _, word in ipairs(Constants.craftCueWords) do
   cueWords[word] = true
 end
@@ -233,9 +236,10 @@ end
 -- ring") are told from one slot's synonyms ("ring finger"). An extraSlang key whose target is a
 -- word of a slot joins that slot's set (the target is matched against the slot's own words, as
 -- ItemKeywords does); a key whose target is a type word joins none.
+-- index.armorFree[word]: a word of the cloaks or bags, whose recipes no armor type parts (user ruling 2026-12-28).
 local function buildSlotsOf(index)
-  local slotsOf = {}
-  for _, words in pairs(Slang.slots) do
+  local slotsOf, armorFree = {}, {}
+  for slot, words in pairs(Slang.slots) do
     local set, joined = {}, {}
     for _, word in ipairs(words) do
       set[word] = true
@@ -253,9 +257,10 @@ local function buildSlotsOf(index)
       local sets = slotsOf[word] or {}
       slotsOf[word] = sets
       sets[#sets + 1] = set
+      armorFree[word] = armorFree[word] or slot == "INVTYPE_CLOAK" or slot == "INVTYPE_BAG" or nil
     end
   end
-  index.slotsOf = slotsOf
+  index.slotsOf, index.armorFree = slotsOf, armorFree
 end
 
 -- The ambiguous words whose slot takes an armor type, so "LF legs" can become "<armor> legs";
@@ -267,39 +272,47 @@ end
 
 -- User ruling 2026-10-24 ("LF legs from a warrior means he is looking for a blacksmith with
 -- legs"): armorInfo[armor][word] = the step 4.4 decision (an info, as wordInfo) for the two-word
--- line "<armor> <word>", for each buyerSlotWords word and armor word with a recipe. A known class
+-- line "<armor> <word>", for each armor slot word and armor word with a recipe. A known class
 -- turns "LF legs" into exactly that line, so Match answers it from here, not by walking the
--- word's list on every such line.
--- A pair with no recipe has no info (the walk then finds nothing, as before).
-local ARMOR_WORDS = {}
-for subclass = 1, #Slang.armor do
-  ARMOR_WORDS[subclass] = Slang.armor[subclass][1]
+-- word's list on every such line; walkPieces sums the infos of its pieces.
+-- A pair with no recipe has no info (the walk then finds nothing, as before). list: every entry of
+-- the pair. A cloak or bag word has its own decision under every armor word, for walkPieces.
+local function entriesWith(list, groupWords, armor)
+  local both = {}
+  for _, entry in ipairs(list) do
+    if groupWords[entry.group][armor] then
+      both[#both + 1] = entry
+    end
+  end
+  return both
 end
 
-local function buildArmorInfo(index, rank, seenIn, pause)
-  local wordIndex, groupWords, armorInfo = index.wordIndex, index.groupWords, {}
-  for _, armor in ipairs(ARMOR_WORDS) do
-    local byWord, infoOf = {}, {}
-    for word in pairs(buyerSlotWords) do
-      local list = wordIndex[word]
-      if list ~= nil and wordIndex[armor] ~= nil then
-        local info = infoOf[list] -- synonyms share a list, so one info
-        if info == nil then
-          local both = {}
-          for _, entry in ipairs(list) do
-            if groupWords[entry.group][armor] then
-              both[#both + 1] = entry
+local function buildArmorInfo(index, build, pause)
+  local wordIndex, tags = index.wordIndex, index.armorTags
+  index.armorInfo = {}
+  for armor, armorTag in pairs(tags) do
+    if armorTag == "type" then
+      local infos, infoOf = {}, {}
+      for word, tag in pairs(tags) do
+        local list = tag == "slot" and wordIndex[word]
+        if list and wordIndex[armor] ~= nil then
+          if infoOf[list] == nil then -- synonyms share a list, so one info
+            local both = entriesWith(list, index.groupWords, armor)
+            pause(#list)
+            infoOf[list] = both[1] ~= nil and build(both)
+            if both[1] ~= nil then
+              infoOf[list].list = both
             end
           end
-          info = #both > 0 and infoFor(both, rank, seenIn, pause) or false
-          infoOf[list] = info
+          infos[word] = infoOf[list] or nil
         end
-        byWord[word] = info or nil
       end
+      for word in pairs(index.armorFree) do
+        infos[word] = index.wordInfo[word]
+      end
+      index.armorInfo[armor] = infos
     end
-    armorInfo[armor] = byWord
   end
-  index.armorInfo = armorInfo
 end
 
 -- Index build (also after a test adds wordIndex words): fills slotsOf, groupWords, wordInfo and
@@ -322,29 +335,29 @@ function WordGroups.Build(index, pause)
       index.professionKeys[word] = ProfessionWords.KeyFor(word, isClassic)
     end
   end
+  local seenIn, firstIn, profOf, infoOf = {}, {}, {}, {}
+  local function build(list)
+    local info = infoFor(list, rank, seenIn, pause)
+    pause(#list)
+    local byProf, profs, split = byProfession(list, seenIn, firstIn, profOf, pause)
+    if byProf ~= nil and info.groupCount > 1 and info.prof ~= nil then
+      info.entries = byProf[info.prof].entries -- the same entries in the same order, held once
+    end
+    info.byProf, info.profs = byProf, profs
+    if split then
+      info.split = true
+    end
+    return info
+  end
   -- A word's info depends on its list alone, so words that share a list (Index.Build, user
   -- ruling 2026-10-24 "Share synonym lists") share its info, built once.
-  local seenIn, firstIn, profOf, infoOf = {}, {}, {}, {}
   index.wordInfo = {}
   for word, list in pairs(index.wordIndex) do
-    local info = infoOf[list]
-    if info == nil then
-      info = infoFor(list, rank, seenIn, pause)
-      pause(#list)
-      local byProf, profs, split = byProfession(list, seenIn, firstIn, profOf, pause)
-      if byProf ~= nil and info.groupCount > 1 and info.prof ~= nil then
-        info.entries = byProf[info.prof].entries -- the same entries in the same order, held once
-      end
-      info.byProf, info.profs = byProf, profs
-      if split then
-        info.split = true
-      end
-      infoOf[list] = info
-    end
-    index.wordInfo[word] = info
+    infoOf[list] = infoOf[list] or build(list)
+    index.wordInfo[word] = infoOf[list]
     pause(#list)
   end
-  buildArmorInfo(index, rank, seenIn, pause)
+  buildArmorInfo(index, build, pause)
 end
 
 -- §6.4: an ambiguous word counts only when another wordIndex word or a step 4.2 phrase match
@@ -363,7 +376,7 @@ end
 -- with stamps on the words (stamped per word, though synonyms share a list). lineLists[k] is the
 -- list of lineWords[k], false for a recognized slang word nobody can craft (emptyCount of them).
 -- wordStamp[word]: stamp counted, skipped
--- counted but left out of the union (walkUnion: nobody crafts it, or an ambiguous word with
+-- counted but left out of the union (walkSlots: nobody crafts it, or an ambiguous word with
 -- no cue next to it), -stamp an ambiguous word left uncounted. stamp steps by 2.
 -- buyerOnly[1..buyerCount]: the words counted by a buyer word alone (Match drops the line
 -- unless the sender's armor word is inferred or a later cue promotes them to stamp).
@@ -379,17 +392,24 @@ local named, namedCount, namedStamp = {}, 0, {}
 -- Enchanting word (then named[1] is its key).
 local inferable, enchantingNamed = false, false
 
--- walkUnion's buffers: the usable words, their infos and lists, why without the skipped
+-- The unions' buffers: the usable words, their infos and lists, why without the skipped
 -- words, and each profession's summed recipe count (profSum[key] while profStamp[key] ==
 -- unionStamp; sumProfs[1..sumCount] the keys).
 local unionWords, unionInfos, unionLists, unionWhy = {}, {}, {}, {}
 local profSum, profStamp, sumProfs, sumCount, unionStamp = {}, {}, {}, 0, 0
+-- walkPieces' buffers: the armor slot words the line names as pieces, its armor type word (nil: none
+-- typed), and the pieces somebody crafts (pieceStamp[word] == stamp).
+local pieceWords, pieceCount, typeWord, pieceStamp = {}, 0, nil, {}
+-- What else collectPieces finds beside one piece in a line without a step 4.2 set: a cloak or bag (hasArmorFree)
+-- and everyday slot words with no cue word next to them (hasEveryday, only where an armor word is typed or may be
+-- inferred: "legs, head to org" asks for nothing).
+local hasArmorFree, hasEveryday = false, false
 
 -- New index: drop the lists the last line kept, the stamps and the set marks.
 function WordGroups.Reset()
   lineWords, lineLists, lineCount, wordStamp, setMark = {}, {}, 0, {}, {}
   unionWords, unionInfos, unionLists, unionWhy = {}, {}, {}, {}
-  profSum, profStamp, sumProfs, sumCount = {}, {}, {}, 0
+  profSum, profStamp, sumProfs, sumCount, pieceStamp = {}, {}, {}, 0, {}
 end
 
 -- The first two distinct wordIndex words of the line (§6.4: what an ambiguous word needs).
@@ -550,7 +570,7 @@ local function collect(index, tokens, count, breakBefore, hasSet)
         end
       elseif seen ~= -stamp or cuedAt(tokens, count, breakBefore, i) or buyerBefore(tokens, breakBefore, i) then
         local key = professionKeys[token]
-        if key ~= nil then
+        if key ~= nil and not PhraseMatch.IsOwnCharacter(i) then -- "bags for my bs alt"
           local isEnchanting = enchantingWords[token] == true
           enchanting = enchanting or isEnchanting
           addNamed(key, isEnchanting)
@@ -602,7 +622,7 @@ end
 -- (any profession, whether a character has it or not), or a token anywhere is a word collect
 -- knows (wordIndex or Slang.wordSet, collect's test) or an extraSlang key (indexed or not), even
 -- one collect left uncounted for want of a cue, apart from everyday chat words (Slang.everydaySlot:
--- "LF crafter, back in 5" stays bare) other than "ring" (user ruling 2026-10-28: "LF crafter, ring
+-- "LF crafter, back in 5" stays bare) other than "ring" or "rings" (user ruling 2026-10-28: "LF crafter, ring
 -- me" names a ring; PhraseMatch R4 still reads it as everyday). Matcher's "LF crafter" step reads
 -- it, so a bare line is told from one step 4.4 just could not match (user ruling 2026-10-28: a named want beats the
 -- armor guess). Same tokens and count as that Match. No HandWord here: collect
@@ -611,10 +631,10 @@ function WordGroups.NamedWant(index, tokens, count)
   if lineCount > 0 or namedCount > 0 then
     return true
   end
-  local wordIndex, extraSlang = index.wordIndex, index.extraSlang
+  local wordIndex, slang, extraSlang = index.wordIndex, slangWords, index.extraSlang
   for i = 1, count do
     local token = tokens[i]
-    if (token == "ring" or not everydaySlot[token]) and (wordIndex[token] or slangWords[token] or extraSlang[token]) then
+    if (wordIndex[token] or slang[token] or extraSlang[token]) and (token == "ring" or token == "rings" or not everydaySlot[token]) then
       return true
     end
   end
@@ -648,20 +668,24 @@ local function keepOwnWords(index, own)
   end
 end
 
+-- Narrows the candidates to the first of named[from..namedCount] that keeps one. → whether one did, or
+-- the line names no profession.
+local function keepNamed(from)
+  for n = from, namedCount do
+    if Candidates.KeepProf(named[n], true) then
+      return true
+    end
+  end
+  return namedCount == 0
+end
+
 -- Narrows step 4.2's set by the line's words, then to the first of named[from..namedCount]
 -- that keeps a candidate (none left when no named one does). An inferred armor word goes last
 -- and only when some recipe is left: a named set never loses to the sender's class (user
 -- ruling 2026-10-20), so the word and its why label drop out. → why count.
 local function keepSetWords(index, whyCount, inferred, from)
   keepOwnWords(index, inferred and lineCount - 1 or lineCount)
-  local kept = namedCount == 0
-  for n = from, namedCount do
-    if Candidates.KeepProf(named[n], true) then
-      kept = true
-      break
-    end
-  end
-  if not kept then
+  if not keepNamed(from) then
     Candidates.KeepProf(named[1])
   end
   local groupWords = index.groupWords
@@ -697,20 +721,19 @@ local function noBreak()
   return false
 end
 
--- Whether lineWords[1..lineCount] (several) are all slot words that no one slot names
--- together ("neck ring", not "ring finger" or "cloth hands"). The sender's inferred armor
--- word is a type word, so a line that takes one keeps the intersection.
-local function differentSlots(slotsOf)
-  for k = 1, lineCount do
-    if slotsOf[lineWords[k]] == nil then
+-- Whether words[1..n] (several) are all slot words that no one slot names together ("neck
+-- ring", not "ring finger" or "cloth hands").
+local function differentSlots(slotsOf, words, n)
+  for k = 1, n do
+    if slotsOf[words[k]] == nil then
       return false
     end
   end
-  local sets = slotsOf[lineWords[1]]
+  local sets = slotsOf[words[1]]
   for s = 1, #sets do
     local set, all = sets[s], true
-    for k = 2, lineCount do
-      if not set[lineWords[k]] then
+    for k = 2, n do
+      if not set[words[k]] then
         all = false
         break
       end
@@ -720,6 +743,84 @@ local function differentSlots(slotsOf)
     end
   end
   return true
+end
+
+-- User ruling 2026-12-28: a cloak or bag has no armor type, so beside one piece and a typed one ("cloth gloves
+-- and cloak") it is a piece too, of any type.
+local function addArmorFree(armorFree)
+  for k = 1, lineCount do
+    local word = lineWords[k]
+    if armorFree[word] and wordStamp[word] == stamp then
+      pieceCount = pieceCount + 1
+      pieceWords[pieceCount] = word
+    end
+  end
+end
+
+-- User ruling 2026-12-27 ("alert if I can craft one"): fills pieceWords with the line's armor slot
+-- words and typeWord with its armor type. → whether they are pieces of two slots or more, of one
+-- type at most ("plate boots helm"). Everyday slot words (Slang.everydaySlot, not the wider
+-- Slang.ambiguous: "plate chest legs" is gear) are pieces only next to a cue word, so "LF plate
+-- boots, back in 5" and "head to org" name one piece. Another slot's word ("neck") is no piece and
+-- hides none, nor is a cloak or bag beside two pieces; a weapon kind keeps the line to the intersection.
+local function collectPieces(index, hasSet)
+  local tags, slotsOf, armorFree = index.armorTags, index.slotsOf, index.armorFree
+  local free, everyday = false, false
+  pieceCount, typeWord, hasArmorFree, hasEveryday = 0, nil, false, false
+  for k = 1, lineCount do
+    local word = lineWords[k]
+    local tag = tags[word]
+    if tag == "type" then
+      if typeWord ~= nil then
+        return false
+      end
+      typeWord = word
+    elseif slotsOf[word] == nil then
+      return false
+    elseif everydaySlot[word] and wordStamp[word] ~= stamp then
+      everyday = true
+    elseif tag == "slot" then
+      pieceCount = pieceCount + 1
+      pieceWords[pieceCount] = word
+    elseif armorFree[word] then
+      free = true
+    end
+  end
+  if pieceCount > 1 and differentSlots(slotsOf, pieceWords, pieceCount) then
+    return true
+  elseif pieceCount == 0 or hasSet then
+    return false
+  end
+  hasArmorFree, hasEveryday = free, everyday and (typeWord ~= nil or inferable)
+  if free and typeWord ~= nil then
+    addArmorFree(armorFree)
+    return true
+  end
+  return false
+end
+
+-- User ruling 2026-12-28 ("LF robe, back in 5"): leaves the everyday slot words with no cue out of the line and of
+-- why, as the unions do, so they do not empty the intersection with the armor word. → why count.
+local function dropEveryday(why, whyCount)
+  local kept, keptWhy = 0, 0
+  for k = 1, lineCount do
+    local word, list = lineWords[k], lineLists[k]
+    if not everydaySlot[word] or wordStamp[word] == stamp then
+      kept = kept + 1
+      lineWords[kept], lineLists[kept] = word, list
+    elseif not list then
+      emptyCount = emptyCount - 1
+    end
+  end
+  for k = 1, whyCount do
+    local word = why[k]
+    if not everydaySlot[word] or wordStamp[word] == stamp then
+      keptWhy = keptWhy + 1
+      why[keptWhy] = word
+    end
+  end
+  lineCount = kept
+  return keptWhy
 end
 
 -- Drops from unionWords[1..n] each word whose recipes all hold an earlier kept word ("finger
@@ -774,46 +875,34 @@ local function addSums(info)
   return info.groupCount
 end
 
--- Step 4.4 for differentSlots (user ruling 2026-10-24: either slot counts): the union of the
--- lists of the words not skipped (wordStamp), narrowed as walkNamed narrows, without the
--- skipped words in why. The profession is picked from the words' precomputed recipe counts,
--- then only its entries are walked; a recipe counted twice (dropCovered, info.split) walks
--- the whole union instead. → whether it produced a match.
-local function walkUnion(index, intentToken, why, whyCount, from, to)
-  local wordInfo, found, kept = index.wordInfo, 0, 0
-  for k = 1, lineCount do
-    if wordStamp[lineWords[k]] == stamp then
-      found = found + 1
-      unionWords[found] = lineWords[k]
-    end
-  end
-  for k = 1, whyCount do
-    if wordStamp[why[k]] == stamp then
-      kept = kept + 1
-      unionWhy[kept] = why[k]
-    end
-  end
-  local used, shared = dropCovered(index.wordSets, found)
-  for n = from, namedCount > 0 and to or from do
-    local prof, lists, total, whole = namedCount > 0 and named[n] or nil, 0, 0, shared
+-- The union of the recipes of unionWords[1..n] (infos[word]: the word's info), narrowed as walkNamed
+-- narrows; why: unionWhy[1..whyCount]. The profession is picked from the words' precomputed recipe
+-- counts, then only its entries are walked; a recipe counted twice (dropCovered, info.split) walks
+-- the whole union instead. noItem: a profession lead for one recipe too. → whether it produced a
+-- match.
+local function walkUnion(index, intentToken, infos, n, whyCount, from, to, noItem)
+  local used, shared = dropCovered(index.wordSets, n)
+  for name = from, namedCount > 0 and to or from do
+    local prof, lists, total, whole = namedCount > 0 and named[name] or nil, 0, 0, shared
     unionStamp, sumCount = unionStamp + 1, 0
     for k = 1, used do
-      local info = wordInfo[unionWords[k]]
+      local known = infos[unionWords[k]]
+      local info = known
       if prof ~= nil then
-        info = narrowedInfo(info, prof)
+        info = narrowedInfo(known, prof)
       end
       if info ~= nil then
         lists = lists + 1
         unionInfos[lists] = info
-        unionLists[lists] = prof and info.entries or index.wordIndex[unionWords[k]]
+        unionLists[lists] = prof and info.entries or known.list or index.wordIndex[unionWords[k]]
         total, whole = total + addSums(info), whole or info.split == true
       end
     end
     if total == 1 then
-      return Candidates.DecideWord(intentToken, unionInfos[1], unionWhy, kept)
+      return Candidates.DecideWord(intentToken, unionInfos[1], unionWhy, whyCount) and (not noItem or Candidates.Unclaim())
     elseif total > 0 and whole then
       Candidates.FromLists(unionLists, lists)
-      return Candidates.Decide(intentToken, nil, 0, unionWhy, kept)
+      return Candidates.Decide(intentToken, nil, 0, unionWhy, whyCount, noItem)
     elseif total > 0 then
       local best = Candidates.BestCounted(sumProfs, sumCount, profSum)
       if best == nil then
@@ -828,11 +917,59 @@ local function walkUnion(index, intentToken, why, whyCount, from, to)
         end
       end
       Candidates.FromLists(unionLists, narrowed)
-      Candidates.DecideProfession(intentToken, best, unionWhy, kept)
+      Candidates.DecideProfession(intentToken, best, unionWhy, whyCount)
       return true
     end
   end
   return false
+end
+
+-- Step 4.4 for differentSlots (user ruling 2026-10-24: either slot counts): the union of the
+-- words not skipped (wordStamp), without the skipped words in why.
+local function walkSlots(index, intentToken, why, whyCount, from, to)
+  local found, kept = 0, 0
+  for k = 1, lineCount do
+    if wordStamp[lineWords[k]] == stamp then
+      found = found + 1
+      unionWords[found] = lineWords[k]
+    end
+  end
+  for k = 1, whyCount do
+    if wordStamp[why[k]] == stamp then
+      kept = kept + 1
+      unionWhy[kept] = why[k]
+    end
+  end
+  return walkUnion(index, intentToken, index.wordInfo, found, kept, from, to)
+end
+
+-- Step 4.4 for collectPieces: the recipes of armor type typeWord for any of the pieces (a cloak or bag:
+-- of any type), those of step 4.2's set when it has some. Always a profession lead: the customer wants
+-- more than the one item. Why leaves out the slot words that are no piece or that nobody crafts.
+-- → whether it produced a match.
+local function walkPieces(index, intentToken, hasSet, setWhy, setWhyCount, why, whyCount, from)
+  local slotsOf, infos, found, kept = index.slotsOf, index.armorInfo[typeWord], 0, 0
+  for k = 1, pieceCount do
+    local word = pieceWords[k]
+    if infos[word] ~= nil then
+      found = found + 1
+      unionWords[found] = word
+    end
+    if index.wordIndex[word] ~= nil then
+      pieceStamp[word] = stamp
+    end
+  end
+  for k = 1, whyCount do
+    local word = why[k]
+    if pieceStamp[word] == stamp or slotsOf[word] == nil then
+      kept = kept + 1
+      unionWhy[kept] = word
+    end
+  end
+  if hasSet and Candidates.KeepPieces(index.groupWords, typeWord, pieceWords, pieceCount) then
+    return keepNamed(from) and Candidates.Decide(intentToken, setWhy, setWhyCount, unionWhy, kept, true)
+  end
+  return walkUnion(index, intentToken, infos, found, kept, from, namedCount, true)
 end
 
 -- Step 4.4 over lineWords[1..lineCount] (at least one), narrowed to the first of
@@ -852,8 +989,8 @@ local function walkNamed(index, intentToken, why, whyCount, from, to, mark)
     end
     return false
   end
-  if differentSlots(index.slotsOf) then
-    return walkUnion(index, intentToken, why, whyCount, from, to)
+  if differentSlots(index.slotsOf, lineWords, lineCount) then
+    return walkSlots(index, intentToken, why, whyCount, from, to)
   elseif emptyCount > 0 then
     return false -- the sender's armor word joined the slot words: an empty intersection
   end
@@ -888,13 +1025,17 @@ end
 -- (left in Candidates' result).
 function WordGroups.Match(index, tokens, count, intentToken, hasSet, setWhy, setWhyCount, classArmor, breakBefore)
   lineIntent = intentToken
-  local whyCount = collect(index, tokens, count, breakBefore or noBreak, hasSet)
+  local why, whyCount = Candidates.wordWhy, collect(index, tokens, count, breakBefore or noBreak, hasSet)
+  local pieces = collectPieces(index, hasSet)
+  if hasEveryday and not pieces then
+    whyCount = dropEveryday(why, whyCount)
+  end
   -- A recognized slang word nobody can craft empties the intersection; only the union of slot
-  -- words of different slots skips it (user ruling 2026-10-24).
-  if emptyCount > 0 and (hasSet or not differentSlots(index.slotsOf)) then
+  -- words of different slots (user ruling 2026-10-24) and the pieces of one armor type skip it.
+  if emptyCount > 0 and not pieces and (hasSet or not differentSlots(index.slotsOf, lineWords, lineCount)) then
     return false
   end
-  local why, from, inferred = Candidates.wordWhy, 1, nil
+  local from, inferred = 1, nil
   if inferable and classArmor ~= nil then
     -- An Enchanting word is tried first, without the sender's armor and before the class
     -- lookup: an enchant ignores the asker's armor (user ruling 2026-10-20), so a word only a
@@ -914,14 +1055,24 @@ function WordGroups.Match(index, tokens, count, intentToken, hasSet, setWhy, set
       end
       from = 2
     end
-    whyCount, inferred = inferArmor(index, hasSet, classArmor, whyCount)
-    if whyCount == nil then
-      return false
+    -- "LF robe and cloak": the sender's armor says nothing about the cloak (user ruling 2026-12-28), so every
+    -- class gets what an unknown one gets, without the lookup.
+    if not hasArmorFree then
+      whyCount, inferred = inferArmor(index, hasSet, classArmor, whyCount)
+      if whyCount == nil then
+        return false
+      end
     end
   end
   -- A word only a buyer word counts needs the sender's armor word: no class, no match.
   if inferred ~= true and buyerPending() then
     return false
+  end
+  if pieces and inferred == true then
+    typeWord = lineWords[lineCount]
+  end
+  if pieces and typeWord ~= nil then
+    return walkPieces(index, intentToken, hasSet, setWhy, setWhyCount, why, whyCount, from)
   end
   if inferred == true and not hasSet and namedCount == 0 and lineCount == 2 and emptyCount == 0 then
     -- "LF legs" from a known class: the line is the pair (word, armor word), decided at build.

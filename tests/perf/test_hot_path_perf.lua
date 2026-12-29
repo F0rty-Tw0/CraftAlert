@@ -16,6 +16,8 @@ local RETAINED_KB = 50
 local BUILD_MS = 100 -- was 80: with the game running beside the tests the build takes 79-85 ms
 local STEP_MS = 5 -- longest Slicer tick of the sliced rebuild (spec 2026-10-26-sliced-index-build)
 local INDEX_KB = 3200 -- §4.4 idle memory; was 3 MB, raised for recipe-link IDs (user ruling 2026-10-24)
+local LOOKUP_MS = 100 -- the lookup build, whole job (spec 2026-12-27-cannot-make 10)
+local CANNOT_KB = 1024 -- the lookup plus the saved recipe list
 local LINES = 10000
 local RUNS = 3 -- the 10,000-line mean: median of 3 (plan A4)
 local BEST_OF = 5 -- the build: the fastest of 5, since noise only adds time
@@ -165,6 +167,43 @@ local function slicedStepMs(ns, db)
   return best, ns.Index.Current()
 end
 
+-- The lookup of the saved list: → the fastest of BEST_OF builds in ms, the longest Slicer tick of
+-- the sliced build (fastest of RUNS), and the KB that list and lookup hold together.
+local GAME_BUILD = "1"
+local function lookupCosts(ns, db)
+  local opts = { build = GAME_BUILD, now = 0 }
+  local function kb()
+    collectgarbage("collect")
+    collectgarbage("collect")
+    return collectgarbage("count")
+  end
+  local before = kb()
+  db.catalog = Synthetic.catalog(db, GAME_BUILD)
+  local held = ns.CannotMakeLookup.Build(db, opts)
+  local size = kb() - before
+  local ms, step = math.huge, math.huge
+  for _ = 1, BEST_OF do
+    collectgarbage("collect")
+    local started = os.clock()
+    ns.CannotMakeLookup.Build(db, opts)
+    ms = math.min(ms, (os.clock() - started) * 1000)
+  end
+  for _ = 1, RUNS do
+    collectgarbage("collect")
+    ns.Slicer.ResetStats()
+    local sliced = nil
+    ns.Slicer.Run("lookup", function(pause)
+      return ns.CannotMakeLookup.Build(db, opts, pause)
+    end, function(lookup)
+      sliced = lookup
+    end)
+    Wow.runTimers()
+    Assert.truthy(sliced and held, "the sliced lookup was built") -- out here: the Slicer catches errors of a job
+    step = math.min(step, ns.Slicer.stats.longestTickMs)
+  end
+  return ms, step, size
+end
+
 -- os.clock right after it ticks (on Windows it is wall time in 1 ms steps).
 local function nextTick()
   local started = os.clock()
@@ -262,6 +301,20 @@ return function()
   Synthetic.stubItems(plainItems)
   local plain = build(ns, plainDb)
   Assert.truthy(index.wordIndex.offhand and not plain.wordIndex.offhand, "only the first index has off-hand items")
+  -- From here on every line runs with a lookup in place, as on Forever after a window was read.
+  Wow.stub("debugprofilestop", function()
+    return os.clock() * 1000
+  end)
+  local lookupMs, lookupStep, cannotKB = lookupCosts(ns, db)
+  plainDb.catalog = Synthetic.catalog(plainDb, GAME_BUILD)
+  index.cannot = ns.CannotMakeLookup.Build(db, { build = GAME_BUILD, now = 0 })
+  plain.cannot = ns.CannotMakeLookup.Build(plainDb, { build = GAME_BUILD, now = 0 })
+  index.readsAmounts, plain.readsAmounts = true, true -- as on Forever, the only client with a lookup
+  Matcher.SetIndex(index)
+  for _, line in ipairs({ WorstLines.cannotMake(index), WorstLines.cannotMakeSigns(index) }) do
+    Assert.equal(Matcher.Match("trade", line, SENDER, GUID), nil)
+    Assert.equal(Matcher.lastStop, "cannotMake", "the cannot_make lines run the whole check: " .. line)
+  end
   local worstText, worstMean, worstWhere = {}, 0, ""
   for k, case in ipairs(worstCases(Matcher, { { "offhand", index, items }, { "no-offhand", plain, plainItems } })) do
     if case[2] > worstMean then
@@ -289,7 +342,7 @@ return function()
 
   print(
     string.format(
-      "perf: runtime=%s size=%d mean=%.2fus worst=%.2fus %s (%s) retained=%.2fKB retainedMixed=%.2fKB growth=%.3fKB worstGrowth=%.3fKB build=%.1fms step=%.1fms in %d steps index=%.0fKB",
+      "perf: runtime=%s size=%d mean=%.2fus worst=%.2fus %s (%s) retained=%.2fKB retainedMixed=%.2fKB growth=%.3fKB worstGrowth=%.3fKB build=%.1fms step=%.1fms in %d steps index=%.0fKB lookup=%.1fms lookupStep=%.1fms lookupAndList=%.0fKB",
       IS_JIT and "luajit" or "lua51",
       index.size,
       mean,
@@ -303,7 +356,10 @@ return function()
       ms,
       stepMs,
       ns.Index.lastBuildSteps,
-      indexKB
+      indexKB,
+      lookupMs,
+      lookupStep,
+      cannotKB
     )
   )
   Assert.equal(index.size, 2000)
@@ -323,6 +379,9 @@ return function()
   within(ms, BUILD_MS, "index build ms")
   within(stepMs, STEP_MS, "sliced build longest step ms")
   within(indexKB, INDEX_KB, "idle index KB")
+  within(lookupMs, LOOKUP_MS, "lookup build ms")
+  within(lookupStep, STEP_MS, "lookup build longest step ms")
+  within(cannotKB, CANNOT_KB, "lookup plus saved list KB")
   Assert.equal(#breaches, 0, "over budget: " .. table.concat(breaches, "; "))
   Wow.reset()
 end

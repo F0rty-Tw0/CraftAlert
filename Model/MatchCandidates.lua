@@ -20,7 +20,8 @@ MatchCandidates.count = 0
 
 local candidates = {}
 local count = 0
-local groupFirst, groupCount = {}, 0
+-- groupCount: nil when the candidates have changed since GroupCount.
+local groupFirst, groupCount = {}, nil
 local stampOf, groupStamp, profStamp, profCount, profRank = {}, {}, {}, {}, {}
 local stamp = 0
 local entryCount, whyCount = 0, 0
@@ -34,7 +35,7 @@ function MatchCandidates.Reset(professionOrder)
     profRank[key] = i
   end
   candidates, groupFirst = {}, {}
-  count, groupCount = 0, 0
+  count, groupCount = 0, nil
   MatchCandidates.count = 0
   for k = 1, lastEntryCount do
     result.entries[k] = nil
@@ -66,54 +67,56 @@ function MatchCandidates.FromList(list)
   for k = 1, #list do
     addUnique(list[k], current)
   end
-  MatchCandidates.count = count
+  MatchCandidates.count, groupCount = count, nil
 end
 
--- The entries of records[1..n] (phrase records), each once.
-function MatchCandidates.FromRecords(records, n)
-  local current = nextStamp()
-  count = 0
-  for r = 1, n do
-    local entries = records[r].entries
-    for k = 1, #entries do
-      addUnique(entries[k], current)
-    end
+-- Whether a recipe's name (key: its group), or one of a phrase record's recipes, has the rank
+-- (index.ranksOf, Aliases).
+local function hasRank(ranksOf, key, rank)
+  local ranks = ranksOf[key]
+  return ranks ~= nil and ranks[rank] == true
+end
+MatchCandidates.HasRank = hasRank
+
+-- Whether an entry stays under the rank word of its hit and the slot word after it (false: none).
+-- R4 (slot-words spec): under a slot word, a group without a word set (an enchant, an itemless
+-- recipe, an item nobody wears) stays; any other stays when its item has the word, so worn
+-- profession gear (an empty set, WordGroups) goes.
+local function entryKept(index, entry, slot, rank)
+  if rank and not hasRank(index.ranksOf, entry.group, rank) then
+    return false
   end
-  MatchCandidates.count = count
+  local words = slot and index.groupWords[entry.group]
+  return not words or words[slot] == true
 end
 
--- R4 (slot-words spec): whether an entry stays under a slot word. A group without a word set
--- (an enchant, an itemless recipe, an item nobody wears) stays; any other stays when its item
--- has the word, so worn profession gear (an empty set, WordGroups) goes.
-local function entryKept(entry, slot, groupWords)
-  local words = groupWords[entry.group]
-  return words == nil or words[slot] == true
-end
-
--- Whether any entry of a phrase record stays under the slot word.
-function MatchCandidates.AnyKept(record, slot, groupWords)
+-- Whether any entry of a phrase record stays under the slot word and the rank.
+function MatchCandidates.AnyKept(index, record, slot, rank)
   local entries = record.entries
   for k = 1, #entries do
-    if entryKept(entries[k], slot, groupWords) then
+    if entryKept(index, entries[k], slot, rank) then
       return true
     end
   end
   return false
 end
 
--- FromRecords, but a record r with slotTokens[r] set adds only the entries that stay under it.
-function MatchCandidates.FromRecordsFiltered(records, n, slotTokens, groupWords)
+-- The entries of records[1..n] (phrase records) that stay under slots[r] and ranks[r], each once.
+function MatchCandidates.FromRecords(index, records, n, slots, ranks)
   local current = nextStamp()
   count = 0
   for r = 1, n do
-    local entries, slot = records[r].entries, slotTokens[r]
+    local entries, slot, rank = records[r].entries, slots[r], ranks[r]
     for k = 1, #entries do
-      if not slot or entryKept(entries[k], slot, groupWords) then
-        addUnique(entries[k], current)
+      local entry = entries[k] -- addUnique, inline: a few short names stand for a hundred entries
+      if stampOf[entry] ~= current and (not (slot or rank) or entryKept(index, entry, slot, rank)) then
+        stampOf[entry] = current
+        count = count + 1
+        candidates[count] = entry
       end
     end
   end
-  MatchCandidates.count = count
+  MatchCandidates.count, groupCount = count, nil
 end
 
 -- The entries of lists[1..n], each once (§6.3 step 4.4: slot words of different slots).
@@ -123,23 +126,34 @@ function MatchCandidates.FromLists(lists, n)
   for l = 1, n do
     local list = lists[l]
     for k = 1, #list do
-      addUnique(list[k], current)
+      local entry = list[k] -- addUnique, inline: a line of five pieces walks a few hundred
+      if stampOf[entry] ~= current then
+        stampOf[entry] = current
+        count = count + 1
+        candidates[count] = entry
+      end
     end
   end
-  MatchCandidates.count = count
+  MatchCandidates.count, groupCount = count, nil
 end
 
--- The entries of the best enchant: a statSlotIndex list is sorted best first.
-function MatchCandidates.FromBest(list)
-  local group = list[1].group
+-- The entries of the best enchant: a statSlotIndex list is sorted best first. rank: the best one
+-- of that rank. → whether there is one.
+function MatchCandidates.FromBest(list, rank, ranksOf)
+  local group = nil
   count = 0
   for k = 1, #list do
-    if list[k].group == group then
+    local entry = list[k]
+    if group == nil and (not rank or hasRank(ranksOf, entry.group, rank)) then
+      group = entry.group
+    end
+    if entry.group == group then
       count = count + 1
-      candidates[count] = list[k]
+      candidates[count] = entry
     end
   end
-  MatchCandidates.count = count
+  MatchCandidates.count, groupCount = count, nil
+  return count > 0
 end
 
 -- Keeps the candidates whose group has word (groupWords: WordGroups); the same as
@@ -159,7 +173,7 @@ function MatchCandidates.KeepWord(groupWords, word, soft)
     return false
   end
   count = kept
-  MatchCandidates.count = count
+  MatchCandidates.count, groupCount = kept, nil
   return true
 end
 
@@ -178,7 +192,29 @@ function MatchCandidates.KeepProf(prof, soft)
     return false
   end
   count = kept
-  MatchCandidates.count = count
+  MatchCandidates.count, groupCount = kept, nil
+  return true
+end
+
+-- Keeps the candidates whose item is of the armor type and one of pieces[1..n]. When none is, keep
+-- every candidate (nothing was moved) → false.
+function MatchCandidates.KeepPieces(groupWords, armorType, pieces, n)
+  local kept = 0
+  for k = 1, count do
+    local words, isPiece = groupWords[candidates[k].group], false
+    for p = 1, words and words[armorType] and n or 0 do
+      isPiece = isPiece or words[pieces[p]] == true
+    end
+    if isPiece then
+      kept = kept + 1
+      candidates[kept] = candidates[k]
+    end
+  end
+  if kept == 0 then
+    return false
+  end
+  count = kept
+  MatchCandidates.count, groupCount = kept, nil
   return true
 end
 
@@ -193,20 +229,27 @@ function MatchCandidates.FromListMarked(list, groupWords, marks, mark)
     end
   end
   count = kept
-  MatchCandidates.count = kept
+  MatchCandidates.count, groupCount = kept, nil
 end
 
 -- → the number of distinct recipes among the candidates.
 function MatchCandidates.GroupCount()
+  if groupCount then
+    return groupCount
+  end
   local current = nextStamp()
   local groups = 0
+  local entries, stamps, last = candidates, groupStamp, nil -- locals: a short name can stand for dozens of recipes
   for k = 1, count do
-    local entry = candidates[k]
+    local entry = entries[k]
     local group = entry.group
-    if groupStamp[group] ~= current then
-      groupStamp[group] = current
-      groups = groups + 1
-      groupFirst[groups] = entry
+    if group ~= last then -- the entries of one recipe mostly stand together
+      last = group
+      if stamps[group] ~= current then
+        stamps[group] = current
+        groups = groups + 1
+        groupFirst[groups] = entry
+      end
     end
   end
   groupCount = groups
@@ -247,40 +290,14 @@ function MatchCandidates.Profession(intentToken, prof, token)
   pushWhy(token)
 end
 
--- Step 4.4 tie-break over firstOfGroup[1..n] (one entry per distinct recipe): the profession
--- with the most distinct recipes, then rank (ProfessionList order). → key or nil.
-local function bestProfession(firstOfGroup, n, rank)
-  local current = nextStamp()
-  for g = 1, n do
-    local prof = firstOfGroup[g].prof
-    if prof ~= nil then
-      if profStamp[prof] ~= current then
-        profStamp[prof], profCount[prof] = current, 0
-      end
-      profCount[prof] = profCount[prof] + 1
-    end
-  end
+-- Step 4.4 tie-break over recipes already counted per profession: of profs[1..n], the one with the
+-- most (counts[prof]), then rank (ProfessionList order; nil: the index's). → key or nil.
+function MatchCandidates.BestCounted(profs, n, counts, rank)
   local best, bestCount, bestRank = nil, 0, HUGE
-  for g = 1, n do
-    local prof = firstOfGroup[g].prof
-    if prof ~= nil then
-      local seen, order = profCount[prof], rank[prof] or HUGE
-      if seen > bestCount or (seen == bestCount and order < bestRank) then
-        best, bestCount, bestRank = prof, seen, order
-      end
-    end
-  end
-  return best
-end
-MatchCandidates.BestProfession = bestProfession
-
--- The same tie-break over recipes already counted per profession: of profs[1..n], the one
--- with the most (counts[prof]), then rank. → key or nil.
-function MatchCandidates.BestCounted(profs, n, counts)
-  local best, bestCount, bestRank = nil, 0, HUGE
+  rank = rank or profRank
   for k = 1, n do
     local prof = profs[k]
-    local seen, order = counts[prof], profRank[prof] or HUGE
+    local seen, order = counts[prof], rank[prof] or HUGE
     if seen > bestCount or (seen == bestCount and order < bestRank) then
       best, bestCount, bestRank = prof, seen, order
     end
@@ -288,10 +305,30 @@ function MatchCandidates.BestCounted(profs, n, counts)
   return best
 end
 
+-- The same tie-break over firstOfGroup[1..n] (one entry per distinct recipe).
+local countedProfs = {}
+local function bestProfession(firstOfGroup, n, rank)
+  local current, profs = nextStamp(), 0
+  local counts = profCount
+  for g = 1, n do
+    local prof = firstOfGroup[g].prof
+    if prof ~= nil then
+      if profStamp[prof] ~= current then
+        profStamp[prof], counts[prof], profs = current, 0, profs + 1
+        countedProfs[profs] = prof
+      end
+      counts[prof] = counts[prof] + 1
+    end
+  end
+  return MatchCandidates.BestCounted(countedProfs, profs, profCount, rank)
+end
+MatchCandidates.BestProfession = bestProfession
+
 -- One recipe → item match; several → profession match (§6.3 step 4.4). Why: the intent
--- token, then list1[1..n1], then list2[1..n2]. → false when no candidate has a profession.
-function MatchCandidates.Decide(intentToken, list1, n1, list2, n2)
-  if MatchCandidates.GroupCount() == 1 then
+-- token, then list1[1..n1], then list2[1..n2]. noItem: a profession match for one recipe too.
+-- → false when no candidate has a profession.
+function MatchCandidates.Decide(intentToken, list1, n1, list2, n2, noItem)
+  if MatchCandidates.GroupCount() == 1 and not noItem then
     MatchCandidates.Item(intentToken)
   else
     local prof = bestProfession(groupFirst, groupCount, profRank)
@@ -312,6 +349,25 @@ function MatchCandidates.Decide(intentToken, list1, n1, list2, n2)
   MatchCandidates.WhyList(list1, n1)
   MatchCandidates.WhyList(list2, n2)
   return true
+end
+
+-- Turns the item match just made into a match for its profession: a rank word in the line rules
+-- the item out, or the customer wants more than it (WordGroups' pieces). → false when the item has no
+-- profession.
+function MatchCandidates.Unclaim()
+  local entries, prof, kept = result.entries, result.prof, 0
+  result.kind, result.group = "profession", nil
+  for k = 1, entryCount do
+    if entries[k].prof == prof then
+      kept = kept + 1
+      entries[kept] = entries[k]
+    end
+  end
+  for k = kept + 1, entryCount do
+    entries[k] = nil
+  end
+  entryCount = kept
+  return prof ~= nil
 end
 
 -- Profession match on every candidate, all of prof, when the caller counted several recipes

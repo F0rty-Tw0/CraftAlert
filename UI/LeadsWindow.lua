@@ -176,13 +176,13 @@ local function create()
   return { frame = frame, view = view, mode = "list" }
 end
 
--- `fn()` runs first in every Toggle; returning true means it handled the toggle. nil clears it.
+-- `fn()` runs first in every Toggle that finds the own window closed; returning true means it handled
+-- the toggle. nil clears it.
 function LeadsWindow.SetRouter(fn)
   router = fn
 end
 
--- `fn()` runs first in every ToggleSettings (/ca config), after the instance check; true = handled.
--- nil clears it.
+-- The same for ToggleSettings (/ca config), unless the own window shows the settings.
 function LeadsWindow.SetSettingsRouter(fn)
   settingsRouter = fn
 end
@@ -204,20 +204,32 @@ local function openOnList()
   LeadsWindow.Refresh()
 end
 
+-- The own window can be open from a moment the router refused (WhisperMessenger in combat). It
+-- closes before the router is asked, or once the router shows the same thing elsewhere: never both.
+local function isShown()
+  return window ~= nil and window.frame:IsShown()
+end
+
+local function hideOwn()
+  if window ~= nil then
+    window.frame:Hide()
+  end
+end
+
 -- Opens the window on the list, or closes it in either mode. X and Esc only hide: a window closed
 -- in Settings comes back on the list here. Silent no-op in an instance.
 function LeadsWindow.Toggle()
   if FlavorCompat.InInstance() then
     return
   end
+  if isShown() then
+    hideOwn()
+    return
+  end
   if router and router() then
     return
   end
   window = window or create()
-  if window.frame:IsShown() then
-    window.frame:Hide()
-    return
-  end
   openOnList()
 end
 
@@ -229,6 +241,7 @@ function LeadsWindow.Open()
     return
   end
   if openRouter and openRouter() then
+    hideOwn()
     return
   end
   window = window or create()
@@ -237,26 +250,26 @@ end
 
 -- /ca config: opens the window on the settings pane (from the list too), or closes it when the
 -- pane shows. Reopened, the pane shows the page last shown, read again from the db. Silent no-op
--- in an instance. The settings router (WhisperMessenger's panel) goes first, as in Toggle.
+-- in an instance. The settings router (WhisperMessenger's panel) goes before opening, as in Toggle.
 function LeadsWindow.ToggleSettings()
   if FlavorCompat.InInstance() then
     return
   end
+  if isShown() and window.mode == "settings" then
+    hideOwn()
+    return
+  end
   if settingsRouter and settingsRouter() then
+    hideOwn()
     return
   end
   window = window or create()
-  local frame = window.frame
-  if frame:IsShown() and window.mode == "settings" then
-    frame:Hide()
-    return
-  end
   if window.mode == "list" then
     enterSettings()
   else
     SettingsPane.Show()
   end
-  frame:Show()
+  window.frame:Show()
   LeadsWindow.Refresh()
 end
 

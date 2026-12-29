@@ -34,7 +34,7 @@ With WhisperMessenger installed, the leads move into its Craft Alert tab:
 
 ## What it does
 
-- Listens in Trade, in Services where the game has it, and to yells near you (General, LookingForGroup, Guild and Communities can be turned on) for requests such as "LF plate belt", "WTB [item link]" or "LF enchanter".
+- Listens in Trade, in General, in Services where the game has it, and to what players near you yell or say (LookingForGroup, Guild and Communities can be turned on) for requests such as "LF plate belt", "WTB [item link]" or "LF enchanter".
 - Shows a toast beside its launcher ring with what the customer wants and which of your characters can craft it. Left-click greets, shift-click lets you edit the greeting first, ctrl-click opens an empty whisper, right-click dismisses.
 - Opens the greeting in the chat box for you to send instead when you are AFK, greet more than six times a minute, greet the same lead twice, or click a lead that just appeared.
 - Keeps every open request in a leads window: the list on the left, the selected request in full on the right, with Greet, Whisper and Dismiss buttons.
@@ -55,6 +55,7 @@ With WhisperMessenger installed, the leads move into its Craft Alert tab:
 - `/ca` (or `/craftalert`) shows or hides the leads window.
 - `/ca config` opens the settings. The gear on the leads window's title bar opens them too.
 - `/ca test <a trade line>` runs the line through Craft Alert as if someone had said it in Trade, prints what matched and why, and makes a test lead you can click. Test greetings send nothing. Add `as <class>` to set the test customer's class (`/ca test as warrior LF belt`), or use `/ca test reply` to fake the customer's reply.
+- `/ca silenced` (WoW: Forever only) lists the last 20 requests of the last day that Craft Alert stayed silent about because none of your enabled characters can make them. The line at the top of the leads window counts them for today; hover over it to read the newest ten.
 - `/ca perf` times the chat scan and reports every minute until you run it again.
 
 Key bindings for greeting the latest lead, dismissing it, and showing or hiding the leads window are under Craft Alert in the game's Key Bindings.

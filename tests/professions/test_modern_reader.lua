@@ -2,10 +2,11 @@ local Assert = require("tests.helpers.assert")
 local Wow = require("tests.helpers.wow")
 local Fresh = require("tests.helpers.fresh")
 local Fixture = require("tests.helpers.matcher_fixture")
+local CatalogFixture = require("tests.helpers.catalog_fixture")
 local ProfessionsRetail = require("tests.helpers.professions_retail")
 
 local BS, ENCH, COOKING = 164, 333, 185
-local CHAR = "Me-Realm"
+local CHAR = "Me-Realm" -- setup changes it to "Me" on Forever, whose keys carry no realm
 
 -- What the reader handed QualityReach.Queue since the last setup.
 local queued = {}
@@ -32,9 +33,11 @@ local function setup(flavor)
     base = BS,
   })
   ns.PlayerName.Init()
+  CHAR = ns.PlayerName.Own()
   local ProfessionList = Fresh.require("Professions.ProfessionList")
   Fresh.require("Professions.BindLookup")
   Fresh.require("Professions.RecipeStore")
+  CatalogFixture.load(ns)
   Fresh.require("Professions.ReadJob")
   queued = {}
   Fresh.require("Professions.QualityReach").Queue = function(recipeIDs)

@@ -181,7 +181,8 @@ end
 local function testRows11To12()
   local ns = fullIndex()
   check(ns, "row 11", "LF head crafter", U, "profession:" .. BS, 1, "lf+head")
-  check(ns, "row 12", "LF belt and boots", W, "stop:nomatch", 1)
+  -- User ruling 2026-12-27: two pieces of the sender's armor type (no match before).
+  check(ns, "row 12", "LF belt and boots", W, "profession:" .. BS, 1, "lf+belt+boots+plate (warrior)")
 end
 
 -- Row 13: every unknown-class case leaves "LF belt" as today.
@@ -284,10 +285,12 @@ local function testEnchantingLines()
   check(ns, "enchanting set", "LF ench or bs green iron belt", W, "item:602", 0)
 end
 
--- Review Focus 2: inference never removes a word that counts today (§4 rule 5).
+-- Review Focus 2: inference never removes a word that counts today (§4 rule 5), but an everyday slot word with no
+-- cue word next to it is left out beside one armor piece (user ruling 2026-12-28; silent until then).
 local function testPartneredWordsStay()
   local ns = fullIndex()
-  check(ns, "RF2", "LF belt and head", W, "stop:nomatch", 1)
+  check(ns, "RF2", "LF belt and head", W, "item:501", 1, "lf+belt+plate (warrior)")
+  check(ns, "RF2", "LF belt and head crafter", W, "profession:" .. BS, 1, "lf+belt+head+plate (warrior)")
   ns = fullIndex({ greenIron = true })
   check(ns, "RF2", "LF green iron for head", W, outcome(ns, "LF green iron for head"), 0)
 end
@@ -295,7 +298,7 @@ end
 -- Review Focus 3 and 5: seven buffer slots leave nothing stale; extra slang onto a slot word.
 local function testSevenWordsAndExtraSlang()
   local ns = fullIndex()
-  check(ns, "RF3", "LF belt waist helm helmet pants legs crafter", W, "stop:nomatch", 1)
+  check(ns, "RF3", "LF belt waist helm helmet pants legs crafter", W, "profession:" .. BS, 1)
   check(ns, "RF3", "LF belt", M, "item:601", 1, "lf+belt+cloth (mage)")
   ns = fullIndex({ extraSlang = { britches = "legs" } })
   check(ns, "RF5", "LF britches", W, "item:502", 1)

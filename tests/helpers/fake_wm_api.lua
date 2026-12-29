@@ -8,6 +8,14 @@
 --   wm.connects                            names Connect was called with, in order (only with opts.connect)
 --   wm.handleCalls                         { name, args... } per call made through a handle (GetLook etc. included);
 --                                            wm.handleCallsTo(name) filters it. Forwarded calls also land in wm.calls
+--   wm.untick(name)                        the player unticks that addon on WM's Addons page (only with opts.connect;
+--                                            the addon's key is its name): its open panel closes, its preview and notes
+--                                            are wiped without a callback, and every call through its handle does
+--                                            nothing and answers false (0 from GetUnreadCount), as WM's Connect.lua and
+--                                            IntegrationAccess.lua do. The refused call lands in wm.handleCalls only
+--   wm.tick(name)                          ticks it again: calls work, WM reads the badge, the notes stay gone
+--                                            Both end with the panel's onAccessChanged(allowed), as the newest WM does;
+--                                            opts.silentTick models a WM without that callback
 --   wm.calls                               every call in order, { name, args... } (RegisterPanel included)
 --   wm.callsTo(name)                       those entries
 --   wm.refuse[name] = true                 that function records the call, changes nothing, returns false
@@ -163,8 +171,10 @@ function FakeWm.install(opts)
   end)
   define("RegisterPanel", function(key, panel)
     -- WM's isOptionalFunction (Core/PublicApi/Panels.lua): anything but nil or a function is refused.
-    if panel.onUnreadChanged ~= nil and type(panel.onUnreadChanged) ~= "function" then
-      return false
+    for _, field in ipairs({ "onUnreadChanged", "onAccessChanged" }) do
+      if panel[field] ~= nil and type(panel[field]) ~= "function" then
+        return false
+      end
     end
     wm.registered[#wm.registered + 1] = { key, panel }
     -- WM keeps a copy read once (copyPanel): fields the caller sets after registering never reach it.
@@ -176,6 +186,7 @@ function FakeWm.install(opts)
       badge = panel.badge,
       onMarkAllRead = panel.onMarkAllRead,
       onUnreadChanged = panel.onUnreadChanged,
+      onAccessChanged = not opts.silentTick and panel.onAccessChanged or nil,
     }
     return true
   end)
@@ -262,6 +273,29 @@ function FakeWm.install(opts)
     wm.connects = {}
     wm.handleCalls = {}
     local handles = {}
+    local unticked = {}
+    local function tellAccess(name, allowed)
+      local callback = wm.panels[name] and wm.panels[name].onAccessChanged
+      if callback then
+        callback(allowed)
+      end
+    end
+    function wm.untick(name)
+      unticked[name] = true
+      if wm.shown[name] then
+        wm.hidePanel(name)
+      end
+      wm.preview[name], wm.info[name], wm.tips[name] = nil, nil, nil
+      tellAccess(name, false)
+    end
+    function wm.tick(name)
+      unticked[name] = nil
+      local badge = wm.panels[name] and wm.panels[name].badge
+      if badge then
+        badge()
+      end
+      tellAccess(name, true)
+    end
     function wm.handleCallsTo(name)
       local found = {}
       for _, call in ipairs(wm.handleCalls) do
@@ -280,6 +314,9 @@ function FakeWm.install(opts)
           if type(value) == "function" and key ~= "Connect" then
             handle[key] = function(...)
               wm.handleCalls[#wm.handleCalls + 1] = { key, ... }
+              if unticked[name] then
+                return key == "GetUnreadCount" and 0 or false
+              end
               return api[key](...)
             end
           end

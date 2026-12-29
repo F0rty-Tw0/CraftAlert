@@ -144,7 +144,55 @@ local function testNamedSomething()
   check(ns, "that", "LF crafters that can", W, "stop:nomatch", 0)
   check(ns, "2 as to", "LF crafter 2 make", W, "stop:nomatch", 0)
   check(ns, "4 as for", "LF crafter 4 my alt", W, "stop:nomatch", 0)
+  -- A word that is no small talk names something, also when no recipe here has it.
+  check(ns, "unknown want", "LF Crafter torch of light", P, "stop:nomatch", 0)
+  check(ns, "unknown want after a break", "LF crafter: torch of light", P, "stop:nomatch", 0)
+  check(ns, "a price", "LF crafter 5g tip", W, "profession:" .. BS, 1)
+  check(ns, "own mats", "LF crafter have mats", W, "profession:" .. BS, 1)
+  check(ns, "another request word", "LF crafter anyone?", W, "profession:" .. BS, 1)
   check(ns, "pst is no naming word", "LF crafter pst", W, "profession:" .. BS, 1)
+  -- What follows these may name the want, also after a break.
+  for _, talk in ipairs({ "lmk", "how much", "let me know" }) do
+    check(ns, talk, "LF crafter " .. talk .. " for torch of light", W, "stop:nomatch", 0)
+    check(ns, talk .. " after a break", "LF crafter, " .. talk .. " if you can make torch of light", W, "stop:nomatch", 0)
+  end
+  -- An offer may say what it is for.
+  for _, offer in ipairs({ "offer", "offers", "offering" }) do
+    check(ns, offer, "LF crafter " .. offer .. " 5g for torch of light", W, "stop:nomatch", 0)
+    check(ns, offer .. " after a break", "LF crafter, " .. offer .. " 5g for torch of light", W, "stop:nomatch", 0)
+    check(ns, offer .. ", no naming word", "LF crafter " .. offer .. " torch of light", W, "stop:nomatch", 0)
+    check(ns, offer .. " and no want", "LF crafter " .. offer .. " 5g pst", W, "profession:" .. BS, 1)
+    check(ns, offer .. " alone", "LF crafter, " .. offer, W, "profession:" .. BS, 1)
+    check(ns, offer .. ", everyday words", "LF crafter " .. offer .. " 5g, back in 5", W, "profession:" .. BS, 1)
+    check(ns, offer .. ", everyday word", "LF crafter " .. offer .. " 5g, hand over", W, "profession:" .. BS, 1)
+  end
+  -- What the customer pays, and whom, is no want.
+  for _, pay in ipairs({
+    "good tip",
+    "nice tip pst",
+    "big tip",
+    "gold",
+    "mats and tip",
+    "10g and mats",
+    "10g for your time",
+    "to pay 10g",
+    "good tip, back in 5",
+    "good tip back in 5",
+    "big tip, hand over mats",
+  }) do
+    check(ns, "pay", "LF crafter offer " .. pay, W, "profession:" .. BS, 1)
+  end
+  for _, want in ipairs({
+    "5g for your torch of light",
+    "good torch of light",
+    "big tip for flask",
+    "10g to make flask",
+    "to pay 10g for flask",
+    "good tip, flask",
+    "10g for",
+  }) do
+    check(ns, "pay and a want", "LF crafter offer " .. want, W, "stop:nomatch", 0)
+  end
   check(ns, "break before for", "LF crafter, for a friend", W, "profession:" .. BS, 1)
   check(ns, "uncounted slot word", "LF crafter pls, legs", W, "stop:nomatch", 0)
   check(ns, "uncounted slot word", "LF crafter, feet", W, "stop:nomatch", 0)

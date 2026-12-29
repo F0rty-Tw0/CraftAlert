@@ -17,14 +17,16 @@ local Localization = ns.Localization or require("CraftAlert.Core.Localization")
 local GreetAction = {}
 
 local find = string.find
+local ipairs = ipairs
 local pcall = pcall
+local remove = table.remove
 local type = type
 
 local NOTICE_PREFIX = "robots.txt"
 local NOTICE = "Q:CraftAlert"
 
--- Who the whisper goes to. Forever names are region-unique, so its whispers carry no realm
--- (spec §10); elsewhere the stored Name-Realm key is the target.
+-- Who the whisper goes to: the stored key. Forever names are region-unique, so its whispers carry
+-- no realm (spec §10), whatever the key says.
 local function targetOf(lead)
   if FlavorCompat.isForever then
     return PlayerName.NameOf(lead.customer)
@@ -43,6 +45,41 @@ local function defaultOpener(target, text)
 end
 
 local opener = defaultOpener
+
+-- The game reports every whisper of the player's back with the target's name only, and a customer
+-- may have several leads: these say which one it was for. A greeting is reported at once or never
+-- (offline, lockdown), so its entry is short-lived; a box waits for the player to press Enter.
+local SENT_SECONDS = 5
+local OPENED_SECONDS = 60
+local sent = {} -- { customer, id, expires } of each greeting on its way, oldest first
+local opened = {} -- customer -> { id, expires } of the last box opened for them
+
+local function now()
+  return _G["GetTime"]()
+end
+
+local function openFor(lead, target, text)
+  opened[lead.customer] = { id = lead.id, expires = now() + OPENED_SECONDS }
+  opener(target, text)
+end
+
+-- The player whispered `customer` (Model/WhisperTracker.lua): → the id of the lead that whisper
+-- was for, once per whisper, our own greetings first; nil when it did not start from a lead, or the
+-- box's lead has left the list since.
+function GreetAction.TakeWhispered(customer)
+  local current = now()
+  while sent[1] and sent[1].expires < current do
+    remove(sent, 1)
+  end
+  for i, entry in ipairs(sent) do
+    if entry.customer == customer then
+      return remove(sent, i).id
+    end
+  end
+  local entry = opened[customer]
+  opened[customer] = nil
+  return entry and entry.expires >= current and Leads.IsActive(entry.id) and entry.id or nil
+end
 
 -- A test lead (`/ca test`) never reaches a send API: the send it would make prints in chat
 -- instead. → whether it did.
@@ -83,18 +120,19 @@ function GreetAction.Greet(lead, shownAt)
   local target = targetOf(lead)
   if not find(greeting, "%S") then
     if not dryRun(lead, "Test, would open an empty whisper to %s", target) then
-      opener(target)
+      openFor(lead, target)
     end
     return
   end
   if not Leads.IsActive(lead.id) or not SendGuard.Check(lead, shownAt) then
     if not dryRun(lead, "Test, would open a whisper to %s with: %s", target, greeting) then
-      opener(target, greeting)
+      openFor(lead, target, greeting)
     end
     return
   end
   sendNotice(lead, target)
   if not dryRun(lead, "Test, would whisper %s: %s", target, greeting) then
+    sent[#sent + 1] = { customer = lead.customer, id = lead.id, expires = now() + SENT_SECONDS }
     FlavorCompat.SendChatMessage(greeting, "WHISPER", nil, target)
   end
   SendGuard.RecordSend()
@@ -105,7 +143,7 @@ end
 function GreetAction.Prefill(lead)
   local target, greeting = targetOf(lead), GreetAction.GreetingFor(lead)
   if not dryRun(lead, "Test, would open a whisper to %s with: %s", target, greeting) then
-    opener(target, greeting)
+    openFor(lead, target, greeting)
   end
 end
 
@@ -113,7 +151,7 @@ end
 function GreetAction.Empty(lead)
   local target = targetOf(lead)
   if not dryRun(lead, "Test, would open an empty whisper to %s", target) then
-    opener(target)
+    openFor(lead, target)
   end
 end
 

@@ -15,8 +15,8 @@ local SOUND_KITS = { 8959, 3081, 5274, 12867, 8960 }
 local LEARN_BY_EVENT = 2 -- NEW_RECIPE_LEARNED (Retail, Forever: recipe ID)
 local LEARN_BY_SYSTEM_MESSAGE = 1 -- CHAT_MSG_SYSTEM matched against ERR_LEARN_RECIPE_S (Classic)
 
-local function channels(trade, services, general, lfg, guild, communities, yell)
-  return { trade = trade, services = services, general = general, lfg = lfg, guild = guild, communities = communities, yell = yell }
+local function channels(trade, services, general, lfg, guild, communities, yell, say)
+  return { trade = trade, services = services, general = general, lfg = lfg, guild = guild, communities = communities, yell = yell, say = say }
 end
 
 local function classicFlavor(craftFrame)
@@ -24,7 +24,7 @@ local function classicFlavor(craftFrame)
     learnSignal = LEARN_BY_SYSTEM_MESSAGE,
     learnPatternGlobal = "ERR_LEARN_RECIPE_S",
     linkInLearnText = false,
-    channels = channels(true, false, true, false, true, false, true),
+    channels = channels(true, false, true, false, true, false, true, true),
     soundKits = SOUND_KITS,
     craftFrame = craftFrame,
   }
@@ -37,7 +37,7 @@ Constants.flavors = {
     learnSignal = LEARN_BY_EVENT,
     learnPatternGlobal = nil,
     linkInLearnText = false,
-    channels = channels(true, true, true, true, true, true, true),
+    channels = channels(true, true, true, true, true, true, true, true),
     soundKits = SOUND_KITS,
     craftFrame = false,
   },
@@ -45,7 +45,7 @@ Constants.flavors = {
     learnSignal = LEARN_BY_EVENT,
     learnPatternGlobal = nil,
     linkInLearnText = false,
-    channels = channels(true, true, true, false, true, true, true),
+    channels = channels(true, true, true, false, true, true, true, true),
     soundKits = SOUND_KITS,
     craftFrame = false,
   },
@@ -79,11 +79,49 @@ Constants.aliasStopWords = {
   "major",
 }
 
+-- Enchants named by one everyday word ("Enchant Gloves - Fishing"): on Forever that word alone is
+-- chat ("anyone fishing in STV?"), so as an alias it needs a second word, as kind c does (§6.2
+-- item 1; user complaint 2026-12-27, "LF striking +9"). "weapon": an enchant for weapons, whose
+-- second word can be any weapon ("striking on dagger").
+Constants.everydayEnchants = {
+  fishing = true,
+  herbalism = true,
+  skinning = true,
+  mining = true,
+  speed = true,
+  stats = true,
+  resistance = true,
+  recovery = true,
+  insight = "weapon",
+  impact = "weapon",
+  striking = "weapon",
+  absorption = true,
+  deflection = true,
+  revelation = "weapon",
+  stealth = true,
+  subtlety = true,
+  fortitude = true,
+}
+
+-- Rank words of recipe names -> the rank. One that goes with a hit must be in the recipe's name
+-- (PhraseMatch.RankNear), and none is an alias by itself.
+Constants.rankWords = {
+  minor = "minor",
+  inferior = "inferior",
+  lesser = "lesser",
+  greater = "greater",
+  superior = "superior",
+  major = "major",
+  mighty = "mighty",
+  advanced = "advanced",
+  advance = "advanced",
+}
+
 -- §6.4: slot words that count only next to another slot/type word, a phrase or a crafting cue
--- word: body parts, "ring" ("ring me when ready", "ring of blood"; user ruling 2026-10-20)
+-- word: body parts, "ring" and "rings" ("ring me when ready", "ring of blood"; user ruling 2026-10-20)
 -- and "back" ("be back in 5", "pay you back"; user ruling 2026-10-21). "hand", "band", "hood" and
 -- "vest" ("need a hand", "band together") join them (user ruling 2026-10-24).
-Constants.ambiguousWords = { "legs", "leg", "head", "hands", "feet", "ring", "back", "hand", "band", "hood", "vest" }
+Constants.ambiguousWords = { "legs", "leg", "head", "hands", "feet", "ring", "rings", "back", "hand", "band", "hood", "vest" }
 
 -- Words only a buyer writes: "/w me" beside one is no ad (Matcher), and one directly before an
 -- ambiguous armor slot word counts it when the sender's class is known (WordGroups; user ruling

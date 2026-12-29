@@ -52,6 +52,24 @@ local function testMalformedFallsBack()
   Assert.same(placed(FrameKit), { "TOP", "TOP", 0, -160 })
 end
 
+-- Without an OnDragStop (Esc closes the leads window mid-drag), the hide drops the frame where it is. A hide without a drag leaves the saved position alone.
+local function testDraggableHiddenMidDrag()
+  local FrameKit = load({})
+  local frame = rawget(_G, "CreateFrame")("Frame")
+  FrameKit.Draggable(frame, "window")
+  FrameKit.Place(frame, "window", FALLBACK)
+  local saved = rawget(_G, "CraftAlertDB").ui.window
+  frame:Hide()
+  Assert.same(saved, {}, "no drag, nothing saved")
+  frame:Show()
+  frame.scripts.OnDragStart(frame)
+  frame:ClearAllPoints()
+  frame:SetPoint("LEFT", rawget(_G, "UIParent"), "LEFT", 30, 40)
+  frame:Hide()
+  Assert.equal(frame.moving, false)
+  Assert.same(saved, { point = "LEFT", relativePoint = "LEFT", x = 30, y = 40 })
+end
+
 -- Art takes the atlas when the client knows it, else the fallback file, else hides the texture.
 local function testArt()
   local FrameKit = load({})
@@ -385,6 +403,7 @@ end
 return function()
   testSavedPosition()
   testMalformedFallsBack()
+  testDraggableHiddenMidDrag()
   testArt()
   testAtlasExists()
   testPaintPanel()

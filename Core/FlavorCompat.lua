@@ -31,6 +31,16 @@ local function tocVersion()
   return (select(4, getBuildInfo()))
 end
 
+-- The game build ("70450"), always a string; nil without the API. Read on each call.
+function FlavorCompat.GameBuild()
+  local getBuildInfo = _G["GetBuildInfo"]
+  if type(getBuildInfo) ~= "function" then
+    return nil
+  end
+  local build = select(2, getBuildInfo())
+  return build ~= nil and tostring(build) or nil
+end
+
 -- WOW_PROJECT_CAMELOT exists only on Forever and equals WOW_PROJECT_ID there (Phase 0);
 -- the TOC range is the fallback WhisperMessenger uses.
 local function detectForever(projectId)
@@ -95,6 +105,15 @@ end
 
 function FlavorCompat.GetSpellTexture(spellId)
   return callPreferred("C_Spell", "GetSpellTexture", spellId)
+end
+
+-- Asks the client to load the spell's texts; GetSpellDescription is nil until they are there.
+function FlavorCompat.RequestLoadSpellData(spellId)
+  return callPreferred("C_Spell", "RequestLoadSpellData", spellId)
+end
+
+function FlavorCompat.GetSpellDescription(spellId)
+  return callPreferred("C_Spell", "GetSpellDescription", spellId)
 end
 
 function FlavorCompat.SendChatMessage(message, chatType, language, target)

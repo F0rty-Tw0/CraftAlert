@@ -36,14 +36,17 @@ local function validDb(Defaults)
     source = "local",
     enabled = true,
     realms = { "Realm" },
-    professions = { [164] = { name = "Blacksmithing", primary = true, read = true } },
+    professions = { [164] = { name = "Blacksmithing", primary = true, read = true, unsure = true } },
+    learnt = { [9002] = true },
     recipes = { [9001] = { item = 190001, ranks = { 190001, 190002 }, name = "Belt", prof = 164, bind = 2, muted = true } },
   }
-  db.ledger["2026-10-17"] = { seen = 3, greeted = 2, replied = 1, filled = 0 }
+  db.ledger["2026-10-17"] = { seen = 3, greeted = 2, replied = 1, filled = 0, silenced = 4 }
+  db.silenced[1] = { at = 100, sender = "Cus-Realm", text = "LF crusader", test = true }
   db.recentGreeted["Cus-Realm"] = 100
   db.leads[1] = { id = 1, customer = "Cus-Realm", crafter = "Me-Realm", time = 100, message = "LF belt" }
   db.ui.toast = { point = "TOP", x = 10, y = -20 }
   db.ui.window = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 40, width = 640, height = 500 }
+  db.catalog = { [164] = { build = "70450", names = { [9001] = "Belt" }, texts = {} } }
   return db
 end
 
@@ -84,7 +87,9 @@ local function testBadTopLevelTypes()
     leads = true,
     ledger = 1,
     recentGreeted = false,
+    silenced = 4,
     ui = 7,
+    catalog = 5,
   })
   Assert.same(db, Defaults.Db())
   -- A missing schema counts as version 1.
@@ -122,10 +127,20 @@ local function testSettingsTypesAndRanges()
   Assert.equal(s.opacity, 0.3)
   Assert.equal(s.sound, defaults.sound)
   Assert.equal(s.flash, false)
-  -- A save from before Yell existed has no value for it and takes the default.
-  Assert.same(s.channels, { trade = true, services = true, general = true, lfg = false, guild = false, communities = false, yell = true })
-  local yellOff = Schema.Validate({ settings = { channels = { yell = false } } })
-  Assert.equal(yellOff.settings.channels.yell, false, "switched off stays off")
+  -- A save from before Yell and Say existed has no value for them and takes the default.
+  Assert.same(s.channels, { trade = true, services = true, general = true, lfg = false, guild = false, communities = false, yell = true, say = true })
+  local spokenOff = Schema.Validate({ settings = { channels = { yell = false, say = false } } })
+  Assert.equal(spokenOff.settings.channels.yell, false, "switched off stays off")
+  Assert.equal(spokenOff.settings.channels.say, false, "switched off stays off")
+  -- General was off by default, and older versions saved that as "off": switched on once.
+  local older = Schema.Validate({ settings = { channels = { general = false, trade = false } } })
+  Assert.equal(older.settings.channels.general, true, "General is switched on once")
+  Assert.equal(older.settings.channels.trade, false, "the other channels stay as they are")
+  older.settings.channels.general = false
+  Assert.equal(Schema.Validate(older).settings.channels.general, false, "switched off after that stays off")
+  local fresh = Defaults.Db()
+  fresh.settings.channels.general = false
+  Assert.equal(Schema.Validate(fresh).settings.channels.general, false, "a fresh install that switches it off")
   Assert.equal(s.templates.item, defaults.templates.item)
   Assert.equal(s.templates.profession, "mine")
   Assert.same(s.notes, { [164] = "hi" })
@@ -260,11 +275,34 @@ local function testProfessionNewestLine()
   Assert.equal(professions[185].newestLine, nil)
 end
 
+-- A row the list cannot show or age goes; the rest keeps its order.
+local function testSilencedRows()
+  local Schema = load()
+  local db = Schema.Validate({
+    silenced = {
+      { at = 10, sender = "A", text = "one", test = "yes", extra = 1 },
+      { sender = "A", text = "no time" },
+      { at = "11", sender = "A", text = "bad time" },
+      { at = 12, sender = "", text = "no name" },
+      { at = 13, sender = "A", text = 5 },
+      { at = 14, sender = "A", text = "" },
+      "junk",
+      { at = 15, sender = "B", text = "two", test = true },
+      { at = 16, sender = "B", text = "three", test = false },
+    },
+  })
+  Assert.same(db.silenced, {
+    { at = 10, sender = "A", text = "one" },
+    { at = 15, sender = "B", text = "two", test = true },
+    { at = 16, sender = "B", text = "three" },
+  })
+end
+
 local function testLedgerRecentIgnoredLeadsUi()
   local Schema = load()
   local db = Schema.Validate({
     ledger = {
-      ["2026-10-17"] = { seen = 3, greeted = "x", replied = -4, filled = 2, extra = 1 },
+      ["2026-10-17"] = { seen = 3, greeted = "x", replied = -4, filled = 2, silenced = -1, extra = 1 },
       ["yesterday"] = { seen = 1 },
       ["2026-10-16"] = "junk",
     },
@@ -279,7 +317,7 @@ local function testLedgerRecentIgnoredLeadsUi()
     },
     ui = { toast = { point = "TOP", x = 1, nested = {} }, window = 5, launcher = {}, other = {} },
   })
-  Assert.same(db.ledger, { ["2026-10-17"] = { seen = 3, greeted = 0, replied = 0, filled = 2 } })
+  Assert.same(db.ledger, { ["2026-10-17"] = { seen = 3, greeted = 0, replied = 0, filled = 2, silenced = 0 } })
   Assert.same(db.recentGreeted, { ["A-Realm"] = 100 })
   Assert.equal(db.ignored, nil, "the saved block list of an old save is dropped")
   Assert.equal(#db.leads, 2)
@@ -585,6 +623,40 @@ local function testRecipeLine()
   Assert.equal(bob.recipes[2].line, nil, "a string line is dropped")
 end
 
+-- The doubt marks (spec cannot-make §5.2): `unsure` on a profession, `learnt` on the character.
+local function testDoubtMarks()
+  local Schema = load()
+  local db = Schema.Validate({
+    characters = {
+      A = {
+        learnt = { [5] = true, [6] = "yes", [7] = false, name = true },
+        professions = { [333] = { name = "Enchanting", read = true, unsure = true }, [164] = { name = "Blacksmithing", read = true, unsure = "yes" } },
+      },
+      B = { learnt = {} },
+      C = { learnt = "junk" },
+      D = { learnt = { [7] = false } },
+    },
+  })
+  Assert.same(db.characters.A.learnt, { [5] = true })
+  Assert.equal(db.characters.A.professions[333].unsure, true)
+  Assert.equal(db.characters.A.professions[164].unsure, nil, "a non-boolean is cleared")
+  for _, key in ipairs({ "B", "C", "D" }) do
+    Assert.equal(db.characters[key].learnt, nil, key .. ": an empty map becomes nil")
+  end
+  -- A /reload right after a secret-ID learn: the saved table is checked again and still in doubt.
+  Assert.equal(Schema.Validate(deepCopy(db)).characters.A.professions[333].unsure, true)
+end
+
+local function testCatalog()
+  local Schema = load()
+  Assert.equal(Schema.Validate({}).catalog, nil, "absent until the first save")
+  local list = { build = "70450", names = { [1] = "Belt", [2] = 5 }, texts = {}, future = 1 }
+  local db = Schema.Validate({ catalog = { [164] = deepCopy(list), [333] = "junk" } })
+  Assert.same(db.catalog, { [164] = { build = "70450", names = { [1] = "Belt" }, texts = {} } })
+  Assert.equal(db.schema, 1, "a new key needs no new number")
+  Assert.equal(Schema.Validate({ schema = 2, catalog = { [164] = deepCopy(list) } }).catalog[164].future, 1)
+end
+
 local function testIdempotent()
   local Schema = load()
   local db = Schema.Validate({
@@ -607,6 +679,7 @@ return function()
   testCharacterClass()
   testLinkedRealms()
   testProfessionNewestLine()
+  testSilencedRows()
   testLedgerRecentIgnoredLeadsUi()
   testListWithHoles()
   testNewerSchemaKeepsNestedUiValues()
@@ -618,5 +691,7 @@ return function()
   testLeadTestFlag()
   testReachConcentrationAndLeadRank()
   testRecipeLine()
+  testDoubtMarks()
+  testCatalog()
   testIdempotent()
 end

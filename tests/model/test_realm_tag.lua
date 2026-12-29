@@ -184,6 +184,12 @@ return function()
   RealmTag = loadOn(nil)
   Assert.equal(RealmTag.InScope(db, "Far-Other"), true)
 
+  -- Forever: one group whatever the client reports, so the Crafters page shows what the index does.
+  RealmTag = load("forever", {})
+  db = { characters = { ["First Last"] = {}, ["Alt Name-Other"] = {} } }
+  Assert.equal(RealmTag.InScope(db, "Alt Name-Other"), true)
+  Assert.equal(RealmTag.Connected(db, "First Last", "Alt Name-Other"), true)
+
   -- SetLinked / IsLinked on the own realm.
   RealmTag = load("retail", {})
   db = groupDb({ ["Far-Other"] = {} })

@@ -36,8 +36,8 @@ local function newLead(ns, customer, text, guid)
   return ns.Leads.OnMatch(result, customer, text, "trade", guid)
 end
 
-local function counters(seen, greeted, replied, filled)
-  return { seen = seen, greeted = greeted, replied = replied, filled = filled or 0 }
+local function counters(seen, greeted, replied, filled, silenced)
+  return { seen = seen, greeted = greeted, replied = replied, filled = filled or 0, silenced = silenced or 0 }
 end
 
 -- One "seen" per new lead, none for the same request again (Leads' dedupe fires "change", not
@@ -71,24 +71,24 @@ end
 -- A new day starts at zero; the week lists today first, then the six days before it.
 local function testDaysAndWeek()
   local ns, db = setup()
-  db.ledger["2026-10-21"] = counters(4, 3, 2, 1)
+  db.ledger["2026-10-21"] = counters(4, 3, 2, 1, 6)
   db.ledger["2026-10-20"] = counters(9, 9, 9, 9)
   newLead(ns, "Bob-Realm")
   Wow.clock.time = NOON + DAY
   Assert.same(ns.Ledger.Today(), counters(0, 0, 0), "a new day")
   ns.Ledger.Add("filled")
   Assert.same(db.ledger["2026-10-28"], counters(0, 0, 0, 1))
-  Assert.same({ ns.Ledger.TodayCounts() }, { 0, 0, 0, 1 }, "today's counters, no table")
+  Assert.same({ ns.Ledger.TodayCounts() }, { 0, 0, 0, 1, 0 }, "today's counters, no table")
   Wow.clock.time = NOON
-  Assert.same({ ns.Ledger.TodayCounts() }, { 1, 0, 0, 0 })
+  Assert.same({ ns.Ledger.TodayCounts() }, { 1, 0, 0, 0, 0 })
   Wow.clock.time = NOON - 5 * DAY
-  Assert.same({ ns.Ledger.TodayCounts() }, { 0, 0, 0, 0 }, "a day without a record")
+  Assert.same({ ns.Ledger.TodayCounts() }, { 0, 0, 0, 0, 0 }, "a day without a record")
   Wow.clock.time = NOON
   local week = ns.Ledger.LastDays(7)
   Assert.equal(#week, 7)
-  Assert.same(week[1], { day = TODAY, seen = 1, greeted = 0, replied = 0, filled = 0 })
-  Assert.same(week[2], { day = "2026-10-26", seen = 0, greeted = 0, replied = 0, filled = 0 })
-  Assert.same(week[7], { day = "2026-10-21", seen = 4, greeted = 3, replied = 2, filled = 1 })
+  Assert.same(week[1], { day = TODAY, seen = 1, greeted = 0, replied = 0, filled = 0, silenced = 0 })
+  Assert.same(week[2], { day = "2026-10-26", seen = 0, greeted = 0, replied = 0, filled = 0, silenced = 0 })
+  Assert.same(week[7], { day = "2026-10-21", seen = 4, greeted = 3, replied = 2, filled = 1, silenced = 6 })
   -- Late in the evening of today, as at a minute past midnight, the week still ends today.
   Wow.clock.time = NOON + 11 * 60 * 60 + 59 * 60
   Assert.equal(ns.Ledger.LastDays(7)[1].day, TODAY)
@@ -113,6 +113,8 @@ local function testAddAndListeners()
   Ledger.Add("bogus")
   Assert.same(Ledger.Today(), counters(0, 0, 0, 1))
   Assert.equal(calls, 1, "one call per counted Add")
+  Ledger.Add("silenced")
+  Assert.same({ Ledger.TodayCounts() }, { 0, 0, 0, 1, 1 })
 end
 
 return function()

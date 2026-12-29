@@ -60,8 +60,65 @@ local function testSavesClass()
   Assert.equal(db.characters[CHAR], nil, "a partial list creates nothing")
 end
 
+-- The played character is this account's own: a record stored from an import string stops being an
+-- import at login, on a partial read too, so it is exported and a later import skips it.
+local function testPlayedImportBecomesLocal()
+  local professions = { [BS] = { name = "Blacksmithing", primary = false, read = true } }
+  for _, slots in ipairs({ { slot("Blacksmithing", BS) }, { false, false, slot("Cooking", COOKING) } }) do
+    local ProfessionList, Defaults = load()
+    local db = Defaults.Db()
+    local alt = { source = "import", importedAt = 5, enabled = true, realms = {}, professions = {}, recipes = {} }
+    db.characters[CHAR] = { source = "import", importedAt = 5, enabled = true, realms = {}, professions = professions, recipes = {} }
+    db.characters["Alt-OwnRealm"] = alt
+    ProfessionsRetail.install({ slots = slots })
+    ProfessionList.Refresh(db, CHAR)
+    Assert.equal(db.characters[CHAR].source, "local")
+    Assert.equal(db.characters[CHAR].importedAt, nil)
+    Assert.equal(alt.source, "import", "another character keeps its source")
+    local ExportString = Fresh.require("Persistence.ExportString")
+    local data = assert(ExportString.Decode(ExportString.Encode(db, "retail"), "retail"))
+    Assert.same(ExportString.Apply(db, data), { characters = 0, recipes = 0, skipped = 1 })
+  end
+end
+
+-- Spec cannot-make §5.2 case 2: a local list never expires, so a record that stops being an import
+-- leaves its professions in doubt, once. Forever only.
+local function testPlayedImportIsInDoubt()
+  local both = { slot("Blacksmithing", BS), slot("Enchanting", ENCH) }
+  local partial = { false, false, slot("Cooking", COOKING) }
+  local function record(source)
+    local professions = { [BS] = { name = "Blacksmithing", primary = false, read = true } }
+    return { source = source, importedAt = 5, enabled = true, realms = {}, professions = professions, recipes = {} }
+  end
+  for _, case in ipairs({ { "forever", "import", true }, { "forever", "local", nil }, { "retail", "import", nil } }) do
+    local flavor, source, unsure = case[1], case[2], case[3]
+    local label = flavor .. " " .. source
+    local ProfessionList, Defaults = load(flavor)
+    local db = Defaults.Db()
+    db.characters[CHAR] = record(source)
+    db.characters["Alt"] = record("import")
+    local state = ProfessionsRetail.install({ slots = partial })
+    ProfessionList.Refresh(db, CHAR)
+    Assert.equal(db.characters[CHAR].professions[BS].unsure, unsure, label .. ", a partial read")
+    state.slots = both
+    ProfessionList.Refresh(db, CHAR)
+    Assert.equal(db.characters[CHAR].professions[BS].unsure, unsure, label .. ", kept by the full read")
+    Assert.equal(db.characters[CHAR].professions[ENCH].unsure, nil, label .. ", a new profession is unread, not unsure")
+    Assert.equal(db.characters["Alt"].professions[BS].unsure, nil, label .. ", another character")
+    db.characters[CHAR].professions[BS].unsure = nil -- its window was walked
+    ProfessionList.Refresh(db, CHAR)
+    Assert.equal(db.characters[CHAR].professions[BS].unsure, nil, label .. ", set once")
+
+    db.characters[CHAR] = record(source)
+    ProfessionList.Refresh(db, CHAR)
+    Assert.equal(db.characters[CHAR].professions[BS].unsure, unsure, label .. ", a full read")
+  end
+end
+
 return function()
   testSavesClass()
+  testPlayedImportBecomesLocal()
+  testPlayedImportIsInDoubt()
   for _, flavor in ipairs({ "retail", "forever" }) do
     local ProfessionList, Defaults = load(flavor)
     local db = Defaults.Db()

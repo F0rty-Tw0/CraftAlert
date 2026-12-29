@@ -15,7 +15,11 @@ local function testSpecDefaults()
   local settings = Defaults.Settings()
   Assert.equal(settings.enable, true)
   Assert.equal(settings.onlyResting, true)
-  Assert.same(settings.channels, { trade = true, services = true, general = false, lfg = false, guild = false, communities = false, yell = true })
+  Assert.same(
+    settings.channels,
+    { trade = true, services = true, general = true, lfg = false, guild = false, communities = false, yell = true, say = true }
+  )
+  Assert.equal(settings.generalTurnedOn, true, "a fresh db has nothing to switch on")
   Assert.equal(settings.professionWordAlerts, true)
   Assert.equal(settings.includeUnbound, false)
   Assert.equal(settings.recipeMarkers, true)
@@ -58,8 +62,8 @@ local function testPerFlavor()
   local settings = Defaults.Settings()
   Assert.equal(settings.templates.altItem, Constants.templates.tbc.altItem)
   Assert.equal(settings.sound, Constants.flavors.tbc.soundKits[1])
-  -- The flavor's own channel row is not the setting: General is off everywhere by default.
-  Assert.equal(settings.channels.general, false)
+  -- The flavor's own channel row is not the setting: General is on everywhere by default.
+  Assert.equal(settings.channels.general, true)
 end
 
 local function testDb()
@@ -70,6 +74,7 @@ local function testDb()
   Assert.same(db.leads, {})
   Assert.same(db.ledger, {})
   Assert.same(db.recentGreeted, {})
+  Assert.same(db.silenced, {})
   Assert.equal(db.ignored, nil, "Blizzard's ignore list replaced the saved block list")
   Assert.same(db.ui, {})
   Assert.same(db.settings, Defaults.Settings())

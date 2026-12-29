@@ -65,6 +65,21 @@ local function testNoBuildInfoDefaultsToRetail()
   Assert.equal(FlavorCompat.flavorKey, "retail")
 end
 
+-- The build as saved in CraftAlertDB.catalog; read per call.
+local function testGameBuild()
+  local FlavorCompat = load("forever")
+  Wow.stub("GetBuildInfo", function()
+    return "1.60.1", "70450", "Oct 1 2026", 16001
+  end)
+  Assert.equal(FlavorCompat.GameBuild(), "70450")
+  Wow.stub("GetBuildInfo", function()
+    return "1.60.1", 70450, "Oct 1 2026", 16001
+  end)
+  Assert.equal(FlavorCompat.GameBuild(), "70450", "always a string")
+  Wow.stub("GetBuildInfo", nil)
+  Assert.equal(FlavorCompat.GameBuild(), nil)
+end
+
 local function testHasCraftFrame()
   local function craftFrame(key, apiPresent)
     Wow.reset()
@@ -123,6 +138,22 @@ local function testWrappersPreferNamespacedApis()
   Assert.equal(FlavorCompat.GetSpellTexture(9), "global-9")
   Wow.stub("GetSpellTexture", nil)
   Assert.equal(FlavorCompat.GetSpellTexture(9), nil)
+
+  local requested = {}
+  Wow.stub("C_Spell", {
+    RequestLoadSpellData = function(id)
+      requested[#requested + 1] = id
+    end,
+    GetSpellDescription = function(id)
+      return "text-" .. id
+    end,
+  })
+  FlavorCompat.RequestLoadSpellData(9)
+  Assert.same(requested, { 9 })
+  Assert.equal(FlavorCompat.GetSpellDescription(9), "text-9")
+  Wow.stub("C_Spell", nil)
+  Assert.equal(FlavorCompat.RequestLoadSpellData(9), nil)
+  Assert.equal(FlavorCompat.GetSpellDescription(9), nil)
 
   Wow.stub("C_AutoComplete", {
     GetAutoCompleteRealms = function()
@@ -393,6 +424,7 @@ return function()
   testFlavorKeys()
   testForeverSignals()
   testNoBuildInfoDefaultsToRetail()
+  testGameBuild()
   testHasCraftFrame()
   testWrappersPreferNamespacedApis()
   testAddOnMemoryUsage()

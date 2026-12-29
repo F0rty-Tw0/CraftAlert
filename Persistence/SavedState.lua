@@ -22,6 +22,9 @@ local LEDGER_DAYS = 30
 local RECENT_GREETED_SECONDS = 24 * 60 * 60
 SavedState.RECENT_GREETED_SECONDS = RECENT_GREETED_SECONDS -- OrdersFilled counts within the same window
 local SECONDS_PER_DAY = 24 * 60 * 60
+-- Core/SilencedLines.lua keeps its rows within the same two limits.
+SavedState.MAX_SILENCED = 20
+SavedState.SILENCED_SECONDS = 24 * 60 * 60
 
 local function byTime(a, b)
   if a.lead.time ~= b.lead.time then
@@ -76,6 +79,20 @@ local function pruneRecentGreeted(db, now)
   end
 end
 
+-- The rows are oldest first: walked from the newest, so the cap drops the oldest.
+local function pruneSilenced(db, now)
+  local rows, left = db.silenced, SavedState.MAX_SILENCED
+  for i = #rows, 1, -1 do
+    local row = rows[i]
+    local age = now - row.at
+    if left == 0 or row.test or age < 0 or age > SavedState.SILENCED_SECONDS then
+      table.remove(rows, i)
+    else
+      left = left - 1
+    end
+  end
+end
+
 -- Binds the global CraftAlertDB and returns it. `isFirstRun` says whether it was absent
 -- or unusable (not a table), i.e. whether the player starts from a fresh db.
 function SavedState.Load()
@@ -87,6 +104,7 @@ function SavedState.Load()
   pruneLeads(db, now)
   pruneLedger(db, now)
   pruneRecentGreeted(db, now)
+  pruneSilenced(db, now)
   _G.CraftAlertDB = db
   unfinished = false
   return db

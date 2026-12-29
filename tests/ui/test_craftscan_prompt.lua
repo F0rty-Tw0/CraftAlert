@@ -74,6 +74,16 @@ local function testDeclineAndClose()
   Assert.equal(db.characters["Scanalt-OwnRealm"], nil)
 end
 
+-- In combat HideUIPanel, the template's own close, refuses addon code: the X hides the window itself.
+local function testCloseInCombat()
+  local ns, db = load()
+  ns.CraftScanPrompt.MaybeShow(db)
+  Wow.stub("HideUIPanel", function() end)
+  Widgets.click(frame().CloseButton)
+  Assert.equal(frame():IsShown(), false)
+  Assert.equal(db.settings.craftScanPrompted, nil, "still unanswered")
+end
+
 -- Nothing without CraftScan's data, after an import, off Retail, or in an instance (still open).
 local function testSilent()
   local cases = {
@@ -101,6 +111,7 @@ end
 return function()
   testAccept()
   testDeclineAndClose()
+  testCloseInCombat()
   testSilent()
   Wow.reset()
 end

@@ -113,5 +113,11 @@ function BridgeInfo.Sync(send)
   end
 end
 
+-- WM dropped every line at once (the player unticked Craft Alert there): the next syncs send them
+-- all again.
+function BridgeInfo.Forget()
+  sent = {}
+end
+
 ns.BridgeInfo = BridgeInfo
 return BridgeInfo

@@ -107,7 +107,38 @@ function Synthetic.db(ns, opts)
       recipes = recipes,
     }
   end
+  -- One of character 3's enchants is an everyday word (Constants.everydayEnchants), which step 4.2
+  -- sets aside.
+  db.characters["Char3-Realm"].recipes[200000 + 401 * 131] = { name = "Enchant Gloves - Fishing", prof = ENCH }
   return db, items
+end
+
+-- A saved recipe list of this game build for db (spec 2026-12-27-cannot-make 5.1): every stored
+-- recipe, and UNLEARNED more per profession that nobody knows. Enchants get a text with an amount.
+local UNLEARNED = 200
+function Synthetic.catalog(db, build)
+  local catalog = {}
+  local function list(id, recipe, n)
+    local listed = catalog[recipe.prof] or { build = build, names = {}, texts = {} }
+    catalog[recipe.prof] = listed
+    listed.names[id] = recipe.name
+    local _, _, slot, stat = string.find(recipe.name, "^Enchant (.+) %- .-(%a+)$")
+    if slot then
+      listed.texts[id] = string.format("Permanently enchant a %s to give +%d %s.", slot, n % 30 + 1, stat)
+    end
+  end
+  for _, character in pairs(db.characters) do
+    for id, recipe in pairs(character.recipes) do
+      list(id, recipe, id % 7)
+    end
+  end
+  for p, prof in ipairs(PROFESSIONS) do
+    for k = 1, UNLEARNED do
+      local n = 2000 + (p - 1) * UNLEARNED + k
+      list(200000 + n * 131, recipeAt(n, prof, {}, #SLOTS), n)
+    end
+  end
+  return catalog
 end
 
 -- → the number of full names with two crafters of one profession.

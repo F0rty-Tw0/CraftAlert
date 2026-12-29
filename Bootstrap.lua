@@ -10,12 +10,15 @@ local ChatPrint = ns.ChatPrint or require("CraftAlert.Core.ChatPrint")
 local EventRouter = ns.EventRouter or require("CraftAlert.Core.EventRouter")
 local PlayerName = ns.PlayerName or require("CraftAlert.Core.PlayerName")
 local SavedState = ns.SavedState or require("CraftAlert.Persistence.SavedState")
+local ForeverKeys = ns.ForeverKeys or require("CraftAlert.Persistence.ForeverKeys")
 local Schema = ns.Schema or require("CraftAlert.Persistence.Schema")
 local Index = ns.Index or require("CraftAlert.Model.Index")
 local Matcher = ns.Matcher or require("CraftAlert.Model.Matcher")
+local CannotMakeLookup = ns.CannotMakeLookup or require("CraftAlert.Model.CannotMakeLookup")
 local RealmTag = ns.RealmTag or require("CraftAlert.Model.RealmTag")
 local Leads = ns.Leads or require("CraftAlert.Model.Leads")
 local Ledger = ns.Ledger or require("CraftAlert.Model.Ledger")
+local SilencedLines = ns.SilencedLines or require("CraftAlert.Core.SilencedLines")
 local OrdersFilled = ns.OrdersFilled or require("CraftAlert.Model.OrdersFilled")
 local AwaySummary = ns.AwaySummary or require("CraftAlert.Model.AwaySummary")
 local WhisperTracker = ns.WhisperTracker or require("CraftAlert.Model.WhisperTracker")
@@ -23,6 +26,7 @@ local ProfessionList = ns.ProfessionList or require("CraftAlert.Professions.Prof
 local ModernReader = ns.ModernReader or require("CraftAlert.Professions.ModernReader")
 local ClassicReader = ns.ClassicReader or require("CraftAlert.Professions.ClassicReader")
 local CraftReader = ns.CraftReader or require("CraftAlert.Professions.CraftReader")
+local RecipeCatalog = ns.RecipeCatalog or require("CraftAlert.Professions.RecipeCatalog")
 local QualityReach = ns.QualityReach or require("CraftAlert.Professions.QualityReach")
 local LearnWatcher = ns.LearnWatcher or require("CraftAlert.Professions.LearnWatcher")
 local Status = ns.Status or require("CraftAlert.Core.Status")
@@ -59,6 +63,12 @@ local db = nil
 local ownKey = nil
 local bridged = false -- WhisperMessenger's API is there (WhisperBridge.Activate)
 local loadMs = 0 -- SavedState.Load at ADDON_LOADED, added into Perf.loginMs
+
+-- First: installProfessions would add a second record for a character stored under its older key,
+-- and wireLeads binds db.leads.
+local function mergeForeverKeys()
+  ForeverKeys.Merge(db)
+end
 
 -- At login the profession slots may not have loaded yet (ProfessionList keeps what is stored
 -- then); once they change, a new profession order rebuilds the index and refreshes the
@@ -102,6 +112,7 @@ end
 -- Before wireLeads: Leads.Restore fires no "new", "greeted" or "replied".
 local function installLedger()
   Ledger.Install(db)
+  SilencedLines.Install(db)
 end
 
 -- Retail only: the other flavors have no crafting orders.
@@ -192,6 +203,18 @@ local function wireIndex()
   Index.OnRebuilt(printOwedStatus)
 end
 
+-- Forever only: silences requests for recipes nobody here can make (spec cannot-make). After wireIndex,
+-- so the matcher has a new index before its lookup is built; before installReaders and buildIndex, so
+-- the first learn, window read and rebuild already find it. The language is not checked here: the
+-- marks of learned recipes are kept in all of them, and CannotMakeLookup.IsOn stops the rest.
+local function installCannotMake()
+  if not FlavorCompat.isForever then
+    return
+  end
+  RecipeCatalog.Configure(db)
+  CannotMakeLookup.Configure(db)
+end
+
 local function installScanGate()
   ScanGate.Install(db)
 end
@@ -232,9 +255,11 @@ end
 -- resting events are registered, Leads holds its db and the index is built (in the background,
 -- or at once under combat lockdown).
 local LOGIN_STEPS = {
+  mergeForeverKeys,
   installProfessions,
   storeRealms,
   wireIndex,
+  installCannotMake,
   activateBridge,
   installLedger,
   installOrdersFilled,

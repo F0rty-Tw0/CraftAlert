@@ -50,6 +50,14 @@ local function testExport()
   Assert.equal(export.maxLetters, 0, "no cap: a large account's string is about 100 KB")
 end
 
+-- A string past the import's limit is refused by every build: the page says so instead of showing it.
+local function testExportTooLong()
+  local ns = load()
+  ns.ExportFields.MAX.length = 10
+  ns.Slicer.Drain()
+  Assert.equal(box("Export string"):GetText(), "The string is too long.")
+end
+
 -- Import: one click runs one sliced job; the result line, the list and the rebuild follow.
 local function testImport()
   local ns, db, refreshes = load()
@@ -159,6 +167,7 @@ end
 
 return function()
   testExport()
+  testExportTooLong()
   testImportHint()
   testImport()
   testCraftScan()

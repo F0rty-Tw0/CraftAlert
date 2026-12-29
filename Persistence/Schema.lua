@@ -7,6 +7,7 @@ local FlavorCompat = ns.FlavorCompat or require("CraftAlert.Core.FlavorCompat")
 local Constants = ns.Constants or require("CraftAlert.Core.Constants")
 local Localization = ns.Localization or require("CraftAlert.Core.Localization")
 local ChatPrint = ns.ChatPrint or require("CraftAlert.Core.ChatPrint")
+local CatalogShape = ns.CatalogShape or require("CraftAlert.Persistence.CatalogShape")
 local Defaults = ns.Defaults or require("CraftAlert.Persistence.Defaults")
 
 -- Shape check for CraftAlertDB (spec §10), run once at load. Wrong types fall back to
@@ -25,7 +26,7 @@ local ipairs = ipairs
 local RANGES = { toastDuration = { 5, 120 }, leadTimeoutMin = { 1, 60 }, opacity = { 0.3, 1.0 } }
 local SETTING_OPTIONAL = { craftScanImported = "number", craftScanPrompted = "boolean" }
 local PROFESSION_SHAPE = { name = "", primary = false, read = false }
-local PROFESSION_OPTIONAL = { newestLine = "number" }
+local PROFESSION_OPTIONAL = { newestLine = "number", unsure = "boolean" }
 local RECIPE_FIELDS = {
   name = "string",
   prof = "key",
@@ -45,6 +46,7 @@ local CHARACTER_FIELDS = {
   realms = "table",
   linkedRealms = "table",
   professions = "table",
+  learnt = "table",
   recipes = "table",
   concentration = "table",
 }
@@ -74,7 +76,8 @@ local LEAD_FIELDS = {
   rank = "number",
   rankConc = "boolean",
 }
-local COUNTERS = { seen = 0, greeted = 0, replied = 0, filled = 0 }
+local COUNTERS = { seen = 0, greeted = 0, replied = 0, filled = 0, silenced = 0 }
+local SILENCED_FIELDS = { at = "number", sender = "string", text = "string", test = "boolean" }
 local UI_FRAMES = { toast = true, window = true, launcher = true }
 local DAY_PATTERN = "^%d%d%d%d%-%d%d%-%d%d$"
 
@@ -103,6 +106,10 @@ end
 
 local function isScalar(value)
   return isNumber(value) or type(value) == "string" or type(value) == "boolean"
+end
+
+local function isTrue(value)
+  return value == true
 end
 
 local function isAny()
@@ -194,11 +201,20 @@ local function fixList(list, valueOk)
   return kept
 end
 
+-- General was off by default up to 1.0.10 and saved as "off", which looks like the player's choice.
+-- So a save from before generalTurnedOn existed gets General switched on, once.
+local function switchGeneralOn(settings)
+  if settings.generalTurnedOn == nil and type(settings.channels) == "table" then
+    settings.channels.general = true
+  end
+end
+
 local function fixSettings(settings)
   local defaults = Defaults.Settings()
   if type(settings) ~= "table" then
     return defaults
   end
+  switchGeneralOn(settings)
   fixShape(settings, defaults, SETTING_OPTIONAL)
   for key, range in pairs(RANGES) do
     settings[key] = math.max(range[1], math.min(range[2], settings[key]))
@@ -289,6 +305,8 @@ local function fixCharacter(record)
   local linked = record.linkedRealms and fixRealms(record.linkedRealms)
   record.linkedRealms = linked and #linked > 0 and linked or nil
   record.professions = fixRecords(record.professions, isKey, fixProfession)
+  local learnt = fixMap(record.learnt, isNumber, isTrue)
+  record.learnt = next(learnt) ~= nil and learnt or nil
   record.recipes = fixRecords(record.recipes, isKey, fixRecipe)
   record.concentration = fixConcentration(record.concentration)
   return record
@@ -319,6 +337,16 @@ end
 
 local function fixLeads(list)
   return fixList(list, fixLead) or {}
+end
+
+-- A silenced line (Core/SilencedLines.lua): the time, the sender and the text are required.
+local function fixSilenced(row)
+  if type(row) ~= "table" or not (isNumber(row.at) and isName(row.sender) and isName(row.text)) then
+    return false
+  end
+  fixShape(row, {}, SILENCED_FIELDS)
+  row.test = row.test or nil
+  return true
 end
 
 local function fixUi(ui)
@@ -373,9 +401,11 @@ function Schema.Validate(db)
   end
   db.settings = fixSettings(db.settings)
   db.characters = fixRecords(db.characters, isName, fixCharacter)
+  db.catalog = CatalogShape.Fix(db.catalog, keepUnknown)
   db.leads = fixLeads(db.leads)
   db.ledger = fixRecords(db.ledger, isDay, fixDay)
   db.recentGreeted = fixMap(db.recentGreeted, isName, isNumber)
+  db.silenced = fixList(db.silenced, fixSilenced) or {}
   -- Dead top-level blocks of older saves: the block list, and the chat probe's recordings.
   if not keepUnknown then
     db.ignored = nil

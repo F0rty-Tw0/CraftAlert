@@ -187,6 +187,25 @@ local function testRecentGreetedKeeps24Hours()
   Assert.same(db.recentGreeted, { ["A-Realm"] = NOW - DAY, ["C-Realm"] = NOW - 10 })
 end
 
+-- The silenced lines: a day, no test line, the newest 20 in their order.
+local function testSilencedKeepsOneDay()
+  local function row(ageSeconds, text, test)
+    return { at = NOW - ageSeconds, sender = "A", text = text, test = test }
+  end
+  local db = load({
+    silenced = { row(DAY + 1, "old"), row(DAY, "a day"), row(20, "test", true), row(10, "new"), row(-1, "future") },
+  }).Load()
+  Assert.same(db.silenced, { row(DAY, "a day"), row(10, "new") })
+
+  local rows = {}
+  for n = 1, 25 do
+    rows[n] = row(100 - n, "line " .. n)
+  end
+  db = load({ silenced = rows }).Load()
+  Assert.equal(#db.silenced, 20)
+  Assert.same({ db.silenced[1].text, db.silenced[20].text }, { "line 6", "line 25" })
+end
+
 local function testRecipeRecordKeepsMutedDropsUnknown()
   local db = load({
     characters = {
@@ -210,5 +229,6 @@ return function()
   testTestLeadsAreNotKept()
   testLedgerKeeps30Days()
   testRecentGreetedKeeps24Hours()
+  testSilencedKeepsOneDay()
   testRecipeRecordKeepsMutedDropsUnknown()
 end

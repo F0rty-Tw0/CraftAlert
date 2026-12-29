@@ -51,7 +51,8 @@ end
 
 -- Review Focus 1: several links, `|cnIQ` and `|cff` colors, bonus IDs, a Retail quality atlas
 -- inside the name, and a battle-pet link. Item links give IDs and normalized names in order;
--- link text and link data never become tokens; other link types leave nothing behind.
+-- link text and link data never become tokens; a pet link leaves nothing behind. A spell link reads
+-- like an enchant link: customers link a recipe from the spell too.
 local function testLinkShapes()
   local Tokenizer = load()
   local line = "WTB |cnIQ4:|Hitem:19019:0:0:0:0:0:0:0:60:::::2:1234:5678|h[Thunderfury, Blessed Blade]|h|r"
@@ -63,8 +64,15 @@ local function testLinkShapes()
   Assert.equal(Tokenizer.Normalized(), "wtb and or or pst")
   Assert.equal(Tokenizer.itemCount, 2)
   Assert.same({ unpack(Tokenizer.itemIDs, 1, Tokenizer.itemCount) }, { 19019, 2575 })
-  Assert.equal(Tokenizer.linkNameCount, 2)
-  Assert.same({ unpack(Tokenizer.linkNames, 1, Tokenizer.linkNameCount) }, { "thunderfury blessed blade", "red linen shirt" })
+  Assert.equal(Tokenizer.linkNameCount, 3)
+  Assert.same(
+    { unpack(Tokenizer.linkNames, 1, Tokenizer.linkNameCount) },
+    { "thunderfury blessed blade", "red linen shirt", "enchant bracer minor health" }
+  )
+  Assert.same({ unpack(Tokenizer.linkIDs, 1, Tokenizer.linkNameCount) }, { false, false, 7418 })
+  Assert.same({ unpack(Tokenizer.linkItems, 1, Tokenizer.linkNameCount) }, { 19019, 2575, false })
+  Tokenizer.Tokenize("lf |hspell:1|h[a]|h")
+  Assert.same({ Tokenizer.linkItems[1], Tokenizer.linkItems[2] }, { false, nil }, "nothing left of the line before")
 end
 
 -- §6.3 step 2: an enchant link (Classic/TBC) gives its bracketed name as a link name, no item
@@ -254,7 +262,311 @@ local function testAtBefore()
   Assert.equal(Tokenizer.AtBefore(1), false, "empty line")
 end
 
+-- "+30 sp" and "spell power +30" (spec 2026-12-27-cannot-make 7.3): JoinedBefore(k) says only spaces
+-- and one "+" or ":" sit between tokens k - 1 and k; OpenBefore(k) says the gap before token k, or
+-- the line start for k = 1, holds only spaces and + ( , . ! ? : - &, or a "/" that stands apart.
+local function testJoinedAndOpenBefore()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    -- line, token index, joined, open
+    { "spell power 30", 3, true, true },
+    { "spell power +30", 3, true, true },
+    { "spell power: 30", 3, true, true },
+    { "spell power, 30", 3, false, true },
+    { "spell power ++30", 3, false, true },
+    { "spell power (30", 3, false, true },
+    { "1/30 sp", 2, false, false },
+    { "sp ~30", 2, false, false },
+    { "sp |cffffffff30", 2, false, false },
+    { "+30 sp", 1, false, true },
+    { "~30 sp", 1, false, false },
+    { "30 sp", 0, false, false },
+    { "crusader & 30", 2, false, true },
+    { "crusader &30", 2, false, true },
+    { "crusader / 30", 2, false, true },
+    { "crusader, / +30", 2, false, true },
+    { "crusader /30", 2, false, false },
+    { "1/ 30", 2, false, false },
+    { "crusader / / 30", 2, false, false },
+    { "30 sp", 3, false, false },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    local label = case[1] .. " at " .. case[2]
+    Assert.equal(Tokenizer.JoinedBefore(case[2]), case[3], "joined: " .. label)
+    Assert.equal(Tokenizer.OpenBefore(case[2]), case[4], "open: " .. label)
+  end
+end
+
+-- "weaponx3", "bracers5g": CutAmounts takes the glued count or price off the tokens and says whether it did,
+-- and RestoreAmounts puts it back.
+local function testCutAmounts()
+  local Tokenizer = load()
+  local misspelled = { cloack = "cloak", iint = "int" }
+  for _, case in ipairs({
+    { "fiery weaponx3, 4g", true, "fiery weapon 4g" },
+    { "bracers5g bagx10", true, "bracers bag" },
+    { "gloves140g", true, "gloves" },
+    { "fiery weapon x3 5g", false, "fiery weapon x3 5g" },
+    { "16sp x2 2x 10g", false, "16sp x2 2x 10g" },
+    { "bag16", false, "bag16" },
+    { "bagx100", false, "bagx100" },
+    { "clothx20 robex2", true, "clothx20 robe" }, -- a stack of cloth is material, no cloth armor
+    { "clothx20", false, "clothx20" },
+    { "runeclothx20", true, "runecloth" },
+    { "bc2g", false, "bc2g" },
+    { "lf1m tank2x", false, "lf1m tank2x" },
+    { "", false, "" },
+    { "cloackx2 5g iint5g", true, "cloak 5g int" }, -- the right spelling, once the count is off
+    { string.rep("pls ", 23) .. "bagx2", true, string.rep("pls ", 23) .. "bag" },
+    { string.rep("pls ", 24) .. "bagx2", false, string.rep("pls ", 24) .. "bagx2" }, -- a longer line is read once
+  }) do
+    Tokenizer.Tokenize(case[1])
+    local before = Tokenizer.Normalized()
+    Assert.equal(Tokenizer.CutAmounts(misspelled), case[2], case[1])
+    Assert.equal(Tokenizer.Normalized(), case[3], case[1])
+    Tokenizer.RestoreAmounts()
+    local restored = before:gsub("cloackx2", "cloakx2"):gsub("iint5g", "int5g")
+    Assert.equal(Tokenizer.Normalized(), restored, "restored: " .. case[1])
+  end
+  Tokenizer.Tokenize("fiery weaponx3 pst")
+  Tokenizer.CutAmounts(misspelled)
+  Assert.truthy(Tokenizer.BreakBefore(3), "the count still stands between the words")
+  Tokenizer.Tokenize("lf cloackx2 back")
+  Tokenizer.CutAmounts(misspelled)
+  Assert.truthy(Tokenizer.BreakBefore(3), "also behind a corrected word")
+  Assert.falsy(Tokenizer.BreakBefore(2))
+end
+
+-- "16+ sp": OrMoreAfter(k) says one "+" touches token k and spaces part it from the next one.
+local function testOrMoreAfter()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    { "16+ sp", 1, true },
+    { "16+  sp", 1, true },
+    { "16+sp", 1, false },
+    { "16 + sp", 1, false },
+    { "16 +sp", 1, false },
+    { "16++ sp", 1, false },
+    { "16+, sp", 1, false },
+    { "16 sp", 1, false },
+    { "16+ ", 1, false },
+    { "16+ sp", 0, false },
+    { "16+ sp", 2, false },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    Assert.equal(Tokenizer.OrMoreAfter(case[2]), case[3], case[1] .. " at " .. case[2])
+  end
+end
+
+-- "16+sp": PlusAfter(k) says nothing but one "+" and spaces stand between token k and the next one.
+local function testPlusAfter()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    { "16+sp", 1, true },
+    { "16 + sp", 1, true },
+    { "16+ sp", 1, true },
+    { "16 +sp", 1, true },
+    { "16++sp", 1, false },
+    { "16,+sp", 1, false },
+    { "16 sp", 1, false },
+    { "16:sp", 1, false },
+    { "16+", 1, false },
+    { "16+sp", 0, false },
+    { "16+sp", 2, false },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    Assert.equal(Tokenizer.PlusAfter(case[2]), case[3], case[1] .. " at " .. case[2])
+  end
+end
+
+-- "enchanter (300) looking": BracketedNumber(k) says token k is a number in brackets, with nothing else but
+-- spaces around it.
+local function testBracketedNumber()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    { "enchanter (300) looking", 2, true },
+    { "enchanter(300)looking", 2, true },
+    { "(300) enchanter", 1, true },
+    { "enchanter (300)", 2, true },
+    { "enchanter (300), looking", 2, false },
+    { "enchanter, (300) looking", 2, false },
+    { "enchanter 300 looking", 2, false },
+    { "enchanter (max) looking", 2, false },
+    { "enchanter (300 max) looking", 2, false },
+    { "enchanter (300) looking", 1, false },
+    { "enchanter (300) looking", 0, false },
+    { "enchanter (300) looking", 4, false },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    Assert.equal(Tokenizer.BracketedNumber(case[2]), case[3], case[1] .. " at " .. case[2])
+  end
+end
+
+-- "looking for work?": whether a question mark follows token k, with nothing but spaces between.
+local function testQuestionAfter()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    { "work? need", 1, true },
+    { "work ?", 1, true },
+    { "work", 1, false },
+    { "work! ?", 1, false },
+    { "work, need?", 1, false },
+    { "work, need?", 2, true },
+    { "work?", 0, false },
+    { "work?", 2, false },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    Assert.equal(Tokenizer.QuestionAfter(case[2]), case[3], case[1] .. " at " .. case[2])
+  end
+end
+
+-- "1% crit" (spec 2026-12-27-cannot-make 7.3): PercentAfter(k) says a "%" touches token k. The digits
+-- after a decimal point are only the end of a number.
+local function testPercentAfter()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    { "1% crit", 1, true },
+    { "1% crit", 2, false },
+    { "crit 1%", 2, true },
+    { "crit +1%", 2, true },
+    { "1 % crit", 1, false },
+    { "0.1% crit", 1, false },
+    { "0.1% crit", 2, false },
+    { ".1% crit", 1, false },
+    { "1", 1, false },
+    { "1%", 0, false },
+    { "1%", 2, false },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    Assert.equal(Tokenizer.PercentAfter(case[2]), case[3], case[1] .. " at " .. case[2])
+  end
+end
+
+-- "-2% threat" (spec 2026-12-27-cannot-make 7.3): HyphenBefore(k) says a hyphen sits in the gap before
+-- token k; MinusBefore(k) says it touches token k and not the token before.
+local function testHyphenAndMinusBefore()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    -- line, token index, hyphen, minus
+    { "-2% threat", 1, true, true },
+    { "-2% threat", 2, false, false },
+    { "- 2% threat", 1, true, false },
+    { "2% threat - cloak", 1, false, false },
+    { "threat -2%", 2, true, true },
+    { "threat: (-2%", 2, true, true },
+    { "threat - +2%", 2, true, false },
+    { "2%-threat", 2, true, true },
+    { "off-hand", 2, true, false },
+    { "gloves - threat", 2, true, false },
+    { "gloves threat", 2, false, false },
+    { "-2%", 0, false, false },
+    { "-2%", 2, false, false },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    local label = case[1] .. " at " .. case[2]
+    Assert.equal(Tokenizer.HyphenBefore(case[2]), case[3], "hyphen: " .. label)
+    Assert.equal(Tokenizer.MinusBefore(case[2]), case[4], "minus: " .. label)
+  end
+end
+
+-- "have mats + [link]": a link leaves no token, so a sign before the last one follows the last token.
+local function testSignAfterLast()
+  local Tokenizer = load()
+  local link = "|cff1eff00|hitem:22555::::::::60:::::|h[formula: crusader]|h|r"
+  local cases = {
+    ["have mats + " .. link] = true,
+    ["mats+" .. link] = true,
+    ["mats " .. link] = false,
+    ["a + b"] = false,
+    ["+ " .. link] = false,
+  }
+  for text, expected in pairs(cases) do
+    Tokenizer.Tokenize(text)
+    Assert.equal(Tokenizer.SignAfterLast(), expected, text)
+  end
+end
+
+-- "crusader & 2h" (spec 2026-12-27-cannot-make 7.2): SignBefore(k) gives the first "&", "+" or "/" in
+-- the gap before token k, and whether it touches the token.
+local function testSignBefore()
+  local Tokenizer = load()
+  for _, case in ipairs({
+    -- line, token index, sign, touches
+    { "crusader & 2h", 2, "&", false },
+    { "crusader/2h", 2, "/", true },
+    { "crusader +2h", 2, "+", true },
+    { "crusader, + 2h", 2, "+", false },
+    { "crusader / +2h", 2, "/", false },
+    { "+30 sp", 1, "+", true },
+    { "+30 sp", 2, nil, nil },
+    { "crusader 2h & threat", 2, nil, nil },
+    { "crusader, 2h", 2, nil, nil },
+    { "& 2h", 0, nil, nil },
+    { "2h &", 2, nil, nil },
+  }) do
+    Tokenizer.Tokenize(case[1])
+    local label = case[1] .. " at " .. case[2]
+    local sign, touches = Tokenizer.SignBefore(case[2])
+    Assert.equal(sign, case[3], "sign: " .. label)
+    Assert.equal(touches, case[4], "touches: " .. label)
+  end
+end
+
+-- Links that leave nothing in the buffers are counted, and the next line starts at zero.
+local function testSkippedLinks()
+  local Tokenizer = load()
+  local spell, trade = "|hspell:7418|h[minor health]|h", "|htrade:player-1-1:7411:333|h[enchanting]|h"
+  local item, enchant = "|hitem:2575|h[red linen shirt]|h", "|henchant:7418|h[minor health]|h"
+  for _, case in ipairs({ { spell, 0 }, { trade, 1 }, { spell .. " " .. trade, 1 }, { item .. " " .. enchant, 0 }, { "crusader |r||", 0 } }) do
+    Tokenizer.Tokenize("lf " .. case[1])
+    Assert.equal(Tokenizer.skippedLinks, case[2], case[1])
+  end
+end
+
+local function testMeansOrMore()
+  local Tokenizer = load()
+  local link = "|cffffd000|henchant:3|h[greater agility]|h|r"
+  local function isFive(k)
+    return Tokenizer.tokens[k] == "5g"
+  end
+  for text, expected in pairs({
+    ["agi 7+ pst"] = true,
+    ["agi 7+"] = true,
+    ["agi 7+, pst"] = true,
+    ["agi 7 +  "] = true,
+    ["agi 7 + pst"] = false,
+    ["+7 agi"] = false,
+    ["+ 7 agi"] = false,
+    ["a+b"] = false,
+    ["+"] = false,
+    [""] = false,
+    ["tip 5g+"] = false,
+    ["tip 5g +"] = false,
+    ["tip 5g+ agi 7+"] = true,
+    [link .. "+ pst"] = true,
+    [link .. " +"] = true,
+    [link .. " + " .. link] = false,
+    [link .. "+" .. link] = false,
+    ["tip 5g " .. link .. "+"] = true,
+  }) do
+    Tokenizer.Tokenize(text)
+    Assert.equal(Tokenizer.MeansOrMore(isFive), expected, text)
+  end
+end
+
 return function()
+  testMeansOrMore()
+  testJoinedAndOpenBefore()
+  testCutAmounts()
+  testOrMoreAfter()
+  testPlusAfter()
+  testBracketedNumber()
+  testQuestionAfter()
+  testPercentAfter()
+  testHyphenAndMinusBefore()
+  testSignBefore()
+  testSignAfterLast()
+  testSkippedLinks()
   testAtBefore()
   testBreakBefore()
   testTokenCap()

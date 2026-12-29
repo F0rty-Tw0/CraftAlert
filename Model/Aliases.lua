@@ -29,6 +29,7 @@ local sort = table.sort
 local MIN_UNIQUE_LETTERS = 5 -- kind c words
 local MIN_JOIN_LETTERS = 6
 local MIN_SPLIT_SIDE = 2
+local everydayEnchants, rankWords = Constants.everydayEnchants, Constants.rankWords
 
 -- "enchant bracer - minor health" -> "enchant bracer minor health", { words }; the form
 -- Tokenizer.Normalized() uses. nil for a name without word characters.
@@ -99,10 +100,14 @@ local function guarded(guard, words, first, last)
   return true
 end
 
+-- What customers call any piece ("plate armor and helm"), so no short name by itself. "Major armor" is one.
+local pieceWords = { armor = true, armour = true }
+
 -- Appends words[first..last] to list as (phrase, first word, word count, kind c) when it is a
--- new, unguarded alias.
+-- new, unguarded alias. A rank word names no recipe by itself ("Advanced Mining" is no "advanced").
 local function addAlias(list, seen, guard, words, first, last, kindC)
-  if guarded(guard, words, first, last) then
+  local word = first == last and words[first]
+  if guarded(guard, words, first, last) or (word and (rankWords[word] or pieceWords[word])) then
     return
   end
   local phrase = first == last and words[first] or concat(words, " ", first, last)
@@ -110,6 +115,15 @@ local function addAlias(list, seen, guard, words, first, last, kindC)
     seen[phrase] = true
     local n = #list
     list[n + 1], list[n + 2], list[n + 3], list[n + 4] = phrase, words[first], last - first + 1, kindC
+  end
+end
+
+-- "fiery weapon" -> "fiery wep", "fiery weapons": chat shortens the last word of a short name, or asks for several.
+local WEAPON_SHORTS = { "wep", "weap", "wpn", "weapons", "weps", "weaps" }
+
+local function addWeaponShorts(list, seen, guard, before)
+  for _, short in ipairs(WEAPON_SHORTS) do
+    addAlias(list, seen, guard, { before, short }, 1, 2, false)
   end
 end
 
@@ -121,13 +135,16 @@ local function aliasesOf(name, info, group, owner, guard)
   if dash then
     local _, suffix = Aliases.Normalize(sub(name, dash + 3))
     if suffix then
-      addAlias(list, seen, guard, suffix, 1, #suffix, false) -- kind a
+      addAlias(list, seen, guard, suffix, 1, #suffix, #suffix == 1 and everydayEnchants[suffix[1]] ~= nil) -- kind a
     end
   end
   local n = #words
   if n > 2 then -- kind b: the first two and the last two words (a 2-word name is its full name)
     addAlias(list, seen, guard, words, 1, 2, false)
     addAlias(list, seen, guard, words, n - 1, n, false)
+    if words[n] == "weapon" then
+      addWeaponShorts(list, seen, guard, words[n - 1])
+    end
   end
   for k, word in ipairs(words) do -- kind c
     if #word >= MIN_UNIQUE_LETTERS and owner[word] == group then
@@ -240,8 +257,8 @@ end
 
 -- needsSecondWord[record] = true: one token matching the record counts only beside a second
 -- word in the line (§6.2 item 1, user rulings 2026-10-20). Holds one-word full names, and
--- aliases that every name made as kind c. A set, not a record field: a fifth field would
--- double the hash part of each such record.
+-- aliases that every name made as kind c (or as an everyday enchant word, aliasesOf). A set, not
+-- a record field: a fifth field would double the hash part of each such record.
 local function markKind(needsSecondWord, notKindC, record, isKindC)
   if not isKindC then
     needsSecondWord[record], notKindC[record] = nil, true
@@ -250,14 +267,102 @@ local function markKind(needsSecondWord, notKindC, record, isKindC)
   end
 end
 
+-- The blocked names (of known recipes the player does not listen to) that no indexed recipe has,
+-- as { phrase, words, entries }. Each is put in fullNames: a full name beats another recipe's
+-- alias, whether the player listens to it or not. Aliases.Build adds to entries the live recipes
+-- that have the name as an alias.
+local function parseBlocked(blocked, fullNames, pause)
+  local list = {}
+  for _, name in ipairs(blocked) do
+    pause()
+    local phrase, words = Aliases.Normalize(name)
+    if phrase and not fullNames[phrase] then
+      local info = { phrase = phrase, words = words, entries = {} }
+      fullNames[phrase] = info
+      list[#list + 1] = info
+    end
+  end
+  return list
+end
+
+-- Whether some words in a row are the phrase of a record.
+local function holdsRecord(index, records, words)
+  for first, word in ipairs(words) do
+    if index.phraseIds[word] then -- most words start no phrase, so few strings are joined
+      for last = first, #words do
+        if records[concat(words, " ", first, last)] then
+          return true
+        end
+      end
+    end
+  end
+  return false
+end
+
+local function fileBlocked(index, info, phrase)
+  local record = { phrase = phrase, wordCount = #info.words, blocked = true }
+  if info.entries[1] then
+    record.entries = info.entries
+    index.needsSecondWord[record] = index.needsSecondWord[info]
+  end
+  PhraseMatch.Add(index, record, info.words[1])
+end
+
+-- Files the blocked names that hold a live phrase, so PhraseMatch hides that phrase where a line
+-- writes the whole name ("white linen" in "White Linen Shirt"), and those that are a live recipe's
+-- alias ("Philosopher's Stone" of Primal Philosopher's Stone): their record keeps that recipe's
+-- entries, for a profession lead (Matcher's matchBlockedAlias). The others can hide nothing and cost no index
+-- memory. A blocked record is in no other structure: it never matches, joins or takes a typo. A
+-- name that ends in a slot, weapon or bag word is filed in the plural too ("WTB 2 runecloth bags"):
+-- those plurals are words (Slang), so they would complete a one-word alias inside the name.
+local function addBlocked(index, records, list, pause)
+  for _, info in ipairs(list) do
+    pause()
+    local words = info.words
+    if info.entries[1] or holdsRecord(index, records, words) then
+      fileBlocked(index, info, info.phrase)
+      local plural = info.phrase .. "s"
+      if Slang.wordSet[words[#words] .. "s"] and not records[plural] then
+        fileBlocked(index, info, plural)
+      end
+    end
+    index.needsSecondWord[info] = nil
+  end
+end
+
+-- One shared set per rank: hardly any name holds two rank words.
+local ONE_RANK = {}
+for _, rank in pairs(rankWords) do
+  ONE_RANK[rank] = { [rank] = true }
+end
+
+-- index.ranksOf[key] = { rank = true, ... }: the ranks in the names of a group, or of a record's
+-- recipes (so a repeated short name of many recipes costs no walk); none, no set.
+local function addRanks(ranksOf, key, words)
+  for _, word in ipairs(words) do
+    local rank, known = rankWords[word], ranksOf[key]
+    if rank and known == nil then
+      ranksOf[key] = ONE_RANK[rank]
+    elseif rank and not known[rank] then
+      local both = { [rank] = true }
+      for other in pairs(known) do
+        both[other] = true
+      end
+      ranksOf[key] = both
+    end
+  end
+end
+
 -- names = { { name = lowercase recipe name, entry = entry, pending = true|nil }, ... } in
--- build order. Fills index.nameIndex, phraseSet, recipeRecords, needsSecondWord, phraseIds, phraseKeys,
--- phraseWordRange, joinIndex, statSlotIndex and enchantSlotWords; intentSet and blockerSet
+-- build order. Fills index.nameIndex, phraseSet, recipeRecords, needsSecondWord, ranksOf, phraseIds,
+-- phraseKeys, phraseWordRange, joinIndex, statSlotIndex and enchantSlotWords; intentSet and blockerSet
 -- must already be set. pause (optional) runs inside the long loops: Index's sliced build yields
--- there, so it is never called from a sort comparator.
-function Aliases.Build(index, names, pause)
+-- there, so it is never called from a sort comparator. blocked (optional) = the lowercase names of
+-- known recipes left out of names (muted or unbound).
+function Aliases.Build(index, names, pause, blocked)
   pause = pause or Slicer.NoPause
   index.phraseSet, index.recipeRecords, index.needsSecondWord, index.joinIndex = {}, {}, {}, {}
+  index.ranksOf = {}
   local notKindC = {}
   PhraseMatch.Begin(index)
   StatSlot.Begin(index)
@@ -272,6 +377,7 @@ function Aliases.Build(index, names, pause)
       end
     end
   end
+  local blockedList = parseBlocked(blocked or {}, fullNames, pause)
   local owner, guard = uniqueWords(parsed, names, pause), guardSet(index)
   local records = {}
   for _, item in ipairs(names) do
@@ -280,6 +386,8 @@ function Aliases.Build(index, names, pause)
       local words, entry = info.words, item.entry
       local full = recordFor(index, records, info.phrase, words[1], #words, true)
       addEntry(full, entry)
+      addRanks(index.ranksOf, entry.group, words)
+      addRanks(index.ranksOf, full, words)
       if type(entry.recipeKey) == "number" then -- a recipe link's spell ID (Tokenizer.linkIDs)
         index.recipeRecords[entry.recipeKey] = full
       end
@@ -293,10 +401,12 @@ function Aliases.Build(index, names, pause)
         local aliases = info.aliases
         for k = 1, #aliases, 4 do
           -- §6.3 4.2: a full name beats its own alias, so a phrase that is some recipe's full
-          -- name holds full-name entries only.
-          if not fullNames[aliases[k]] then
-            local record = recordFor(index, records, aliases[k], aliases[k + 1], aliases[k + 2], false)
+          -- name holds full-name entries only, and a blocked recipe's name keeps its own list.
+          local owned = fullNames[aliases[k]]
+          if owned ~= true then
+            local record = owned or recordFor(index, records, aliases[k], aliases[k + 1], aliases[k + 2], false)
             addEntry(record, entry)
+            addRanks(index.ranksOf, record, words)
             markKind(index.needsSecondWord, notKindC, record, aliases[k + 3])
           end
         end
@@ -305,6 +415,7 @@ function Aliases.Build(index, names, pause)
     end
     pause()
   end
+  addBlocked(index, records, blockedList, pause)
   StatSlot.Finish(index, pause)
   addJoins(index, records, pause)
   shareEntryLists(index, records, pause)

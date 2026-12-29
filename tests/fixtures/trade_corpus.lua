@@ -586,7 +586,7 @@ return {
   { text = "DPS LF group", expect = "silent", stop = "nomatch", src = "forever", note = "no step 4 match" },
   { text = "LF Healer RFC then gtg", expect = "silent", stop = "nomatch", src = "forever", note = "no step 4 match" },
   { text = "LF1M RFC, need a Healer.", expect = "silent", stop = "nomatch", src = "forever", note = "no step 4 match" },
-  { text = "LFM Premade BGs, be geared need 4 healers", expect = "silent", stop = "nomatch", src = "forever", note = "no step 4 match" },
+  { text = "LFM Premade BGs, be geared need 4 healers", expect = "silent", stop = "intent", src = "forever", note = "asks for players" },
   {
     text = "Any ROL groups?",
     expect = "silent",
@@ -735,9 +735,9 @@ return {
   {
     text = "Whats peoples views on removing weapon based racials? I feel it kills some of the flavour",
     expect = "silent",
-    stop = "prefilter",
+    stop = "intent",
     src = "forever",
-    note = "step 2: no intent word as a substring",
+    note = "step 3: no intent word as a whole token | 'some' passes the prefilter for 'someone' (RequestWords)",
   },
   { text = "no maces for hunters", expect = "silent", stop = "prefilter", src = "forever", note = "step 2: no intent word as a substring" },
 }

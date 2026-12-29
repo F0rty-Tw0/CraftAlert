@@ -13,10 +13,11 @@ local ClassicRowsStub = require("tests.helpers.classic_rows_stub")
 local SettingsFixture = require("tests.helpers.settings_fixture")
 local Widgets = require("tests.helpers.widgets")
 
-local CHANNEL, YELL, PLAYER_RESTING = "CHAT_MSG_CHANNEL", "CHAT_MSG_YELL", "PLAYER_UPDATE_RESTING"
+local CHANNEL, SAY, YELL, PLAYER_RESTING = "CHAT_MSG_CHANNEL", "CHAT_MSG_SAY", "CHAT_MSG_YELL", "PLAYER_UPDATE_RESTING"
 -- Timer delays the plan allows (§4.3 rule 1): index coalescing 0, bind tick 1, toast auto-hide
--- (20 s by default), lead expiry (timeout + 1 s, 601 with the default 10 min).
-local ALLOWED_DELAYS = { [0] = true, [1] = true, [20] = true, [601] = true }
+-- (20 s by default), lead expiry (timeout + 1 s, 601 with the default 10 min), enchant texts
+-- (Professions/RecipeTexts: 1 s, 5 s, 30 s).
+local ALLOWED_DELAYS = { [0] = true, [1] = true, [5] = true, [20] = true, [30] = true, [601] = true }
 -- Own globals the tests below and Core/Bindings.lua create (Wow.stub restores only what it stubbed).
 local OWN_GLOBALS_SET = {
   "CraftAlertDB",
@@ -108,9 +109,34 @@ local function publicChatEvents()
   return events
 end
 
--- The fixture crafter's professions: Blacksmithing on Retail; on Classic (`flavor` not retail)
--- the skill lines with the Blacksmithing and Enchanting windows, and the learn message string.
+-- Forever: an English client with Enchanting as slot and open window, one enchant learned and one
+-- not. No effect text ever loads, so the text passes go through all their timers.
+local function installForeverEnchanting()
+  local own = { professionID = 2909, parentProfessionID = 333 }
+  ProfessionsRetail.install({
+    slots = { { name = "Enchanting", skillLine = 333 } },
+    base = 333,
+    recipes = {
+      { id = 1, name = "Enchant Bracer - Health", learned = true, profession = own },
+      { id = 2, name = "Enchant Weapon - Crusader", learned = false, profession = own },
+    },
+    texts = {},
+    autoCache = true,
+  })
+  Wow.newTimers()
+  Wow.stub("GetLocale", function()
+    return "enUS"
+  end)
+end
+
+-- The fixture crafter's professions: Blacksmithing on Retail, Enchanting on Forever; on Classic (any
+-- other `flavor`) the skill lines with the Blacksmithing and Enchanting windows, and the learn
+-- message string.
 local function installProfessions(flavor)
+  if flavor == "forever" then
+    installForeverEnchanting()
+    return
+  end
   if flavor == "retail" then
     ProfessionsRetail.install({
       slots = { { name = "Blacksmithing", skillLine = 164 } },
@@ -166,7 +192,7 @@ local function withTraps(fn, learnSignal, flavor)
     installProfessions(flavor)
     -- On Classic, the TradeSkill and Craft windows' addons already loaded: their row buttons are
     -- Blizzard globals behind the traps.
-    if flavor ~= "retail" then
+    if flavor ~= "retail" and flavor ~= "forever" then
       state.windows = ClassicRowsStub.install({ craft = true, loaded = true })
     end
     local verify
@@ -372,10 +398,10 @@ local function testAddonObeysTheRules()
     Assert.equal(ns.Leads.HasActive(), false)
     Assert.same({ rawget(_G, "SLASH_CRAFTALERT1"), rawget(_G, "SLASH_CRAFTALERT2") }, { "/craftalert", "/ca" })
 
-    -- The login rebuild activated the scan: the channel and yell events only (the trap saw the gate
+    -- The login rebuild activated the scan: the channel, say and yell events only (the trap saw the gate
     -- already active); whisper events wait for a lead.
     Assert.equal(ns.ScanGate.IsActive(), true)
-    Assert.same(publicChatEvents(), { CHANNEL, YELL })
+    Assert.same(publicChatEvents(), { CHANNEL, SAY, YELL })
 
     -- Leaving the city drops it again; entering brings it back.
     state.resting = false
@@ -383,14 +409,14 @@ local function testAddonObeysTheRules()
     Assert.same(publicChatEvents(), {}, "paused: no public chat event")
     state.resting = true
     Wow.fireEvent(PLAYER_RESTING)
-    Assert.same(publicChatEvents(), { CHANNEL, YELL })
+    Assert.same(publicChatEvents(), { CHANNEL, SAY, YELL })
 
     -- A request becomes a lead and its toast (whisper events on); a left-click on the toast
     -- greets: notice, then whisper.
     fireRequest("LF plate belt", "Customer-OtherRealm")
     local lead = ns.Leads.Latest()
     Assert.truthy(lead, "the request made a lead")
-    Assert.same(publicChatEvents(), { CHANNEL, "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", YELL })
+    Assert.same(publicChatEvents(), { CHANNEL, SAY, "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", YELL })
     local toast = G("CraftAlertToast")
     Assert.equal(toast:IsShown(), true, "Bootstrap shows the toast for a new lead")
     Wow.clock.gettime = Wow.clock.gettime + 1
@@ -422,7 +448,7 @@ local function testAddonObeysTheRules()
     Wow.clock.gettime = Wow.clock.gettime + 1
     G("CraftAlert_DismissLatest")()
     Assert.equal(ns.Leads.HasActive(), false)
-    Assert.same(publicChatEvents(), { CHANNEL, YELL })
+    Assert.same(publicChatEvents(), { CHANNEL, SAY, YELL })
 
     -- The settings pages under the traps: every page, and settings that rebuild, re-evaluate,
     -- re-arm and repaint (the pane in the leads window adds no UISpecialFrames entry).
@@ -435,7 +461,7 @@ local function testAddonObeysTheRules()
     Widgets.click(onlyResting)
     local guild = SettingsFixture.row("Guild").input
     Widgets.click(guild)
-    Assert.same(publicChatEvents(), { CHANNEL, "CHAT_MSG_GUILD", YELL }, "the gate registers a new channel at once")
+    Assert.same(publicChatEvents(), { CHANNEL, "CHAT_MSG_GUILD", SAY, YELL }, "the gate registers a new channel at once")
     Widgets.click(guild)
     SettingsFixture.open(ns, "Alerts")
     Widgets.slide(SettingsFixture.row("Lead timeout").input, 5)
@@ -451,7 +477,7 @@ local function testAddonObeysTheRules()
       { rawget(G("UISpecialFrames"), 1), rawget(G("UISpecialFrames"), 2), rawget(G("UISpecialFrames"), 3) },
       { "CraftAlertLeadsWindow", nil, nil }
     )
-    Assert.same(publicChatEvents(), { CHANNEL, YELL }, "and drops it at once")
+    Assert.same(publicChatEvents(), { CHANNEL, SAY, YELL }, "and drops it at once")
 
     -- Slash commands under the traps: the windows, a test line (a toast and a test lead) and /ca perf
     -- around one chat line (swapping the handler registers no event and arms no timer).
@@ -466,7 +492,7 @@ local function testAddonObeysTheRules()
     slash("perf")
     slash("help")
     Assert.equal(#ns.Leads.List(), leadsBefore + 2, "the timed handler still makes the lead")
-    Assert.same(publicChatEvents(), { CHANNEL, "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", YELL }, "only that lead's whisper events")
+    Assert.same(publicChatEvents(), { CHANNEL, SAY, "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", YELL }, "only that lead's whisper events")
     for _, timer in ipairs(Wow.timers) do
       Assert.truthy(ALLOWED_DELAYS[timer.delay], "timer with delay " .. tostring(timer.delay))
     end
@@ -516,7 +542,7 @@ local function testClassicObeysTheRules()
     Wow.fireEvent("PLAYER_LOGIN")
     ns.Slicer.Drain()
     Assert.equal(ns.ScanGate.IsActive(), true)
-    Assert.same(publicChatEvents(), { CHANNEL, "CHAT_MSG_SYSTEM", YELL })
+    Assert.same(publicChatEvents(), { CHANNEL, SAY, "CHAT_MSG_SYSTEM", YELL })
 
     Wow.fireEvent("TRADE_SKILL_SHOW")
     Wow.fireEvent("CRAFT_SHOW")
@@ -570,6 +596,42 @@ local function testClassicMarkersObeyTheRules()
   end, true, "tbc")
 end
 
+-- Runs every pending timer of exactly this delay; one it arms anew stays pending.
+local function fireDelay(delay)
+  local due = {}
+  for i = #Wow.timers, 1, -1 do
+    if Wow.timers[i].delay == delay then
+      table.insert(due, 1, table.remove(Wow.timers, i))
+    end
+  end
+  for _, timer in ipairs(due) do
+    timer.fn()
+  end
+end
+
+-- Forever under the traps: opening Enchanting saves its list, builds the lookup and asks for the
+-- enchant texts, which arrive late or never: 1, 5 and 30 s after the pass before.
+local function testForeverTextsObeyTheRules()
+  withTraps(function(state)
+    local ns = loadAddon()
+    state.isActive = ns.ScanGate.IsActive
+    Wow.fireEvent("ADDON_LOADED", "CraftAlert")
+    Wow.fireEvent("PLAYER_LOGIN")
+    ns.Slicer.Drain()
+    Wow.fireEvent("TRADE_SKILL_SHOW")
+    local seen = {}
+    for _, delay in ipairs({ 1, 5, 30 }) do
+      ns.Slicer.Drain()
+      for _, timer in ipairs(Wow.timers) do
+        Assert.truthy(ALLOWED_DELAYS[timer.delay], "timer with delay " .. tostring(timer.delay))
+        seen[timer.delay] = true
+      end
+      fireDelay(delay)
+    end
+    Assert.same({ seen[1], seen[5], seen[30] }, { true, true, true })
+  end, nil, "forever")
+end
+
 -- Shipped folders only (the TOC lists exactly those): tools/ is not in it.
 local function testSourceRules()
   local sendsAddonMessage = {}
@@ -592,5 +654,6 @@ return function()
   testClassicObeysTheRules()
   testMarkersObeyTheRules()
   testClassicMarkersObeyTheRules()
+  testForeverTextsObeyTheRules()
   testSourceRules()
 end

@@ -39,6 +39,8 @@ function SlashFixture.load(opts)
     end,
   })
   ns.Index.OnRebuilt(ns.Matcher.SetIndex)
+  ns.Ledger.Install(db)
+  ns.SilencedLines.Install(db)
   ns.ScanGate.Install(db)
   ns.Index.OnRebuilt(ns.ScanGate.Evaluate)
   ns.Index.Rebuild()

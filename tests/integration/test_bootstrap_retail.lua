@@ -16,7 +16,7 @@ local LEAD_AGE = 60
 -- The default lead timeout is 10 min; the expiry timer waits one second past it.
 local EXPIRY_DELAY = 600 - LEAD_AGE + 1
 local BELT_LINK = "|cff0070dd|Hitem:190001::::::::70:::::|h[Sim Plate Belt]|h|r"
-local STATUS_ACTIVE = "Listening in Trade, Services, Yell — 3 recipes, 1 crafter"
+local STATUS_ACTIVE = "Listening in Trade, Services, General, Yell, Say — 3 recipes, 1 crafter"
 local STATUS_UNREAD = "Paused — no profession read yet: open Blacksmithing once"
 local STATUS_NOT_STARTED = "Paused — Craft Alert did not start; /reload to try again"
 local NO_DB = "Craft Alert's saved data did not load; /reload to try again"
@@ -251,6 +251,7 @@ local function testFreshInstall()
   Assert.equal(session.toasts, 1, "one toast per new lead")
   local toast = rawget(_G, "CraftAlertToast")
   launcher.center = { 1800, 100 }
+  launcher.scripts.OnDragStart(launcher)
   launcher.scripts.OnDragStop(launcher) -- Bootstrap wired Launcher.OnMoved(AlertToast.Dock)
   Assert.equal(toast:GetPoint(), "BOTTOMRIGHT")
   Assert.equal(toast:IsShown(), true)
@@ -276,7 +277,9 @@ local function testFreshInstall()
   })
   Assert.equal(lead.greeted, true)
   -- Bootstrap installed the ledger: the new lead and its greeting are today's counters.
-  Assert.same(ns.Ledger.Today(), { seen = 1, greeted = 1, replied = 0, filled = 0 }, "Ledger.Install subscribed")
+  Assert.same(ns.Ledger.Today(), { seen = 1, greeted = 1, replied = 0, filled = 0, silenced = 0 }, "Ledger.Install subscribed")
+  ns.SilencedLines.Add("Bob", "LF crusader")
+  Assert.equal(#rawget(_G, "CraftAlertDB").silenced, 1, "SilencedLines.Install: the rows are saved")
   -- Retail: the greeted customer's order filled (the event names them without a realm) counts.
   Assert.truthy(isRegistered(ORDER_FILLED), ORDER_FILLED .. " registered on Retail")
   Wow.fireEvent(ORDER_FILLED, 0, "Sim Plate Belt", "Customer", 0, 1)
@@ -842,6 +845,35 @@ local function testLaterRebuildPrintsNothing()
   Assert.same(chatSince(before), {}, "nothing is owed after the first build")
 end
 
+-- The "cannot make" check is Forever's (spec cannot-make): in an English Retail client, so that only the
+-- flavor keeps it off, a read of the window and two learns save no list and no mark, and start no job.
+local function testNothingNewOffForever(db)
+  local session, state = startClient(db)
+  Wow.stub("GetLocale", function()
+    return "enUS"
+  end)
+  -- Not learned, and named by its own lookup: what a walk puts on the list where the check is on.
+  local boots = { id = 9009, name = "Sim Plate Boots", profession = { professionID = 2872, parentProfessionID = BS } }
+  state.recipes = { boots, unpack(RECIPES) }
+  local ns = login(session)
+  Wow.fireEvent("TRADE_SKILL_SHOW")
+  ns.Slicer.Drain()
+  Wow.fireEvent("NEW_RECIPE_LEARNED", 404)
+  Wow.fireEvent("NEW_RECIPE_LEARNED", Wow.secret(1))
+  Assert.equal(ns.Slicer.IsRunning("lookup"), false)
+  Assert.equal(ns.Slicer.IsRunning("texts"), false)
+  ns.Slicer.Drain()
+  local saved = rawget(_G, "CraftAlertDB")
+  Assert.equal(saved.catalog, nil)
+  Assert.equal(ns.Index.Current().cannot, nil)
+  for _, record in pairs(saved.characters) do
+    Assert.equal(record.learnt, nil)
+    for _, profession in pairs(record.professions) do
+      Assert.equal(profession.unsure, nil)
+    end
+  end
+end
+
 local function deepCopy(value)
   if type(value) ~= "table" then
     return value
@@ -887,5 +919,6 @@ return function()
   testCraftScanOffer(deepCopy(saved))
   testRecipeMarkers(deepCopy(saved))
   testNoMarkersOnClassic(deepCopy(saved))
+  testNothingNewOffForever(deepCopy(saved))
   Wow.reset()
 end

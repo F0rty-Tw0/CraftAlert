@@ -147,6 +147,15 @@ local function dropRecipes(recipes, professionKey)
   end
 end
 
+-- Spec cannot-make §5.2 case 2: an import stops counting after a week, a local list never does. So
+-- on Forever each profession of a record that stops being an import is in doubt until its own
+-- window was walked.
+local function markUnsure(character)
+  for _, profession in pairs(character.professions) do
+    profession.unsure = true
+  end
+end
+
 -- Rebuilds the character's professions from the client (`primary` is the player's choice
 -- per profession, so it is kept, never derived from the slot) and removes the recipes of a
 -- profession it no longer has. Other characters are never touched. Unknown data writes
@@ -158,10 +167,19 @@ end
 -- in Order.
 -- Trade-off: a character that unlearns both professions keeps its stale data until it
 -- learns one. A list of non-crafting professions only (gathering...) is real data and drops.
+-- The logged-in character is this account's own, so a record that came from an import string stops
+-- being one, on a partial read too: an import is never exported, and the next import replaces it.
+-- Its doubt marks are set there too, so only once.
 -- Runs at login and on SKILL_LINES_CHANGED. → whether Order changed (rebuild the index).
 function ProfessionList.Refresh(db, charKey)
   local list, slots, professionSlots, hidden = currentProfessions()
   local character = db.characters[charKey]
+  if character then
+    if FlavorCompat.isForever and character.source == "import" then
+      markUnsure(character)
+    end
+    character.source, character.importedAt = "local", nil
+  end
   if list == nil or isPartial(list, slots, professionSlots, character) then
     seedOrder(character)
     return false
@@ -180,6 +198,7 @@ function ProfessionList.Refresh(db, charKey)
       primary = old ~= nil and old.primary == true,
       read = old ~= nil and old.read == true,
       newestLine = old and old.newestLine or nil,
+      unsure = old and old.unsure or nil,
     }
     keys[#keys + 1] = profession.key
   end

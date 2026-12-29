@@ -143,11 +143,11 @@ local function testGeneralPage()
   end, "no visible row")
   open(ns, "General")
   Widgets.click(row("General").input)
-  Assert.equal(settings.channels.general, true)
+  Assert.equal(settings.channels.general, false)
   Assert.same(take(refreshes), { "rebuild:channels", "evaluate" })
   Widgets.click(row("Trade").input)
   Assert.equal(settings.channels.trade, false)
-  for _, label in ipairs({ "Services", "LookingForGroup", "Guild", "Communities", "Yell" }) do
+  for _, label in ipairs({ "Services", "LookingForGroup", "Guild", "Communities", "Yell", "Say" }) do
     Assert.truthy(row(label), label .. " exists on Retail")
   end
   -- The page shows what the db holds each time it opens.
@@ -168,6 +168,7 @@ local function testChannelsPerFlavor()
   Assert.truthy(row("Trade"))
   Assert.truthy(row("Guild"))
   Assert.truthy(row("Yell"))
+  Assert.truthy(row("Say"))
   Assert.raises(function()
     row("Services")
   end, "no visible row")
@@ -367,6 +368,35 @@ local function testGreetingsPage()
   Assert.truthy(tagged:find("L:Alt item: ", 1, true), tagged)
 end
 
+-- A note still being typed when another profession is picked is kept for the profession it was typed
+-- for, whether or not the client took the focus off the box before the pick (Classic does not).
+local function testGreetingsNotePendingOnPick()
+  for _, clientClears in ipairs({ false, true }) do
+    local ns, db = SettingsFixture.load({
+      db = function(accountDb)
+        accountDb.characters["Me-Realm"] = character({
+          [164] = { name = "Blacksmithing", primary = false, read = true },
+          [333] = { name = "Enchanting", primary = false, read = true },
+        })
+      end,
+    })
+    open(ns, "Greetings")
+    local box = row("Note").input
+    box:SetFocus()
+    box:SetText("Bring mats.")
+    if clientClears then
+      box:ClearFocus()
+    end
+    Widgets.pick(row("Note for").input, 333)
+    Assert.same(db.settings.notes, { [164] = "Bring mats." })
+    Assert.equal(box:GetText(), "", "the box shows the picked profession's note")
+    Widgets.type(box, "Own rods.")
+    Widgets.pick(row("Note for").input, 164)
+    Assert.same(db.settings.notes, { [164] = "Bring mats.", [333] = "Own rods." })
+    Assert.equal(box:GetText(), "Bring mats.")
+  end
+end
+
 -- Spec §10 C4: the placeholder help names {city} on Forever and the Classic flavors, never on Retail
 -- (the tag is empty there). isRetail is computed at load, so the fixture sets it beside flavorKey.
 local function testGreetingsCityHelp()
@@ -403,5 +433,6 @@ return function()
   testAlertsPage()
   testAlertsPageNeedsNoWindow()
   testGreetingsPage()
+  testGreetingsNotePendingOnPick()
   testGreetingsCityHelp()
 end

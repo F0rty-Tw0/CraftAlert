@@ -5,6 +5,7 @@ local Fixture = require("tests.helpers.matcher_fixture")
 local Toc = require("tests.helpers.toc")
 
 local T0 = 1000
+local BOB = "Bob-Draenor"
 local INFORM, WHISPER = "CHAT_MSG_WHISPER_INFORM", "CHAT_MSG_WHISPER"
 
 -- Names the stubbed issecretvalue reports as secret (a real secret string still has type
@@ -34,7 +35,15 @@ local function setup(restored, flavor)
     return secretNames[value] == true
   end)
   Fresh.require("Core.FlavorCompat")
-  for _, name in ipairs({ "Model.RealmTag", "Model.CrafterRank", "Model.Leads", "Model.WhisperTracker" }) do
+  for _, name in ipairs({
+    "Model.Greeting",
+    "Model.SendGuard",
+    "Model.RealmTag",
+    "Model.CrafterRank",
+    "Model.Leads",
+    "Model.GreetAction",
+    "Model.WhisperTracker",
+  }) do
     ns[string.match(name, "%.(%w+)$")] = Fresh.require(name)
   end
   for i, customer in ipairs(restored or {}) do
@@ -56,7 +65,124 @@ local function registered()
   return frame ~= nil and frame:IsEventRegistered(INFORM), frame ~= nil and frame:IsEventRegistered(WHISPER)
 end
 
+-- Three leads of one customer (ids 1 to 3, 3 the newest) and the real GreetAction with its send
+-- APIs stubbed. → ns, flags(): the greeted flag of each lead, oldest first.
+local function threeLeads()
+  local ns, db = setup({ BOB, BOB, BOB })
+  Wow.clock.gettime = 50
+  local function none() end
+  Wow.stub("C_ChatInfo", { SendAddonMessage = none, SendChatMessage = none })
+  Wow.stub("ChatFrameUtil", { SendTellWithMessage = none, SendTell = none })
+  Wow.stub("CraftAlertDB", db)
+  for _, lead in ipairs(db.leads) do
+    lead.kind, lead.prof, lead.profName, lead.crafter, lead.message = "profession", 164, "Blacksmithing", "Me-Realm", "LF smith"
+  end
+  ns.WhisperTracker.Install()
+  local function flags()
+    return { db.leads[1].greeted, db.leads[2].greeted, db.leads[3].greeted }
+  end
+  return ns, flags, db.leads
+end
+
+-- The game reports our own greeting back with the customer's name only: it belongs to the lead
+-- that was greeted, not to the customer's newest one.
+local function testOwnEchoMarksNoOtherLead()
+  local ns, flags, leads = threeLeads()
+  local greeted = 0
+  ns.Leads.On("greeted", function()
+    greeted = greeted + 1
+  end)
+  ns.GreetAction.Greet(leads[1], 49)
+  Wow.fireEvent(INFORM, "Hi!", BOB)
+  Assert.same(flags(), { true, false, false }, "our own echo")
+  Assert.equal(greeted, 1, "the ledger counts one")
+  Wow.fireEvent(INFORM, "typed by hand", BOB)
+  Assert.same(flags(), { true, false, true }, "one echo per greeting: a manual whisper marks the newest")
+end
+
+-- Two greetings to one customer before the first echo comes back: each echo is one of ours.
+local function testTwoEchoesInFlight()
+  local ns, flags, leads = threeLeads()
+  ns.GreetAction.Greet(leads[1], 49)
+  ns.GreetAction.Greet(leads[2], 49)
+  Wow.fireEvent(INFORM, "Hi!", BOB)
+  Wow.fireEvent(INFORM, "Hi!", BOB)
+  Assert.same(flags(), { true, true, false })
+end
+
+-- The greeted lead was dismissed before its echo came: still not a whisper about another lead.
+local function testEchoOfDismissedLead()
+  local ns, _, leads = threeLeads()
+  local newest = leads[3]
+  ns.GreetAction.Greet(leads[1], 49)
+  ns.Leads.Dismiss(1)
+  Wow.fireEvent(INFORM, "Hi!", BOB)
+  Assert.equal(newest.greeted, false)
+end
+
+-- A send the server dropped has no echo; it must not swallow a whisper typed later.
+local function testFailedSendExpires()
+  local ns, flags, leads = threeLeads()
+  ns.GreetAction.Greet(leads[1], 49)
+  Wow.clock.gettime = 56
+  Wow.fireEvent(INFORM, "typed by hand", BOB)
+  Assert.same(flags(), { true, false, true })
+end
+
+-- A whisper box opened from a lead, with the greeting (shift-click) or empty (ctrl-click), and
+-- sent by the player greets that lead; the last box opened for the customer counts.
+local function testOpenedBoxMarksItsLead()
+  local ns, flags, leads = threeLeads()
+  ns.GreetAction.Prefill(leads[2])
+  Wow.clock.gettime = 90
+  Wow.fireEvent(INFORM, "Hi, edited", BOB)
+  Assert.same(flags(), { false, true, false }, "prefilled from the middle lead")
+
+  ns, flags, leads = threeLeads()
+  ns.GreetAction.Prefill(leads[2])
+  ns.GreetAction.Empty(leads[1])
+  Wow.fireEvent(INFORM, "hello", BOB)
+  Assert.same(flags(), { true, false, false }, "the later box replaces the earlier")
+
+  ns, flags, leads = threeLeads()
+  ns.GreetAction.Greet(leads[1], 50) -- shown for 0 s: opens the box instead of sending
+  Assert.same(flags(), { false, false, false })
+  Wow.fireEvent(INFORM, "Hi!", BOB)
+  Assert.same(flags(), { true, false, false }, "a refused greet the player sent")
+
+  ns, flags, leads = threeLeads()
+  ns.GreetAction.Prefill(leads[1])
+  Wow.clock.gettime = 111
+  Wow.fireEvent(INFORM, "typed by hand", BOB)
+  Assert.same(flags(), { false, false, true }, "a box left alone for a minute")
+
+  ns, _, leads = threeLeads()
+  local newest = leads[3]
+  ns.GreetAction.Prefill(leads[1])
+  ns.Leads.Dismiss(1)
+  Wow.fireEvent(INFORM, "Hi!", BOB)
+  Assert.equal(newest.greeted, true, "a box whose lead has left the list")
+end
+
+-- A box open for one lead while another is greeted: the greeting's echo is not the box's whisper.
+local function testEchoBeforeOpenedBox()
+  local ns, flags, leads = threeLeads()
+  ns.GreetAction.Prefill(leads[2])
+  ns.GreetAction.Greet(leads[1], 49)
+  Wow.fireEvent(INFORM, "Hi!", BOB)
+  Assert.same(flags(), { true, false, false })
+  Wow.fireEvent(INFORM, "Hi, edited", BOB)
+  Assert.same(flags(), { true, true, false })
+end
+
 return function()
+  testOwnEchoMarksNoOtherLead()
+  testTwoEchoesInFlight()
+  testEchoOfDismissedLead()
+  testFailedSendExpires()
+  testOpenedBoxMarksItsLead()
+  testEchoBeforeOpenedBox()
+
   -- Whisper events follow the leads: none without a lead, both while one is unexpired.
   local ns = setup()
   ns.WhisperTracker.Install()
@@ -168,8 +294,8 @@ return function()
   table.sort(replied)
   Assert.same(replied, { 1, newer.id })
 
-  -- Forever whispers carry no realm: the sender "Bob Smith" is the lead's customer on the own realm.
-  ns = setup({ "Bob Smith-Realm" }, "forever")
+  -- Forever whispers carry no realm, and neither does the lead's customer.
+  ns = setup({ "Bob Smith" }, "forever")
   replied = {}
   ns.Leads.On("replied", function(l)
     replied[#replied + 1] = l.id

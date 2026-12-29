@@ -1,5 +1,6 @@
 local Wow = require("tests.helpers.wow")
 local Fixture = require("tests.helpers.matcher_fixture")
+local Book = require("tests.helpers.cannot_make_fixture")
 
 -- §6.3 step 4.4 (wordIndex words) and the §6.4 ambiguous words, through Matcher.Match.
 local ENCH, BS, TAILOR, LW = Fixture.ENCH, Fixture.BS, Fixture.TAILOR, Fixture.LW
@@ -90,6 +91,8 @@ local function testBackIsCloak()
   end)
   expect(ns, "LF back crafter", "item:606", "a cue word partners an ambiguous word")
   expect(ns, "LF cloth back", "item:606")
+  expect(ns, "WTB linen cloth, cloth back", "item:606", "another cloth")
+  expect(ns, "WTB silk, cloth back", "item:606", "two thoughts")
   expect(ns, "LF tailor back", "item:606", "a profession word is a cue word")
   expect(ns, "LF back", "stop:nomatch", "an ambiguous word alone")
   expect(ns, "LF tank for M+ will be back in 5", "stop:nomatch")
@@ -123,6 +126,50 @@ local function slotIndex(ns, withNeck, extra)
       extra(db)
     end
   end)
+end
+
+-- Cloth to craft with is no armor. Beside a piece to wear it is: the customer wants that piece of cloth
+-- or brings the cloth for it, so the line must not ask for the plate of a warrior.
+local function testClothToCraftWith()
+  local ns = Fixture.load()
+  slotIndex(ns)
+  local warrior = "Player-1-W"
+  for _, guid in ipairs({ warrior, "Player-1-M" }) do
+    Fixture.stubClasses({ [warrior] = "WARRIOR", ["Player-1-M"] = "MAGE" })
+    for _, material in ipairs({ "linen", "wool", "woolen", "silk", "mageweave", "rune", "fel", "moon", "netherweave", "frostweave" }) do
+      expect(ns, "WTB " .. material .. " cloth", "stop:nomatch", nil, guid)
+      expect(ns, "LF " .. material .. " cloth hood", "item:603", nil, guid)
+    end
+    expect(ns, "WTB SILK CLOTH /W ME WITH OFFER", "stop:nomatch", nil, guid)
+    expect(ns, "need linen cloth pants", "item:604", nil, guid)
+    expect(ns, "LF pants, i have silk cloth", "item:604", nil, guid)
+    expect(ns, "LF hood, have silk cloth", "item:603", nil, guid)
+    expect(ns, "LF silk cloth pantsx2", "item:604", "read again without the count", guid)
+    local tailor = "profession:" .. TAILOR
+    expect(ns, "LF silk cloth shirt", tailor, "a piece no slot word names", guid)
+    local pieces = "headband headbands mask gown kilt circlet cord britches breeches pantaloons overalls mittens blouse jacket "
+      .. "vestments wraps shoulderpads epaulets tabard bandana"
+    for piece in string.gmatch(pieces, "%a+") do
+      expect(ns, "LF silk cloth " .. piece, tailor, nil, guid)
+      expect(ns, "LF " .. piece .. ", have silk cloth", tailor, nil, guid)
+      expect(ns, "LF " .. piece .. " have silk cloth pst", tailor, nil, guid)
+    end
+    -- An armor kit is no piece.
+    for _, kit in ipairs({ "and heavy armor kit", ", armor kits", "and wool cloth, heavy armor kits", ", armor-kit", ", armor kit, back in 5" }) do
+      expect(ns, "WTB silk cloth " .. kit, "stop:nomatch", nil, guid)
+    end
+    expect(ns, "WTB silk cloth armor", tailor, nil, guid)
+    expect(ns, "WTB silk cloth armor, kit later", tailor, "two thoughts", guid)
+    expect(ns, "WTB armor kit and silk cloth shirt", tailor, "another piece", guid)
+    expect(ns, "need someone to make armor, have silk cloth", tailor, nil, guid)
+    expect(ns, "LF good crafter, have silk cloth", tailor, nil, guid)
+    -- Everyday words name no piece (.claude/rules/matcher-adjacent-words.md).
+    for _, talk in ipairs({ "back in 5", "hand over", "ring me", "head to org" }) do
+      expect(ns, "WTB silk cloth " .. talk, "stop:nomatch", nil, guid)
+      expect(ns, "WTB silk cloth, " .. talk, "stop:nomatch", nil, guid)
+    end
+    expect(ns, "WTB silk cloth bag", "stop:nomatch", "a bag is no armor", guid)
+  end
 end
 
 -- User ruling 2026-10-24: the R1 nouns (leggings, grips, hood, ...) are slot words of their slot.
@@ -199,8 +246,8 @@ local function testOffHandIsNoSlotWord()
 end
 
 -- User ruling 2026-10-24 ("either slot counts"): a line whose counted words are all slot
--- words of different slots matches the recipes of any of them; a type word in the line, or
--- words of one slot only, keep the intersection. An ambiguous slot word joins the union only
+-- words of different slots matches the recipes of any of them; a type word beside one armor
+-- slot (two: test_matcher_two_pieces), or words of one slot only, keep the intersection. An ambiguous slot word joins the union only
 -- with a cue word next to it.
 local function testEitherSlotCounts()
   local ns = Fixture.load()
@@ -384,9 +431,60 @@ local function testTrinketByNameOnly()
   expect(ns, "LF silk charm", "item:950")
 end
 
+-- .claude/rules/matcher-adjacent-words.md, for the cannot-make check: back, hand, ring and head explain
+-- nothing next to a want nobody can make, except in four whole phrases without punctuation inside.
+-- "how much" and "let me know" need all their words the same way.
+-- "have" and "all" need their "mats" the same way, "main" and "1" their "hand", and "has" its "who".
+local function testEverydayWordsNextToAnUnmakeableWant()
+  local ns, db = Book.load()
+  Book.start(ns, db)
+  local silent, alert = "stop:cannotMake", "profession:" .. ENCH
+  for _, case in ipairs({
+    { "back in 5", silent },
+    { "back in 5m", silent },
+    { "back, in 5", alert },
+    { "back in, 5", alert },
+    { "back", alert },
+    { "ring me", silent },
+    { "ring, me", alert },
+    { "ring", alert },
+    { "hand over", silent },
+    { "hand, over", alert },
+    { "hand", alert },
+    { "come to you", silent },
+    { "come, to you", alert },
+    { "come to, you", alert },
+    { "lmk", silent },
+    { "how much", silent },
+    { "how, much", alert },
+    { "how", alert },
+    { "much", alert },
+    { "let me know", silent },
+    { "let, me know", alert },
+    { "let me, know", alert },
+    { "head", alert },
+    { "hood", alert },
+    { "have mats", silent },
+    { "have, mats", alert },
+    { "all mats", silent },
+    { "all, mats", alert },
+    { "main hand", silent },
+    { "main-hand", silent },
+    { "main, hand", alert },
+    { "1 hand", silent },
+    { "1. hand", alert },
+    { "who has", silent },
+    { "who, has", alert },
+  }) do
+    expect(ns, "LF enchanter crusader " .. case[1], case[2])
+    expect(ns, "LF enchanter crusader, " .. case[1], case[2])
+  end
+end
+
 return function()
   testWordIndex()
   testBackIsCloak()
+  testClothToCraftWith()
   testTrinketByNameOnly()
   testNamedProfessionNarrowing()
   testCueAdjacency()
@@ -402,5 +500,6 @@ return function()
   testProfessionTieBreak()
   testSixWordCap()
   testEnchantingNarrowing()
+  testEverydayWordsNextToAnUnmakeableWant()
   Wow.reset()
 end

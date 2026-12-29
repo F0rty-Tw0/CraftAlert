@@ -145,34 +145,40 @@ local function testCraftersPage()
 end
 
 -- The dropdown lists the player's realm first, then the other realms by realm and name. Only a
--- row on another realm shows its realm, Forever included.
+-- row on another realm shows its realm. On Forever a key is the name alone: one list by name.
 local function testCraftersDropdownOrder()
-  for _, flavor in ipairs({ "retail", "forever" }) do
+  local function listed(flavor, keys)
     local ns = SettingsFixture.load({
       flavor = flavor,
       db = function(accountDb)
-        crafters(accountDb)
-        for _, key in ipairs({ "Zed-Realm", "Bob-Alpha", "Amy-Alpha", "Cy-Beta" }) do
+        for _, key in ipairs(keys) do
           accountDb.characters[key] = { source = "local", enabled = true, realms = {}, professions = {}, recipes = {} }
         end
+        accountDb.characters[keys[1]].source = "import"
       end,
     })
     open(ns, "Crafters")
-    local character = row("Character").input
     local seen = {}
-    for _, entry in ipairs(character.menuEntries) do
+    for _, entry in ipairs(row("Character").input.menuEntries) do
       seen[#seen + 1] = entry.data .. " = " .. entry.text
     end
-    Assert.same(seen, {
-      "Alt-Realm = Alt (same account)",
-      "Me-Realm = Me (this character)",
-      "Zed-Realm = Zed (same account)",
-      "Amy-Alpha = Amy-Alpha (same account)",
-      "Bob-Alpha = Bob-Alpha (same account)",
-      "Far-Away = Far-Away (imported)",
-      "Cy-Beta = Cy-Beta (same account)",
-    }, flavor)
+    return seen
   end
+  Assert.same(listed("retail", { "Far-Away", "Me-Realm", "Alt-Realm", "Zed-Realm", "Bob-Alpha", "Amy-Alpha", "Cy-Beta" }), {
+    "Alt-Realm = Alt (same account)",
+    "Me-Realm = Me (this character)",
+    "Zed-Realm = Zed (same account)",
+    "Amy-Alpha = Amy-Alpha (same account)",
+    "Bob-Alpha = Bob-Alpha (same account)",
+    "Far-Away = Far-Away (imported)",
+    "Cy-Beta = Cy-Beta (same account)",
+  })
+  Assert.same(listed("forever", { "Far", "Me", "Zed", "Amy" }), {
+    "Amy = Amy (same account)",
+    "Far = Far (imported)",
+    "Me = Me (this character)",
+    "Zed = Zed (same account)",
+  })
 end
 
 -- A character on a realm not connected to the player's is off until it is turned on from here
@@ -313,6 +319,40 @@ local function testCraftersRecipeGroups()
   -- Every name holds a space: a search that lists them all, as a refresh.
   Widgets.type(row("Search recipes").input, " ")
   Assert.same(shownRecipeKeys(), { 9005, 9002, 9003, 9001, 9004 }, "the next refresh regroups")
+end
+
+-- A new search or another profession starts at the top of its results; a mute, one or all, keeps
+-- the list where it was scrolled to.
+local function testCraftersScrollResets()
+  local ns = SettingsFixture.load({
+    db = function(accountDb)
+      crafters(accountDb)
+      local recipes = {}
+      for i = 1, 40 do
+        recipes[1000 + i] = { name = string.format("Belt %02d", i), prof = BS }
+        recipes[2000 + i] = { name = string.format("Ring %02d", i), prof = ENCH }
+      end
+      accountDb.characters["Me-Realm"].recipes = recipes
+    end,
+  })
+  open(ns, "Crafters")
+  local function scroll()
+    local list = rowOf(shownRecipeKeys()[1]).parent
+    for _ = 1, 20 do
+      list.scripts.OnMouseWheel(list, -1)
+    end
+    return shownRecipeKeys()[1]
+  end
+  Assert.equal(scroll(), 1021)
+  Widgets.click(rowOf(1021).mute)
+  Assert.equal(shownRecipeKeys()[1], 1021, "a speaker click keeps the place")
+  Widgets.click(SettingsFixture.button(SettingsFixture.window(), "Mute all"))
+  Assert.equal(shownRecipeKeys()[1], 1021, "Mute all keeps the place")
+  Widgets.type(row("Search recipes").input, "belt")
+  Assert.equal(shownRecipeKeys()[1], 1001, "a search starts at its first match")
+  Assert.equal(scroll(), 1021)
+  Widgets.pick(row("Profession").input, ENCH)
+  Assert.equal(shownRecipeKeys()[1], 2001, "another profession starts at its first recipe")
 end
 
 -- Recipe rows show the crafted item's icon, else the recipe spell's (number keys), else the
@@ -692,6 +732,7 @@ return function()
   testCraftersRepaintsOnRebuild()
   testCraftersRecipeOrder()
   testCraftersRecipeGroups()
+  testCraftersScrollResets()
   testCraftersRecipeIcons()
   testCraftersRecipeBar()
   testCraftersEmptyList()

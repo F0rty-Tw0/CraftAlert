@@ -270,6 +270,41 @@ local function testDragApi()
   Assert.same(order, { "first", "second" }, "saved first, then each OnMoved in registration order")
 end
 
+-- Without an OnDragStop: the launcher hidden under the cursor ("Hide when no leads", or
+-- WhisperMessenger taking over) is dropped where it is.
+local function testHiddenMidDrag()
+  for _, how in ipairs({ "no leads", "suppressed" }) do
+    local ns, db = UiFixture.load()
+    setScan(ns, true)
+    local frame = ns.Launcher.Create()
+    local moved = 0
+    ns.Launcher.OnMoved(function()
+      moved = moved + 1
+    end)
+    frame.scripts.OnDragStart(frame)
+    frame:ClearAllPoints()
+    frame:SetPoint("BOTTOMRIGHT", rawget(_G, "UIParent"), "BOTTOMRIGHT", -20, 80)
+    if how == "suppressed" then
+      ns.Launcher.SetSuppressed(true)
+    else
+      db.settings.hideLauncherWhenNoLeads = true
+    end
+    ns.Launcher.Refresh()
+    Assert.equal(frame:IsShown(), false, how)
+    Assert.equal(frame.moving, false, how)
+    Assert.same(db.ui.launcher, { point = "BOTTOMRIGHT", relativePoint = "BOTTOMRIGHT", x = -20, y = 80 }, how)
+    Assert.equal(moved, 1, how)
+    frame.scripts.OnDragStop(frame)
+    Assert.equal(moved, 1, "a late OnDragStop does nothing")
+  end
+
+  local ns, db = UiFixture.load()
+  setScan(ns, true)
+  local frame = ns.Launcher.Create()
+  frame:Hide()
+  Assert.equal(db.ui.launcher.x, nil, "no drag: a hide saves no position")
+end
+
 -- 12.0: an addon call on the shared GameTooltip taints it (UI/Tooltip.lua). The launcher's tooltip is
 -- the addon's own GameTooltipTemplate frame, made once; the shared one is never read (its stub raises).
 local function testOwnTooltip()
@@ -327,6 +362,7 @@ return function()
   testBadgeLook()
   testIconAndPulse()
   testDragApi()
+  testHiddenMidDrag()
   testSuppressed()
   Wow.reset()
 end

@@ -50,6 +50,8 @@ local REQUIRED = {
 ---@type table
 local api = nil -- WM's API (the Connect handle, else _G.WhisperMessengerAPI) once Activate accepted it
 local active = nil -- nil until Activate ran, then whether it activated
+local named = false -- whether `api` is Craft Alert's own handle, so a refusal can be its own tick
+local allowed = true -- whether the player lets Craft Alert into WM, as last heard (setAllowed)
 ---@type table|nil
 local shown = nil -- { lead, shownAt } of the preview on WM's widget, nil when none
 ---@type table|nil
@@ -98,10 +100,53 @@ function WhisperBridge.IsCompactWindow()
   return ask("IsCompactWindow") == true
 end
 
+-- The info lines go out through SetContactInfo (UI/BridgeInfo.lua), a refusal or raise as false.
+local function sendInfo(customer, text, lines)
+  return ask("SetContactInfo", KEY, customer, text, lines)
+end
+
+local function syncInfo()
+  BridgeInfo.Sync(sendInfo)
+end
+
+-- The player's tick for Craft Alert on WM's Addons page; acts only on a change. WM calls it as the
+-- panel's onAccessChanged; for an older WM refreshBadge finds out. Off: WM removed the tab and wiped
+-- the info lines, so CraftAlert's own launcher is the button again. On: the launcher hides and the
+-- lines go out again. The launcher drops a lead's icon first: it hears nothing while suppressed, and
+-- would come back with the old one.
+local function setAllowed(flag)
+  if flag == allowed then
+    return
+  end
+  allowed = flag
+  if allowed then
+    Launcher.ShowLead(nil)
+  end
+  Launcher.SetSuppressed(allowed)
+  Launcher.Refresh()
+  if allowed then
+    syncInfo()
+  else
+    BridgeInfo.Forget()
+  end
+end
+
+-- Re-reads the tab's badge. An older WM tells nobody that the player changed the tick, so the answer
+-- is the signal: through the handle it is false only while the tick is off (or on an error inside WM,
+-- until the next answer), never for combat. The shared table's false can mean other things, and a
+-- raise or any other answer means nothing.
+local function refreshBadge()
+  local ok, answer = pcall(api.RefreshPanelBadge, KEY)
+  if named and ok and type(answer) == "boolean" then
+    setAllowed(answer)
+  end
+end
+
 -- /ca config: the panel on settings. Shown in settings → closes it (as the own window does); shown
 -- on the leads → settings; hidden → opens it, then settings (WM runs onShow inside ShowPanel).
 -- → whether WM answered; false leaves /ca config to the own window.
 local function toggleSettings()
+  refreshBadge()
   if BridgePanel.IsShown() then
     if BridgePanel.InSettings() then
       return ask("TogglePanel", KEY)
@@ -146,15 +191,6 @@ local function hideLater(isCurrent)
   end)
 end
 
--- The info lines go out through SetContactInfo (UI/BridgeInfo.lua), a refusal or raise as false.
-local function sendInfo(customer, text, lines)
-  return ask("SetContactInfo", KEY, customer, text, lines)
-end
-
-local function syncInfo()
-  BridgeInfo.Sync(sendInfo)
-end
-
 -- Bootstrap's step after Leads.Restore: the leads of the last session are back without a "change",
 -- so their customers' lines go out now. Not activated: nothing.
 function WhisperBridge.SyncInfo()
@@ -168,7 +204,7 @@ local function onChange()
     hidePreview()
   end
   BridgePanel.Refresh()
-  ask("RefreshPanelBadge", KEY)
+  refreshBadge()
   syncInfo()
 end
 
@@ -187,16 +223,16 @@ end
 
 -- Names Craft Alert to WM so it gets its own row and tick (spec Unit 12): → WM's handle for
 -- "CraftAlert" when the shared table has Connect and the handle is usable, else the shared table
--- itself (an older WM, or a Connect that raises or answers wrongly).
+-- itself (an older WM, or a Connect that raises or answers wrongly). Second: whether it is the handle.
 local function connect(candidate)
   if type(candidate.Connect) ~= "function" then
-    return candidate
+    return candidate, false
   end
   local ok, handle = pcall(candidate.Connect, KEY)
   if ok and isUsable(handle) then
-    return handle
+    return handle, true
   end
-  return candidate
+  return candidate, false
 end
 
 -- Activates once per session (spec C.2): → whether the bridge is on. A second call returns the
@@ -211,7 +247,7 @@ function WhisperBridge.Activate()
     active = false
     return false
   end
-  local chosen = connect(candidate)
+  local chosen, isHandle = connect(candidate)
   local panel = BridgePanel.Build()
   -- An older WM has no GetUnreadCount: no unread callback, no pink dots. The callback goes on the
   -- panel before RegisterPanel: WM copies the panel once and never reads it again.
@@ -219,11 +255,12 @@ function WhisperBridge.Activate()
   if countsUnread then
     panel.onUnreadChanged = onUnreadChanged
   end
+  panel.onAccessChanged = setAllowed
   if chosen.RegisterPanel(KEY, panel) ~= true then
     active = false
     return false
   end
-  api, active = chosen, true
+  api, active, named = chosen, true, isHandle
   -- Older WM has no IsAnimationEnabled: no source, pages slide as before. A raise answers false.
   if type(chosen.IsAnimationEnabled) == "function" then
     ScreenSlide.SetEnabledSource(function()
@@ -234,12 +271,15 @@ function WhisperBridge.Activate()
     LeadRow.SetUnreadSource(unreadOf)
   end
   Launcher.SetSuppressed(true)
+  -- The routers ask for the tick first: the key or /ca is often the first thing used after a change.
   LeadsWindow.SetRouter(function()
+    refreshBadge()
     return ask("TogglePanel", KEY)
   end)
   LeadsWindow.SetSettingsRouter(toggleSettings)
   -- ShowPanel on a shown panel runs no onShow, so the panel leaves the settings itself.
   LeadsWindow.SetOpenRouter(function()
+    refreshBadge()
     local opened = ask("ShowPanel", KEY)
     if opened and BridgePanel.InSettings() then
       BridgePanel.ToggleSettings()
@@ -249,9 +289,7 @@ function WhisperBridge.Activate()
   GreetAction.SetOpener(open)
   -- "greeted" and "replied" are always followed by a "change", which syncs the info lines.
   Leads.On("change", onChange)
-  Leads.On("seen", function()
-    ask("RefreshPanelBadge", KEY)
-  end)
+  Leads.On("seen", refreshBadge)
   -- A greeting sent while the panel shows (its Greet, a keybind, the preview, or a whisper the
   -- player typed) opens that chat; WM shows it in the panel's place. A test lead has no customer.
   Leads.On("greeted", function(lead)
@@ -303,13 +341,14 @@ end
 -- A new lead (Leads.On("new"), wired by Bootstrap when Activate returned true): WM's preview, with
 -- the sound and flash from CraftAlert's settings, hidden after the toast duration or when the lead
 -- leaves the list. WM refusing the preview falls back to CraftAlert's own toast, which alerts for
--- itself. Nothing in an instance.
+-- itself; it docks at the launcher, so the tick is read before. Nothing in an instance.
 function WhisperBridge.ShowLead(lead)
   if FlavorCompat.InInstance() then
     return
   end
   local entry = { lead = lead, shownAt = now() }
   if not ask("ShowPreview", KEY, previewFor(lead, entry)) then
+    refreshBadge()
     AlertToast.Show(lead)
     return
   end
@@ -332,6 +371,7 @@ function WhisperBridge.ShowSummary(count, expired)
   local entry = {}
   local preview = { sender = Localization.Text("Craft Alert"), text = AwaySummary.Text(count, expired), onClick = LeadsWindow.Open }
   if not ask("ShowPreview", KEY, preview) then
+    refreshBadge()
     AlertToast.ShowSummary(count, expired)
     return
   end
@@ -352,7 +392,7 @@ function WhisperBridge.OnGate()
     hidePreview()
   end
   BridgePanel.Refresh()
-  ask("RefreshPanelBadge", KEY)
+  refreshBadge()
 end
 
 -- The latest lead and GetTime() when it appeared, from whichever of the WM preview (else the

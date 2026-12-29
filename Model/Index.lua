@@ -10,6 +10,7 @@ local TableKit = ns.TableKit or require("CraftAlert.Core.TableKit")
 local PlayerName = ns.PlayerName or require("CraftAlert.Core.PlayerName")
 local RealmTag = ns.RealmTag or require("CraftAlert.Model.RealmTag")
 local ItemKeywords = ns.ItemKeywords or require("CraftAlert.Model.ItemKeywords")
+local ItemNames = ns.ItemNames or require("CraftAlert.Model.ItemNames")
 local ProfessionWords = ns.ProfessionWords or require("CraftAlert.Model.ProfessionWords")
 local Aliases = ns.Aliases or require("CraftAlert.Model.Aliases")
 local TypoPass = ns.TypoPass or require("CraftAlert.Model.TypoPass")
@@ -156,6 +157,8 @@ local function addCharacter(index, ctx, key, character, pause)
       if indexed(recipe, ctx.settings.includeUnbound) then
         addRecipe(index, ctx, key, recipeKey, recipe)
         added = true
+      else
+        ctx.blocked[#ctx.blocked + 1] = lower(recipe.name)
       end
     end
     pause()
@@ -232,6 +235,7 @@ local function newIndex(settings, opts)
     ownName = opts.ownKey,
     extraSlang = settings.extraSlang or {}, -- WordGroups.Build reads it (R2: slot-word keys)
     armorTags = ItemKeywords.ArmorTags(settings.extraSlang), -- §4 rule 1 tags (class-armor spec), read by step 4.4
+    readsAmounts = FlavorCompat.isForever, -- EnchantAsk.Find: its slots and stats are Forever's enchants
     size = 0,
     crafterCount = 0,
   }
@@ -245,7 +249,8 @@ function Index.Build(db, settings, opts)
   opts = opts or {}
   local pause = opts.pause or Slicer.NoPause
   local index = newIndex(settings, opts)
-  local ctx = { settings = settings, names = {}, words = {}, professions = {} }
+  -- blocked: the lowercase names of the crafters' recipes left out of the index (Aliases.Build).
+  local ctx = { settings = settings, names = {}, blocked = {}, words = {}, professions = {} }
   local characters = db.characters or {}
   local crafters = {}
   -- Sorted, so entry lists come out in the same order on every build.
@@ -264,7 +269,8 @@ function Index.Build(db, settings, opts)
   end
   shareLists(index.wordIndex, pause)
   addProfessionWords(index, ctx.professions)
-  Aliases.Build(index, ctx.names, pause)
+  Aliases.Build(index, ctx.names, pause, ctx.blocked)
+  ItemNames.Build(index, ctx.names, pause)
   TypoPass.Build(index)
   WordGroups.Build(index, pause)
   return index

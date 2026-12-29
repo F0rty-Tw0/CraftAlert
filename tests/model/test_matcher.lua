@@ -15,6 +15,10 @@ local function testRequiredLines()
   local ns = Fixture.load()
   fixture(ns)
   expect(ns, "lf fiery weapon", "item:enchant weapon - fiery weapon")
+  for _, short in ipairs({ "weap", "wep", "wpn", "weapons", "weps", "weaps" }) do
+    expect(ns, "lf fiery " .. short, "item:enchant weapon - fiery weapon")
+    expect(ns, "lf enchant " .. short, "profession:" .. ENCH, "no recipe's short name")
+  end
   local result = expect(ns, "lf lion heart", "item:lionheart helm")
   Assert.equal(why(result), "lf+lion+heart")
   expect(ns, "lf enchant mangoose pls", "item:enchant weapon - mongoose")
@@ -51,7 +55,7 @@ local function testGate()
   Assert.equal(Matcher.lastStop, "noIndex")
   fixture(ns)
   ns.PlayerName.Init()
-  Assert.equal(Matcher.Match("general", "lf fiery weapon", SENDER), nil)
+  Assert.equal(Matcher.Match("lfg", "lf fiery weapon", SENDER), nil)
   Assert.equal(Matcher.lastStop, "channel", "disabled channel dropped at step 1")
   Assert.equal(Matcher.Match("trade", Wow.secret("lf fiery weapon"), SENDER), nil)
   Assert.equal(Matcher.lastStop, "secret")
@@ -77,6 +81,28 @@ local function testIntentAndAds()
   expect(ns, "need fiery weapon lfw", "stop:blocker")
   expect(ns, "Crafting fiery weapon, need mats, PST", "stop:blocker", "crafting ... pst")
   expect(ns, "anyone need fiery weapon? /w me", "stop:blocker", "/w me")
+  -- "anything you need" is the crafter's offer, so that "need" asks for nothing.
+  expect(ns, "ENCHANTER 300, fiery weapon, NECK, got blood! anything you need |Htrade:Player-1-1:7413:333|h[Encantamiento]|h", "stop:intent")
+  expect(ns, "enchanter here, whatever u need", "stop:intent")
+  expect(ns, "LF enchanter, anything you need", "profession:" .. ENCH, "a request word before it")
+  expect(ns, "anything you need? i need fiery weapon", "item:enchant weapon - fiery weapon", "a need after it")
+  expect(ns, "fiery weapon, tell me what you need", "item:enchant weapon - fiery weapon", "a customer about mats")
+  expect(ns, "bring anything, you need fiery weapon", "item:enchant weapon - fiery weapon", "two thoughts")
+  -- ... but a customer who has, brings or pays it is no crafter.
+  for _, line in ipairs({
+    "can someone do fiery weapon? i have whatever you need",
+    "fiery weapon pls, i got anything u need",
+    "I'll bring whatever you need for fiery weapon",
+    "can someone do fiery weapon, paying whatever you need",
+    "fiery weapon pls, i can get you whatever you need",
+    "fiery weapon pls, anything you need i have",
+  }) do
+    expect(ns, line, "item:enchant weapon - fiery weapon", "a customer's offer")
+  end
+  expect(ns, "fiery weapon, mats i have. anything you need", "stop:intent", "two thoughts")
+  expect(ns, "fiery weapon, i give you, anything you need", "stop:intent", "two thoughts")
+  expect(ns, "fiery weapon, anything you need. i have mats", "stop:intent", "two thoughts")
+  expect(ns, "fiery weapon, can make anything you need", "stop:intent", "a crafter's verb")
   expect(ns, "I can craft fiery weapon if you need, pst", "stop:blocker", "can craft + pst")
   expect(ns, "can craft fiery weapon if you need", "item:enchant weapon - fiery weapon", "can craft without pst")
   expect(ns, "LF fiery weapon PST", "item:enchant weapon - fiery weapon", "pst alone")
@@ -102,6 +128,180 @@ local function testIntentAndAds()
   expect(ns, "LF fiery weapon, will work for tips", "item:enchant weapon - fiery weapon", "work not right after lf")
   expect(ns, "LF work order fiery weapon", "item:enchant weapon - fiery weapon", "a work order is a buyer's request")
   expect(ns, "LF Work-Order fiery weapon", "item:enchant weapon - fiery weapon", "hyphenated work order")
+  -- "looking for work" is the long form of "lfw", with no punctuation between its words.
+  expect(ns, "Enchanter (300) & Tailor (300) looking for work, let me know what you need! Got fiery weapon", "stop:blocker")
+  expect(ns, "enchanter looking 4 work, fiery weapon", "stop:blocker", "looking 4 work")
+  expect(ns, "looking for enchanter, work on 5 items, fiery weapon", "item:enchant weapon - fiery weapon", "not in a row")
+  expect(ns, "looking for, work on fiery weapon", "item:enchant weapon - fiery weapon", "a comma before work")
+  expect(ns, "I am looking. 4 work items, fiery weapon", "item:enchant weapon - fiery weapon", "a period before 4")
+  expect(ns, "looking for work order fiery weapon", "item:enchant weapon - fiery weapon", "a buyer's work order")
+  expect(ns, "looking for work on my sword, fiery weapon", "item:enchant weapon - fiery weapon", "a customer's gear")
+  expect(ns, "looking for work done, fiery weapon", "item:enchant weapon - fiery weapon", "a customer's gear")
+  expect(ns, "fiery weapon enchanter looking for work, on now", "stop:blocker", "an ad: another thought after the comma")
+end
+
+-- "looking for work" asked of others ("any enchanters looking for work?") or about the customer's own gear
+-- is a request; said of the writer it stays an ad.
+local function testLookingForWork()
+  local ns = Fixture.load()
+  fixture(ns)
+  local fiery = "item:enchant weapon - fiery weapon"
+  for _, line in ipairs({
+    "any enchanters looking for work? need fiery weapon",
+    "any enchanters looking for work need fiery weapon",
+    "Any enchanter in org looking for work? Need fiery weapon",
+    "is any enchanter here looking for work? i got mats for fiery weapon",
+    "if any enchanter is looking for work, i need fiery weapon",
+    "anyone looking 4 work? need fiery weapon",
+    "need fiery weapon, any1 looking for work",
+    "anybody still looking for work? need fiery weapon",
+    "who is looking for work? need fiery weapon",
+    "need fiery weapon if u r still looking for work",
+    "are you looking for work? need fiery weapon",
+    "need fiery weapon if ur looking for work",
+    "LF enchanter looking for work, fiery weapon",
+    "looking for an enchanter looking for work, fiery weapon",
+    "need an enchanter looking for work, fiery weapon",
+    "need an enchanter who is looking for work, fiery weapon",
+    "wtb fiery weapon if any enchanter looking for work",
+    "looking for work to be done on my sword, fiery weapon",
+    "looking for work for my sword, fiery weapon",
+    "looking for work needed on my sword, fiery weapon",
+    "enchanters looking for work? need fiery weapon",
+    "need fiery weapon, enchanter looking for work ?",
+    "is there an enchanter looking for work, need fiery weapon",
+    "are there enchanters looking for work, need fiery weapon",
+    "need fiery weapon if an enchanter is looking for work",
+    "need fiery weapon, pst if looking for work",
+    "wtb fiery weapon from someone looking for work",
+    "lf1m enchanter looking for work, need fiery weapon",
+    "somebody looking for work, need fiery weapon",
+    "whoever is looking for work, need fiery weapon",
+    "which enchanter is looking for work, need fiery weapon",
+    "need enchanter looking for work, fiery weapon",
+    "need 1 enchanter looking for work, fiery weapon",
+    "need some enchanter looking for work, fiery weapon",
+    "need lvl 300 enchanter looking for work, fiery weapon",
+    "i need good enchanter looking for work, fiery weapon",
+    "need max enchanter looking for work, fiery weapon",
+    "need experienced enchanter looking for work, fiery weapon",
+    "need trusted enchanter looking for work, fiery weapon",
+    "need an enchanter (300) looking for work, fiery weapon",
+    "any enchanter (300) looking for work, need fiery weapon",
+    "any (300) enchanter looking for work, need fiery weapon",
+    "any enchanter/tailor looking for work, need fiery weapon",
+    "need enchanter / tailor looking for work, fiery weapon",
+    "need enchanter & tailor looking for work, fiery weapon",
+    "any enchanter & tailor looking for work, need fiery weapon",
+    "enchanters looking for work pst, need fiery weapon",
+    "where are the enchanters looking for work, need fiery weapon",
+  }) do
+    expect(ns, line, fiery)
+  end
+  expect(ns, "need enchanter, anyone looking for work?", "profession:" .. ENCH)
+  expect(ns, "anyone looking for work? need a tailor for some bags", "profession:" .. TAILOR)
+  for _, line in ipairs({
+    "Enchanting Looking for work! fiery weapon",
+    "Need enchants? Enchanter looking for work, fiery weapon",
+    "need enchants enchanter looking for work, fiery weapon",
+    "anyone need enchants enchanter looking for work, fiery weapon",
+    "anyone need enchants, enchanter looking for work, fiery weapon",
+    "need anything? any enchant. enchanter looking for work, fiery weapon",
+    "if you need enchants im looking for work, fiery weapon",
+    "if you need an enchanter im looking for work, fiery weapon",
+    "Enchanter looking for work, anyone need fiery weapon?",
+    "Enchanter looking for work anyone need fiery weapon?",
+    "Enchanter looking for work for tips, any fiery weapon",
+    "Enchanter looking for work, for my alt too, fiery weapon",
+    "Enchanter looking for work, needed gold, fiery weapon",
+    "Enchanter looking for work, to be clear: fiery weapon",
+    "hi there enchanter looking for work, need fiery weapon",
+    "need enchant enchanter looking for work, fiery weapon",
+    "need some enchants enchanter looking for work, fiery weapon",
+    "need enchanter? looking for work, fiery weapon",
+    "need lvl 300 enchants enchanter looking for work, fiery weapon",
+    "need max, enchanter looking for work, fiery weapon",
+    "need enchanters? looking for work, fiery weapon",
+    "Enchanter/tailor looking for work, fiery weapon",
+    "Enchanter & tailor looking for work, fiery weapon",
+    "need anything? enchanter & tailor looking for work, fiery weapon",
+    "need enchants & enchanter looking for work, fiery weapon",
+    "Experienced enchanter looking for work, fiery weapon",
+    "Trusted enchanter looking for work, fiery weapon",
+    "need experienced, enchanter looking for work, fiery weapon",
+    "need anything? enchanter/tailor looking for work, fiery weapon",
+    "any enchant/tailor looking for work, fiery weapon",
+    "Enchanter (300) looking for work, fiery weapon",
+    "any enchant 300, looking for work, fiery weapon",
+    "any enchant (300), looking for work, fiery weapon",
+    "need anything? (300) enchanter looking for work, fiery weapon",
+    "Enchanter looking for work, need fiery weapon?",
+    "Enchanter looking for work! ? fiery weapon wtb",
+    "any enchanters lfw? need fiery weapon",
+    "any enchanters lf work? need fiery weapon",
+  }) do
+    expect(ns, line, "stop:blocker")
+  end
+end
+
+-- §6.3 step 3: "need to skill up" is a crafter's ad, so that "need" asks for nothing. Any other request
+-- word still does.
+local function testSkillUpAds()
+  local ns = Fixture.load()
+  fixture(ns)
+  local fiery = "item:enchant weapon - fiery weapon"
+  expect(ns, "FREE! Need to Skill UP!!! Enchanting: Enchant Weapon - Fiery Weapon, tips welcome", "stop:intent", "the ad")
+  expect(ns, "need to skill-up, free fiery weapon", "stop:intent", "with a hyphen")
+  expect(ns, "I just need to skillup, free fiery weapon", "stop:intent", "one word")
+  expect(ns, "i need to skill up, free fiery weapon, bring your mats", "stop:intent", "the customer's mats")
+  expect(ns, "free fiery weapon, need to skill up", "stop:intent", "after a comma")
+  expect(ns, "guildie needs to skillup, free fiery weapon", fiery, "not the writer's need")
+  expect(ns, "have mats for fiery weapon if you need to skill up", fiery, "the reader's need")
+  expect(ns, "fiery weapon tip 5g, if u need to skill up", fiery, "the reader's need")
+  expect(ns, "enchanters that need to skill up, fiery weapon for free", fiery, "the reader's need")
+  expect(ns, "Hey enchanters, need to skill up, I have mats for fiery weapon", fiery, "the writer's mats")
+  expect(ns, "need to skill up enchanting? fiery weapon", fiery, "a word before the question mark")
+  expect(ns, "fiery weapon? need to skill up", fiery, "an earlier question")
+  expect(ns, "need to skill up, i have the materials for fiery weapon", fiery, "the writer's materials")
+  expect(ns, "free fiery weapon, don't wanna waste materials, need to skill up", "stop:intent", "the crafter's materials")
+  expect(ns, "still need to skill up, free fiery weapon", "stop:intent", "still")
+  expect(ns, "really need to skill up, free fiery weapon", "stop:intent", "really")
+  expect(ns, "need fiery weapon, you need to skill up", fiery, "a need before it")
+  expect(ns, "need to skill up so i need fiery weapon", fiery, "a need after it")
+  expect(ns, "LF enchanter fiery weapon if you need to skill up", fiery, "a customer who offers skill ups")
+  expect(ns, "anyone need to skill up? mats for fiery weapon", fiery, "anyone")
+  expect(ns, "need to skill up? i have mats for fiery weapon", fiery, "a customer asks crafters")
+  expect(ns, "need to skill up ? i have mats for fiery weapon", fiery, "a space before the question mark")
+  expect(ns, "need skill up fiery weapon", fiery, "without to")
+  expect(ns, "need some skill up fiery weapon", fiery, "another word for to")
+  expect(ns, "need, to skill up fiery weapon", fiery, "punctuation after need")
+  expect(ns, "need to level up fiery weapon", fiery, "no skill")
+  expect(ns, "looking to skill up, fiery weapon", fiery, "another request word")
+  expect(ns, "need to skill fiery weapon up", fiery, "no skill up")
+  expect(ns, "i need to, skill up fiery weapon", fiery, "punctuation between the words")
+  expect(ns, "need to skill, up for fiery weapon", fiery, "punctuation inside skill up")
+  expect(ns, "need to skill up WTS fiery weapon", "stop:intent", "no request word at all")
+end
+
+-- §6.3 step 3: a request word right before raid roles asks for players, not for a craft.
+local function testRaidAds()
+  local ns = Fixture.load()
+  fixture(ns)
+  local fiery = "item:enchant weapon - fiery weapon"
+  expect(ns, "LFM Onyxia (1 fiery weapon HR) Need 3 tanks 3 healers and some dps / one shot!", "stop:intent", "a raid ad")
+  expect(ns, "LF 1 tank, fiery weapon HR", "stop:intent", "one role with a number")
+  expect(ns, "looking for healers, fiery weapon HR", "stop:intent", "looking for")
+  expect(ns, "need tanks, LF fiery weapon", fiery, "a request after it")
+  expect(ns, "LF tank fiery weapon", fiery, "one role without a number")
+  expect(ns, "need 3 fiery weapon, tanks", fiery, "a number of something else")
+  expect(ns, "need, healers fiery weapon", fiery, "punctuation between the words")
+  expect(ns, "need 3, tanks fiery weapon", fiery, "punctuation after the number")
+  for _, players in ipairs({ "tanks", "healers", "1 tank", "1 healer", "2 heals", "5 dps", "2 rdps", "2 mdps", "10 dps" }) do
+    expect(ns, "need " .. players .. ", fiery weapon HR", "stop:intent", players)
+  end
+  expect(ns, "need 55 heals, fiery weapon", fiery, "an amount")
+  expect(ns, "LF 2 dps and an enchanter for fiery weapon", fiery, "a crafter as well")
+  expect(ns, "need 3 tanks, 1 fiery weapon HR, someone to craft it", fiery, "a craft as well")
 end
 
 -- §6.3 4.1: the first craftable item link matches; other links and link text are ignored.
@@ -136,11 +336,18 @@ local function testRecipeLinkIDs()
   expect(ns, "LF |Henchant:9|h[Transmute: Arcanite]|h", "item:transmute: arcanite", "a colon in the name itself")
   expect(ns, "LF |Henchant:9|h[Tailoring: Bolt of Silk]|h", "item:bolt of silk", "name-keyed recipe")
   expect(ns, "LF |Henchant:9|h[Tailoring: Mongoose]|h", "stop:nomatch", "the stripped text matches full names only")
-  -- Only enchant links carry IDs: an item ID equal to a recipe key is not that recipe.
+  -- A spell link carries the recipe's ID too, with no profession before the name.
+  expect(ns, "LF |cff71d5ff|Hspell:12|h[Enchant Weapon - Mongoose]|h|r", "item:enchant weapon - mongoose", "spell link")
+  expect(ns, "LF |Hspell:12:0|h[Renamed]|h", "item:enchant weapon - mongoose", "spell link, the ID wins")
+  expect(ns, "LF |Hspell:9|h[Bolt of Silk]|h", "item:bolt of silk", "spell link, name-keyed recipe")
+  expect(ns, "LF |Hspell:9|h[Mongoose]|h", "stop:nomatch", "a spell that shares a recipe's short name")
+  expect(ns, "LF healer with |Hspell:139|h[Renew]|h", "stop:nomatch", "a spell that is no recipe")
+  -- An item link's ID is no recipe's: an item ID equal to a recipe key is not that recipe.
   expect(ns, "LF |Hitem:12|h[Something]|h", "stop:nomatch")
   db.characters["Ench-Realm"].recipes[12].muted = true
   fixture(ns, Fixture.index(ns, db))
   expect(ns, "LF |Henchant:12|h[Enchanting: Renamed]|h", "stop:nomatch", "a muted recipe")
+  expect(ns, "LF |Hspell:12|h[Enchant Weapon - Mongoose]|h", "stop:nomatch", "a muted recipe, spell link")
 end
 
 -- §6.3 4.2: longest phrase wins, so a full name beats its own alias; several -> 4.4 set.
@@ -277,10 +484,11 @@ local function testSlotNameGuard()
   result = expect(ns, "LF thick plate boots or green iron", "item:503")
   Assert.equal(why(result), "lf+thick plate+green iron+plate+boots")
   -- The set path applies R4 too: the hit "thick plate" followed by "helm" is dropped, so it is
-  -- no set member and its words are not in the why ("green iron boots" has no recipe: no match).
+  -- no set member and its words are not in the why.
   result = expect(ns, "LF thick plate helm or green iron", "item:508")
   Assert.equal(why(result), "lf+green iron")
-  expect(ns, "LF thick plate helm or green iron boots", "stop:nomatch")
+  -- "green iron boots" has no recipe, but a plate helm and plate boots are two pieces to craft.
+  expect(ns, "LF thick plate helm or green iron boots", "profession:" .. BS)
   Fixture.items[508] = nil
   -- Enchants have no item words: they stay under a slot word.
   fixture(ns)
@@ -507,6 +715,9 @@ return function()
   testRepeatedDigitStat()
   testGate()
   testIntentAndAds()
+  testLookingForWork()
+  testSkillUpAds()
+  testRaidAds()
   testItemLinks()
   testRecipeLinkIDs()
   testPhrases()

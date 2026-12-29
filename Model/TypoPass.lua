@@ -4,9 +4,11 @@ if type(ns) ~= "table" then
 end
 
 local Slang = ns.Slang or require("CraftAlert.Model.Slang")
+local Tokenizer = ns.Tokenizer or require("CraftAlert.Model.Tokenizer")
 local ProfessionWords = ns.ProfessionWords or require("CraftAlert.Model.ProfessionWords")
 local StatSlot = ns.StatSlot or require("CraftAlert.Model.StatSlot")
 local PhraseMatch = ns.PhraseMatch or require("CraftAlert.Model.PhraseMatch")
+local Candidates = ns.MatchCandidates or require("CraftAlert.Model.MatchCandidates")
 
 -- Spec §6.2 item 5 and §6.3 step 4.5: typo targets (typoBuckets, built with the index) and
 -- the per-line search. Targets are one-word phrase records and profession words of 5+
@@ -15,21 +17,23 @@ local PhraseMatch = ns.PhraseMatch or require("CraftAlert.Model.PhraseMatch")
 -- path: module-level buffers, no table or closure per line.
 local TypoPass = {}
 
-local byte = string.byte
+local byte, find = string.byte, string.find
 local next = next
 local pairs = pairs
 local ipairs = ipairs
 local type = type
 local ProfessionKeyFor = ProfessionWords.KeyFor
 local statWords, slangWords = StatSlot.statWords, Slang.wordSet
+local BreakBefore = Tokenizer.BreakBefore
 
 local MIN_LETTERS = 5
 local MAX_TOKENS = 3 -- bounds the per-line worst case (§4.4)
 local OVER = 2 -- distance() result for "more than one edit"
 
--- Results of the last Run: alias records (step 4.5), profession keys with the token that hit
+-- Results of the last Run: alias records (step 4.5), each with the rank its recipe must have
+-- (PhraseMatch.RankNear, false: none), profession keys with the token that hit
 -- each (step 4.6), and the tokens that hit anything, in line order.
-TypoPass.records, TypoPass.recordCount = {}, 0
+TypoPass.records, TypoPass.ranks, TypoPass.recordCount = {}, {}, 0
 TypoPass.profs, TypoPass.profTokens, TypoPass.profCount = {}, {}, 0
 TypoPass.why, TypoPass.whyCount = {}, 0
 
@@ -37,7 +41,7 @@ local tokenHits, tokenHitCount = {}, 0
 
 -- New index: drop the buffers that hold the old index's records.
 function TypoPass.Reset()
-  TypoPass.records, TypoPass.recordCount = {}, 0
+  TypoPass.records, TypoPass.ranks, TypoPass.recordCount = {}, {}, 0
   TypoPass.profs, TypoPass.profTokens, TypoPass.profCount = {}, {}, 0
   tokenHits, tokenHitCount = {}, 0
 end
@@ -132,9 +136,14 @@ local function nearest(token, length, byLength)
   return tokenHitCount
 end
 
--- Not an intent, stat, slang or profession word, and 5+ letters.
+-- Everyday words one letter away from a recipe's word (Speed, Stats, Skinning). "States" and "stars" are left
+-- out, as likely typos of "stats".
+local everyday = { spend = true, steed = true, state = true, status = true, starts = true, stays = true, spinning = true }
+
+-- Not an intent, stat, slang, profession or everyday word, and 5+ letters.
 local function eligible(index, token, length)
   return length >= MIN_LETTERS
+    and not everyday[token]
     and not index.intentSet[token]
     and not statWords[token]
     and not slangWords[token]
@@ -142,10 +151,63 @@ local function eligible(index, token, length)
     and ProfessionKeyFor(token, false) == nil
 end
 
+-- "+4 starts on chest", "chest all starts": whether an everyday word at tokens[i] is "stats" after all, by the chest
+-- beside it. Not across punctuation, and behind the chest only where the thought ends or a profession, a price or
+-- one of behindStats follows: "for chest state your price", "chest starts now". More words may follow "starts" and
+-- "stays" (behindStarts), as "chest state mats" asks which mats to bring; "chest all state mats" does not. Only the
+-- chest, as "spend" beside boots is no "speed".
+local statsTypos = { state = true, starts = true, stays = true }
+local chestLinks = { to = true, on = true, onto = true, my = true, ["for"] = true, the = true, a = true }
+local behindStats = { pls = true, plz = true, please = true, pst = true, have = true, i = true }
+local behindStarts = {
+  mats = true,
+  got = true,
+  with = true,
+  my = true,
+  ["for"] = true,
+  tip = true,
+  tipping = true,
+  asap = true,
+  thx = true,
+  ty = true,
+}
+local MAX_LINKS = 3
+
+local function isChestStats(tokens, i, count)
+  if not statsTypos[tokens[i]] then
+    return false
+  end
+  local slot = tokens[i - 1] == "all" and not BreakBefore(i) and i - 2 or i - 1
+  if tokens[slot] == "chest" and not BreakBefore(slot + 1) then
+    local after = tokens[i + 1]
+    return i == count
+      or behindStats[after]
+      or (behindStarts[after] and (tokens[i] ~= "state" or slot == i - 2))
+      or BreakBefore(i + 1)
+      or find(after, "^%d+[gs]$") ~= nil
+      or ProfessionKeyFor(after, false) ~= nil
+  end
+  local k = i + 1
+  while chestLinks[tokens[k]] and k <= i + MAX_LINKS do
+    k = k + 1
+  end
+  if tokens[k] ~= "chest" then
+    return false
+  end
+  for gap = i + 1, k do
+    if BreakBefore(gap) then
+      return false
+    end
+  end
+  return true
+end
+
 -- Keeps the token's hits; a kind-c alias or a one-word full name only with a companion (§6.2
 -- item 1), which the set-aside record is for every other record. The token is a why token
--- when it kept something.
-local function keep(token, needsSecondWord, companion, aside)
+-- when it kept something. i: the token's position, for the two step 4.2 rules a hit must pass
+-- too: no other profession named in the line, no rank word its recipe lacks.
+local function keep(index, i, token, companion, aside)
+  local needsSecondWord, rank = index.needsSecondWord, PhraseMatch.RankNear(i, i) or false
   local records, profs, profTokens = TypoPass.records, TypoPass.profs, TypoPass.profTokens
   local kept = false
   for k = 1, tokenHitCount do
@@ -155,9 +217,13 @@ local function keep(token, needsSecondWord, companion, aside)
       profs[TypoPass.profCount] = value
       profTokens[TypoPass.profCount] = token
       kept = true
-    elseif companion or not needsSecondWord[value] or (aside and value ~= aside) then
+    elseif
+      (companion or not needsSecondWord[value] or (aside and value ~= aside) or PhraseMatch.HasOwnSecondWord(value))
+      and (not rank or Candidates.HasRank(index.ranksOf, value, rank))
+      and not PhraseMatch.IsForeign(value.entries, i, i)
+    then
       TypoPass.recordCount = TypoPass.recordCount + 1
-      records[TypoPass.recordCount] = value
+      records[TypoPass.recordCount], TypoPass.ranks[TypoPass.recordCount] = value, rank
       kept = true
     end
   end
@@ -189,11 +255,11 @@ function TypoPass.Run(index, tokens, count, companion, aside)
     -- tested before eligible so such a token does not count toward MAX_TOKENS. The length test
     -- runs first too: most chat words are short, and it saves them the call.
     if length >= MIN_LETTERS and dropped[i] ~= dropRun and token ~= ineligible then
-      if eligible(index, token, length) then
+      if eligible(index, token, length) or isChestStats(tokens, i, count) then
         tried = tried + 1
         local byLength = typoBuckets[byte(token, 1)]
         if byLength and nearest(token, length, byLength) > 0 then
-          keep(token, index.needsSecondWord, companion, aside)
+          keep(index, i, token, companion, aside)
         end
         if tried == MAX_TOKENS then
           break
@@ -207,7 +273,8 @@ function TypoPass.Run(index, tokens, count, companion, aside)
   -- else it would not be aside), so it joins once, with its token as why token.
   if aside and TypoPass.recordCount > 0 then
     TypoPass.recordCount, TypoPass.whyCount = TypoPass.recordCount + 1, TypoPass.whyCount + 1
-    TypoPass.records[TypoPass.recordCount], TypoPass.why[TypoPass.whyCount] = aside, aside.phrase
+    TypoPass.records[TypoPass.recordCount], TypoPass.ranks[TypoPass.recordCount] = aside, false
+    TypoPass.why[TypoPass.whyCount] = aside.phrase
   end
   return TypoPass.recordCount
 end

@@ -8,7 +8,9 @@ local FlavorCompat = ns.FlavorCompat or require("CraftAlert.Core.FlavorCompat")
 -- One normalizer for every character and customer key (spec §10): "Name-Realm", realm
 -- without spaces or hyphens, a missing realm replaced by the player's own. Init caches
 -- the own name and realm; after that no WoW API is called, so the hot path may use it.
--- The name part is never split on spaces (Forever names are "First Last").
+-- The name part is never split on spaces (Forever names are "First Last"). On Forever the key is
+-- the name alone: names are unique per region there, and the client names a realm in one build and
+-- none in the next, which gave one character two keys.
 local PlayerName = {}
 
 local find = string.find
@@ -43,7 +45,8 @@ local function normalizeRealm(realm)
   return realm
 end
 
--- nil for anything that is not a usable name. Without a known own realm a bare name stays bare.
+-- nil for anything that is not a usable name. Without a known own realm a bare name stays bare;
+-- on Forever every name does, and a realm in `raw` is dropped.
 function PlayerName.Normalize(raw)
   if type(raw) ~= "string" or raw == "" then
     return nil
@@ -57,6 +60,9 @@ function PlayerName.Normalize(raw)
   end
   if name == "" then
     return nil
+  end
+  if FlavorCompat.isForever then
+    return name
   end
   realm = realm or ownRealm
   if realm == nil then
@@ -74,9 +80,15 @@ local function ownName()
   return first
 end
 
+-- The realm the client names now, on Forever too (Persistence/ForeverKeys reads it at login), or
+-- nil. Calls the API.
+function PlayerName.ClientRealm()
+  return normalizeRealm(callGlobal("GetNormalizedRealmName")) or normalizeRealm(callGlobal("GetRealmName"))
+end
+
 -- Call at PLAYER_LOGIN: GetNormalizedRealmName() is still nil at ADDON_LOADED on TBC.
 function PlayerName.Init()
-  ownRealm = normalizeRealm(callGlobal("GetNormalizedRealmName")) or normalizeRealm(callGlobal("GetRealmName"))
+  ownRealm = not FlavorCompat.isForever and PlayerName.ClientRealm() or nil
   ownKey = PlayerName.Normalize(ownName())
 end
 
@@ -84,8 +96,9 @@ function PlayerName.Own()
   return ownKey
 end
 
+-- nil for every key on Forever, so all its characters count as one realm (Model/RealmTag).
 function PlayerName.RealmOf(key)
-  if type(key) ~= "string" then
+  if type(key) ~= "string" or FlavorCompat.isForever then
     return nil
   end
   return match(key, "^[^-]*%-(.+)$") or ownRealm
