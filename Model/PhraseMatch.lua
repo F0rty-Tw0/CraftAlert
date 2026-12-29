@@ -8,6 +8,7 @@ local Candidates = ns.MatchCandidates or require("CraftAlert.Model.MatchCandidat
 local Slang = ns.Slang or require("CraftAlert.Model.Slang")
 local Constants = ns.Constants or require("CraftAlert.Core.Constants")
 local Words = ns.CannotMakeWords or require("CraftAlert.Model.CannotMakeWords")
+local OwnBag = ns.OwnBag or require("CraftAlert.Model.OwnBag")
 
 -- Spec §6.3 step 4.2: full names and aliases (phrase records), join pairs and link names.
 -- Build side (Aliases calls Add per new record): phraseIds[firstWord] = id,
@@ -567,7 +568,8 @@ local function addHit(record, length, why1, why2, i)
     if slot == "off" and k < tokenCount and tokens[k + 1] == "hand" then
       slot = HandWord(tokens, k + 1, BreakBefore) or slot
     end
-    if index.slotsOf[slot] and not everydaySlot[slot] and not BreakBefore(k) then
+    -- "Mithril rapier bags of gold for tip" names no bag.
+    if index.slotsOf[slot] and not everydaySlot[slot] and not BreakBefore(k) and not (bagWords[slot] and OwnBag.Kind(k)) then
       hitSlot[hitCount] = slot
     end
   end

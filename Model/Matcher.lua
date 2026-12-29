@@ -19,6 +19,7 @@ local Amounts = ns.CannotMakeAmounts or require("CraftAlert.Model.CannotMakeAmou
 local CannotMake = ns.CannotMake or require("CraftAlert.Model.CannotMake")
 local Talk = ns.CannotMakeTalk or require("CraftAlert.Model.CannotMakeTalk")
 local EnchantAsk = ns.EnchantAsk or require("CraftAlert.Model.EnchantAsk")
+local OwnBag = ns.OwnBag or require("CraftAlert.Model.OwnBag")
 local ItemNames = ns.ItemNames or require("CraftAlert.Model.ItemNames")
 local RequestWords = ns.RequestWords or require("CraftAlert.Model.RequestWords")
 local FieryName = ns.FieryName or require("CraftAlert.Model.FieryName")
@@ -575,8 +576,29 @@ end
 local function hideOwnBags()
   for i = 1, tokenCount do
     local token = tokens[i]
-    if (token == "bag" or token == "bags") and EnchantAsk.IsOwnBag(i) then
-      tokens[i], hasOwnBag = nonGearTokens[token], true
+    if token == "bag" or token == "bags" then
+      bags = bags + 1
+      if OwnBag.Kind(i) then
+        tokens[i], hasOwnBag = nonGearTokens[token], true
+      end
+      if bags == MAX_BAGS then
+        return
+      end
+    end
+  end
+end
+
+-- "My bag is full, need a new one", "anyone trading bags?": puts back the first bag that is the wish after all, once
+-- nothing else on the line is one. → whether there was one.
+local function showWantedBag()
+  local wantsNew = OwnBag.WantsNew(tokenCount)
+  for i = 1, tokenCount do
+    if tokens[i] == "BAG" or tokens[i] == "BAGS" then
+      local kind = OwnBag.Kind(i)
+      if kind == "swap" or (kind == "full" and wantsNew) then
+        tokens[i] = strLower(tokens[i])
+        return true
+      end
     end
   end
 end
@@ -628,15 +650,19 @@ local function whyAsk(slotFrom)
   end
   for k = EnchantAsk.first, EnchantAsk.last do
     if not tonumber(tokens[k]) then
+local MAX_BAGS = 8 -- the bags read per line: no request has more, and this bounds the cost
+
       Candidates.Why(tokens[k])
     end
   end
+  local bags = 0
 end
 
 -- Whether no rank word beside the ask rules the enchant of entries out.
 local function fitsRank(entries)
   local rank = PhraseMatch.RankNear(EnchantAsk.first, EnchantAsk.last)
   return not rank or Candidates.HasRank(index.ranksOf, entries[1].group, rank)
+  return false
 end
 
 -- Step 4.3 on Forever: a known enchant asked for by amount, stat and slot ("16sp bracer"), unless the line
@@ -1019,7 +1045,12 @@ local function matchTokens()
   if hasSet and PhraseMatch.DecideSet(intentToken) then
     return true
   end
-  return matchBagBesideGear() or matchBlockedAlias() or matchLfCrafter(hasSet)
+  if matchBagBesideGear() or matchBlockedAlias() or matchLfCrafter(hasSet) then
+    return true
+  elseif hasOwnBag and not phraseHit(hasSet) and not WordGroups.NamedWant(index, tokens, tokenCount) and showWantedBag() then
+    return matchWords(false)
+  end
+  return false
 end
 
 -- Puts back the words that a first read of the line hid (HideRefusedSlots, hideNonGear, hideOwnBags), which the

@@ -42,6 +42,7 @@ Model/ClassArmor.lua
 Model/StatSlot.lua
 Model/MatchCandidates.lua
 Model/CannotMakeWords.lua
+Model/OwnBag.lua
 Model/PhraseMatch.lua
 Model/Aliases.lua
 Model/TypoPass.lua

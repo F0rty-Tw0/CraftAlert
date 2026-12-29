@@ -9,6 +9,7 @@ local Words = ns.CannotMakeWords or require("CraftAlert.Model.CannotMakeWords")
 local Amounts = ns.CannotMakeAmounts or require("CraftAlert.Model.CannotMakeAmounts")
 local Talk = ns.CannotMakeTalk or require("CraftAlert.Model.CannotMakeTalk")
 local PhraseMatch = ns.PhraseMatch or require("CraftAlert.Model.PhraseMatch")
+local OwnBag = ns.OwnBag or require("CraftAlert.Model.OwnBag")
 
 -- Forever: enchants asked for by amount, stat and slot ("LF 16sp bracer", "LF 70 armor cloak"). Players
 -- write the amount of the effect text, which no recipe name holds, so without this step the slot word
@@ -20,12 +21,12 @@ local EnchantAsk = {}
 local ipairs, pairs, tonumber = ipairs, pairs, tonumber
 local byte, find, gsub, lower, match, upper = string.byte, string.find, string.gsub, string.lower, string.match, string.upper
 local max, min = math.max, math.min
-local tokens, BreakBefore, JoinedBefore = Tokenizer.tokens, Tokenizer.BreakBefore, Tokenizer.JoinedBefore
+local tokens, BreakBefore = Tokenizer.tokens, Tokenizer.BreakBefore
 local set, slotClass, handSide, family, canon = Words.Set, Words.slotClass, Words.handSide, Words.family, Words.canon
 local offers = Words.offers
 local OpenBefore = Tokenizer.OpenBefore
 local HandPair, NumberThenStat, StatThenNumber = Amounts.HandPair, Amounts.AskedNumberThenStat, Amounts.StatThenNumber
-local filler = Talk.filler
+local filler, isJoined = Talk.filler, OwnBag.IsJoined
 
 local ENCHANTING = Words.ENCHANTING
 local MAX_SLOTS = 8 -- the slot words read per line: a longer list is no clear want, and this bounds the cost
@@ -135,17 +136,6 @@ local levelWords = set("lvl level lv ilvl req")
 local ownBefore = set("on for to in")
 local articles = set("a an the")
 local bagWords = set("bag bags")
--- "My bags" are the customer's own only behind one of the first, before one of the second or as the pay: "in my linen
--- bag", "my bags are full". Any other may be one to be made: "get my bag made", "craft me my bags".
-local bagHolders, bagStates = set("in on from inside"), set("is are r full")
-local bagMaterials = set("linen wool woolen silk mageweave runecloth netherweave frostweave mooncloth felcloth")
--- "Mats in bags", "got it all in the bag": what is kept in a bag. "Interested in bags" and "skilled in bags" want one.
-local keptThere = set("mats mat materials material reagents reagent shards stuff everything all it them ready already are is")
-local payFill = set("gold silver money coin coins cash") -- "bags of gold for tip"
--- "Tip a bag", "pay with my bags": the bag is the pay.
-local payWords = set("pay paying tip tipping trade trading give giving")
--- "Will pay a bag crafter" is no pay in bags.
-local crafterWords = set("crafter maker tailor")
 -- "Gloves and cloak crafted", "make me some gloves and cloak": pieces to be made, no slots for an enchant.
 local madeWords, makeWords = set("made crafted sewn tailored"), set("craft crafting make making sew sewing")
 local makeLinks = set("me some a my new")
@@ -328,16 +318,6 @@ end
 -- Whether an amount with its stat ends at tokens[k] ("65 sp for 2h").
 function EnchantAsk.EndsAt(k)
   return amountEndingAt(k) ~= nil
-end
-
--- Whether tokens[low..high] read as one thought: spaces, a hyphen, a "+" or a ":" between them.
-local function isJoined(low, high)
-  for k = low + 1, high do
-    if BreakBefore(k, true) and not JoinedBefore(k) then
-      return false
-    end
-  end
-  return true
 end
 
 -- "1h" or "2h" when a hand word touches the "weapon" at tokens[k] ("2h weapon", "weapon 2h").
@@ -699,36 +679,10 @@ local function isEnchantSlot(class, first, last)
   return slots ~= nil and slots[slot] == true and isJoined(last, k)
 end
 
--- Whether the bag at tokens[k] is the customer's own or their pay: "in my linen bag", "mats in bags", "my bags are
--- full", "bags full of mats", "bags of gold", "tip a bag", "pay with runecloth bags". Not "bags full mats": all the
--- mats for them. Matcher asks it for every line, Hide for a line with an ask.
-local function isOwnBag(k)
-  local after, isFull = tokens[k + 1], tokens[k + 1] == "full"
-  if isFull and tokens[k + 2] == "of" and isJoined(k, k + 2) then
-    return true
-  elseif after == "of" and payFill[tokens[k + 2]] and isJoined(k, k + 2) then
-    return true
-  end
-  local at = bagMaterials[tokens[k - 1]] and k - 2 or k - 1
-  if tokens[at] == "my" then
-    local isState = bagStates[after] and not (isFull and tokens[k + 2] == "mats") and not BreakBefore(k + 1)
-    if isJoined(at, k) and (isState or (bagHolders[tokens[at - 1]] and not BreakBefore(at))) then
-      return true
-    end
-  end
-  at = (articles[tokens[at]] or tokens[at] == "my") and at - 1 or at
-  if tokens[at] == "in" and keptThere[tokens[at - 1]] and isJoined(at - 1, k) then
-    return true
-  end
-  at = tokens[at] == "with" and at - 1 or at
-  return payWords[tokens[at]] ~= nil and isJoined(at, k) and not (crafterWords[after] and not BreakBefore(k + 1))
-end
-EnchantAsk.IsOwnBag = isOwnBag
-
 -- Whether the piece or bag at tokens[k] is one the customer has: "for my robe", "on my cloth gloves", "mats
 -- in bag", or, where an ask is for that slot, "on a robe". "Craft my robe" asks for one.
 local function isOwnThing(tags, k)
-  if bagWords[tokens[k]] and isOwnBag(k) then
+  if bagWords[tokens[k]] and OwnBag.Kind(k) then
     return true
   end
   local from = tags[tokens[k - 1]] == "type" and k - 2 or k - 1
