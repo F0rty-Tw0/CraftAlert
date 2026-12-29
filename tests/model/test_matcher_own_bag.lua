@@ -69,6 +69,9 @@ local function testOwn(ns)
     "mats in bank/bags",
     "my bags have all mats",
     "will trade bags",
+    "i have bag mats",
+    "i have bag mats, back in 5",
+    "i have bag mats back in 5",
   }) do
     for _, sep in ipairs({ ", ", " " }) do
       expect(ns, "LF plate helm" .. sep .. talk, "item:504")
@@ -98,6 +101,24 @@ local function testOwn(ns)
     "LF shield, will trade bags", -- what is asked for has no crafter here, and the bag is still pay
     "LF tank, 2 slots left, will be back, bags of gold for tip",
     "LF raid for upgrades, my bags are full",
+    "LF raid, my bags are full of upgrades",
+    "LF tank, my bags are full, need upgrades",
+    "LF tank, bags are full, need 2",
+    "LF raid, need 2, my bags are full",
+    "need 2 for strat, my bags are full",
+    "LF someone to talk to, my bags are full, need 2 min",
+    "LF someone to talk to, my bags are full, need 5g",
+    "LFM ubrs, my bags are full, need 2",
+    "LF1M ubrs, bags are full, need 1",
+    "anyone up for ubrs, my bags are full, need upgrades",
+    "LF warlock, bags are full, need 2",
+    "anyone up for a bg, need 2, my bags are full",
+    "my bags are full, need 2 ore",
+    "bags are full, LFM ubrs, need 2",
+    "bags are full, all i need? 2",
+    "LF healer, 1slot left, my bags are full",
+    "LF healer, 1 slot left, my bags are full",
+    "LF shield, i have bag mats",
   }) do
     expect(ns, line, "stop:nomatch")
   end
@@ -162,6 +183,14 @@ local function testWanted(ns)
     "bags are full, need 14 slot",
     "bags are full WTB 16 slotter",
     "bags are full lf new",
+    "bags are full need upgrades",
+    "bags are full, need 2",
+    "my bag is full, need upgrades",
+    "anyone? my bags are full, need 14slot",
+    "my bags are full, wtb 4",
+    "bags are full need 4 pls",
+    "my bags are full, need 2, back in 5",
+    "bags are full, anyone make 14slot",
     "my bags are full, need new",
     "my bags are full, need better, back in 5",
     "bags are full who can make some",
@@ -184,6 +213,9 @@ local function testWanted(ns)
     "LF crafter, have mooncloth bag materials",
     "LF crafter, i got bag pattern",
     "LF crafter, i have the bag recipe",
+    "LF crafter, i have bag reagents",
+    "LF crafter, i have bag-mats",
+    "LF crafter, i have bag (mats)",
   }) do
     expect(ns, line, "profession:" .. TAILOR, nil, WARRIOR)
   end

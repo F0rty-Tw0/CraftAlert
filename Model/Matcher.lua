@@ -652,13 +652,13 @@ local function hideOwnBags()
 end
 
 -- "My bag is full, need a new one", "anyone trading bags?": puts back the first bag that is the wish after all, once
--- nothing else on the line is one. → whether there was one.
-local function showWantedBag()
-  local wantsNew = OwnBag.WantsNew(tokenCount)
+-- nothing else on the line is one; onlyMats: only one the customer has the mats for. → whether there was one.
+local function showWantedBag(onlyMats)
+  local wantsNew = not onlyMats and OwnBag.WantsNew(tokenCount)
   for i = 1, tokenCount do
     if tokens[i] == "BAG" or tokens[i] == "BAGS" then
       local kind = OwnBag.Kind(i)
-      if kind == "swap" or (kind == "full" and wantsNew) then
+      if kind == "mats" or (kind == "swap" and not onlyMats) or (kind == "full" and wantsNew) then
         tokens[i] = strLower(tokens[i])
         return true
       end
@@ -1120,12 +1120,16 @@ local function matchTokens()
   if hasSet and PhraseMatch.DecideSet(intentToken) then
     return true
   end
-  if matchBagBesideGear() or matchBlockedAlias() or matchLfCrafter(hasSet) then
+  if matchBagBesideGear() or matchBlockedAlias() then
     return true
-  elseif hasOwnBag and not phraseHit(hasSet) and not WordGroups.NamedWant(index, tokens, tokenCount) and showWantedBag() then
-    return matchWords(false)
   end
-  return false
+  local isOnlyBag = hasOwnBag and not phraseHit(hasSet) and not WordGroups.NamedWant(index, tokens, tokenCount)
+  if isOnlyBag and showWantedBag(true) then
+    return matchWords(false)
+  elseif matchLfCrafter(hasSet) then
+    return true
+  end
+  return isOnlyBag and showWantedBag(false) and matchWords(false)
 end
 
 -- Puts back the words that a first read of the line hid (HideRefusedSlots, hideNonGear, hideOwnBags), which the
