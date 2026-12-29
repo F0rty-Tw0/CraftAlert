@@ -9,14 +9,14 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 export PYTHON="${PYTHON:-python}"
-OUT="$(mktemp -d)"
+OUT="$(mktemp -d)" || exit 1
 export OUT
 trap 'rm -rf "$OUT"' EXIT
 
 # One output file per failing test, so parallel failures do not mix; a pass leaves only its mark.
 run_file() {
-  local log
-  log="$OUT/${1//\//_}"
+  local log="$OUT/$1"
+  mkdir -p "${log%/*}"
   if "$PYTHON" scripts/run_test.py "$1" >"$log.log" 2>&1; then
     mv "$log.log" "$log.pass"
   fi
@@ -32,12 +32,14 @@ printf '%s\n' "$timed" | tr '\n' '\0' | xargs -0 -n 1 bash -c 'run_file "$1"' _
 passed=0
 failed=0
 while IFS= read -r test_file; do
-  log="$OUT/${test_file//\//_}"
+  log="$OUT/$test_file"
   if [[ -e "$log.pass" ]]; then
     passed=$((passed + 1))
   else
     failed=$((failed + 1))
-    cat "$log.log" 2>/dev/null || echo "FAIL $test_file: did not run"
+    # run_test.py names the file itself, unless it never started or died.
+    grep -qs '^FAIL ' "$log.log" || echo "FAIL $test_file: did not finish"
+    cat "$log.log" 2>/dev/null
   fi
 done <<<"$files"
 
