@@ -97,9 +97,9 @@ local function joinedImportedAt(into, from)
 end
 
 -- Adds a second record of the same character to `into`, whose own values win. The player's choices
--- (a mute, a main crafter, listening switched off) and the doubt marks hold when either record has
--- them. The marks and the date of an import are worked out first: the join below changes `read`,
--- `source` and `importedAt`.
+-- (a mute, a main crafter) and the doubt marks hold when either record has them; mergedCharacters
+-- sets `enabled`. The marks and the date of an import are worked out first: the join below changes
+-- `read`, `source` and `importedAt`.
 local function foldInto(into, from)
   markImported(into, from)
   local importedAt = joinedImportedAt(into, from)
@@ -127,7 +127,6 @@ local function foldInto(into, from)
     into.learnt = CopyMap(into.learnt)
     fillMissing(into.learnt, from.learnt)
   end
-  into.enabled = into.enabled ~= false and from.enabled ~= false
   if from.source == "local" then
     into.source = "local"
   end
@@ -136,14 +135,15 @@ local function foldInto(into, from)
 end
 
 -- Sorted, so a key without a realm, the newest record, comes before its "-Realm" copies and wins.
--- A character only other-realm records name was not listened for: with the realm gone nothing
--- would hold it back, so it is switched off (the Crafters page turns it on).
+-- It stays on when a record that was listened for is on: a player may have unticked only the older
+-- copy, to be rid of it. A character only other-realm records name was not listened for: with the
+-- realm gone nothing would hold it back, so it is switched off (the Crafters page turns it on).
 local function mergedCharacters(characters)
   local clientRealm = PlayerName.ClientRealm()
-  local merged, inScope = {}, {}
+  local merged, listening = {}, {}
   for _, key in ipairs(TableKit.SortedKeys(characters)) do
     local name, record = nameKey(key), copyRecord(characters[key])
-    inScope[name] = inScope[name] or wasInScope(key, record, clientRealm)
+    listening[name] = listening[name] or (record.enabled ~= false and wasInScope(key, record, clientRealm))
     if merged[name] then
       foldInto(merged[name], record)
     else
@@ -151,7 +151,7 @@ local function mergedCharacters(characters)
     end
   end
   for name, record in pairs(merged) do
-    record.enabled = record.enabled ~= false and inScope[name]
+    record.enabled = listening[name]
   end
   return merged
 end

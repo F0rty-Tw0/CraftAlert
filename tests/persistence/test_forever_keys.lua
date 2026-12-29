@@ -171,6 +171,29 @@ local function testOtherRealmAltStaysQuiet()
   Assert.equal(db.characters["Far Alt"].enabled, true)
 end
 
+-- Players unticked the older copy to be rid of it: the joined character stays on while a record that
+-- was listened for is on, at every login. Off in all of those is the player's choice.
+local function testOneCopySwitchedOff()
+  local function off()
+    return character({ enabled = false })
+  end
+  -- { what, realm the client names, characters, name, enabled after it }
+  local cases = {
+    { "the older copy is off", false, { ["First Last"] = character(), ["First Last-OldRealm"] = off() }, "First Last", true },
+    { "the newer copy is off", REALM, { ["First Last"] = off(), ["First Last-OldRealm"] = character() }, "First Last", true },
+    { "both are off", false, { ["First Last"] = off(), ["First Last-OldRealm"] = off() }, "First Last", false },
+    { "the copy that is on was out of scope", REALM, { ["Alt Name-Beta"] = character(), ["Alt Name-OldRealm"] = off() }, "Alt Name", false },
+  }
+  for _, case in ipairs(cases) do
+    local ForeverKeys = load("forever", case[2] or nil)
+    local db = { characters = case[3], leads = {}, recentGreeted = {} }
+    for _, run in ipairs({ "merge", "second merge" }) do
+      ForeverKeys.Merge(db)
+      Assert.equal(db.characters[case[4]].enabled, case[5], case[1] .. ", " .. run)
+    end
+  end
+end
+
 -- One local record makes the character this account's own.
 local function testSource()
   local ForeverKeys = load("forever", nil)
@@ -300,6 +323,7 @@ return function()
   testHalfMerged()
   testOtherFlavorsUntouched()
   testOtherRealmAltStaysQuiet()
+  testOneCopySwitchedOff()
   testSource()
   testOddValues()
   testMarks()
