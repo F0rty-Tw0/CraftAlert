@@ -480,7 +480,7 @@ end
 -- 2h of course" and "for 2h major lag" name nothing, though "of" and "major" are words of recipes.
 local function isWish(k)
   local kind = wishWords[tokens[k]]
-  if (kind == "wish" and tokens[k + 1] ~= "edge") or startsName(k) then -- "blades edge" is a place
+  if kind == "wish" or startsName(k) then
     return true
   end
   return kind == "rank" and not BreakBefore(k + 1) and (wishWords[tokens[k + 1]] == "wish" or startsName(k + 1))
@@ -512,6 +512,8 @@ local function namesWish(i, who)
     return NumberThenStat(k) ~= nil
   elseif isWith and readyGear[tokens[k + 1]] then
     return false
+  elseif (after == "blade" or after == "blades") and tokens[k + 1] == "edge" and not BreakBefore(k + 1, true) then
+    return false -- the place
   end
   return (askedOnes[who] and not commonWords[after] and not everydaySlot[after]) or isWish(k)
 end

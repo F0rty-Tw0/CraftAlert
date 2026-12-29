@@ -131,6 +131,7 @@ return function()
     "LF someone for 2h with some agility",
     "anyone on for 2h agility?",
     "anyone here for 2h agility?",
+    "need tank for 2h agility, edge",
   })
   rows("item:enchant weapon - fiery weapon", { "need someone for 1h fiery", "need someone for 1h wep fiery" })
   rows("item:enchant 2h weapon - lesser impact", { "need someone for 2h impact", "need someone for 2h lesser impact" })
@@ -148,6 +149,8 @@ return function()
     "need tank for 2h with some agility pots",
     "LF tank in 1h blades edge",
     "LF tank for 1h blades edge",
+    "LF someone for 1h blades edge",
+    "anyone for 1h blades-edge?",
   })
   rows("item:920", { "need someone for 2h spear" }) -- no two-hander but the mace is known
   rows("item:enchant weapon - fiery weapon", { "LF fiery for 2h" })
