@@ -42,7 +42,7 @@ local otherThings = set([[more sec secs second seconds min mins minute minutes m
 local slotWords = set("slot slots slotter slotters")
 -- "Bags are full, need 2", "need upgrades": a new bag only behind one of the first, at the end of the thought or before
 -- one of the second, on a line that opens with the bag ("LFM ubrs, my bags are full, need 2") and has no link and none
--- of otherThings, nor "LF2M".
+-- of otherThings, nor "LF2M" or "LF 2M".
 local askWords, politeWords = set("need want wtb lf"), set("pls plz please")
 
 -- Whether tokens[low..high] read as one thought: spaces, a hyphen, a "+" or a ":" between them.
@@ -162,7 +162,7 @@ function OwnBag.WantsNew(count)
     elseif opensWithBag and askWords[tokens[k - 1]] and (token == "upgrades" or find(token, "^%d$")) and not BreakBefore(k) then
       isAsked = isAsked or k == count or politeWords[tokens[k + 1]] or (BreakBefore(k + 1) and not Tokenizer.BracketBefore(k + 1))
     end
-    isOther = isOther or otherThings[token] ~= nil or find(token, "^lf%d+m?$") ~= nil
+    isOther = isOther or otherThings[token] ~= nil or find(token, "^lf%d+m?$") ~= nil or (tokens[k - 1] == "lf" and find(token, "^%d+m$") ~= nil)
   end
   return isAsked and not isOther
 end

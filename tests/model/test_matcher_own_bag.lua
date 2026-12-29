@@ -118,6 +118,7 @@ local function testOwn(ns)
     "bags are full, all i need? 2",
     "my bags are full, LF2M ubrs, need 2",
     "my bags are full, need 1, LF1M strat",
+    "my bags are full, LF 2M ubrs, need 2",
     "bags are full, WTB 5 |cffffffff|Hitem:999::::|h[Strange Dust]|h|r",
     "bags are full, WTB 5 [Strange Dust]",
     "bags are full, need 2 |Hquest:12:60|h[Lost Supplies]|h",
@@ -137,6 +138,7 @@ local function testOwn(ns)
     "i have bags + mats",
     "i have bags - mats ready",
     "my bags are full, need 2",
+    "my bags are full, need a new one",
   }
   for _, talk in ipairs(hasLead and bareTalk or {}) do
     expect(ns, "LF crafter, " .. talk, bare, nil, WARRIOR)
@@ -204,6 +206,7 @@ local function testWanted(ns)
     "my bags are full, wtb 4",
     "bags are full need 4 pls",
     "my bags are full, need 2, back in 5",
+    "my bags are full, need 2, back in 5m",
     "bags are full, anyone make 14slot",
     "my bags are full, need new",
     "my bags are full, need better, back in 5",
@@ -230,6 +233,7 @@ local function testWanted(ns)
     "LF crafter, i have bag reagents",
     "LF crafter, i have bag-mats",
     "LF crafter, i have bag (mats)",
+    "LF crafter, i have bags mats",
   }) do
     expect(ns, line, "profession:" .. TAILOR, nil, WARRIOR)
   end
