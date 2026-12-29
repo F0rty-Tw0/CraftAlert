@@ -62,6 +62,14 @@ local function testSlicedEqualsSync()
   Assert.equal(Synthetic.difference(ns.Index.Current(), Synthetic.build(ns, db)), nil, "sliced index equals Index.Build's")
   local shared = Synthetic.sharedNames(ns.Index.Current())
   Assert.equal(shared, 184, "names with two crafters of one profession")
+  -- A missing count only makes step 4.4 slower, so no matcher test sees it.
+  local index = ns.Index.Current()
+  for word, sets in pairs(index.wordSets) do
+    Assert.equal(#index.setCounts[word], #sets, "one count per word set of " .. word)
+    for s = 1, #sets do
+      Assert.truthy(next(index.setCounts[word][s]), "a counted recipe for each word set of " .. word)
+    end
+  end
 end
 
 -- A request during a build restarts it: the finished index holds the db as of the second

@@ -127,6 +127,25 @@ local function addWeaponShorts(list, seen, guard, before)
   end
 end
 
+-- "Mighty spell power" -> "mighty sp" and "mighty spellpower", and the same from "major spellpower". Not without a
+-- word before it: "sp" alone names no enchant.
+local POWER_WORDS = { { "sp" }, { "spellpower" }, { "spell", "power" } }
+
+local function addPowerWords(list, seen, guard, suffix)
+  local n = #suffix
+  local before = (suffix[n] == "spellpower" and n - 1) or (suffix[n] == "power" and suffix[n - 1] == "spell" and n - 2) or 0
+  for _, spelling in ipairs(before > 0 and POWER_WORDS or {}) do
+    local words = {}
+    for k = 1, before do
+      words[k] = suffix[k]
+    end
+    for _, word in ipairs(spelling) do
+      words[#words + 1] = word
+    end
+    addAlias(list, seen, guard, words, 1, #words, false)
+  end
+end
+
 -- → alias quads of one recipe name (kinds a, b, c), guarded and without the full name; a
 -- phrase of two kinds is listed once, as the first.
 local function aliasesOf(name, info, group, owner, guard)
@@ -136,6 +155,7 @@ local function aliasesOf(name, info, group, owner, guard)
     local _, suffix = Aliases.Normalize(sub(name, dash + 3))
     if suffix then
       addAlias(list, seen, guard, suffix, 1, #suffix, #suffix == 1 and everydayEnchants[suffix[1]] ~= nil) -- kind a
+      addPowerWords(list, seen, guard, suffix)
     end
   end
   local n = #words

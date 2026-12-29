@@ -38,6 +38,7 @@ local PLUS_GAP = "^%s*%+%s*" -- (PlusAfter)
 local OPEN_GAP = "^[%s+(,.!?:%-&]*" -- always matches (OpenBefore)
 local OPEN_SLASH_GAP = "^[%s+(,.!?:%-&]*%s/%s[%s+(,.!?:%-&]*" -- (OpenBefore)
 local SIGN = "[&+/]" -- (SignBefore)
+local BRACKET_GAP = "^%s*[%(%[]%s*" -- (BracketBefore)
 local ITEM_LINK = "^|hitem:(%d+)"
 local ENCHANT_LINK = "^|henchant:(%d*)"
 local SPELL_LINK = "^|hspell:(%d*)"
@@ -462,6 +463,16 @@ function Tokenizer.SignBefore(k)
     return nil
   end
   return sub(line, at, at), at + 1 == starts[k]
+end
+
+-- Whether only an opening bracket stands before token k: "2h (agility)", "2h [agility]".
+function Tokenizer.BracketBefore(k)
+  local gapStart = gapStartOf(k)
+  if not gapStart then
+    return false
+  end
+  local _, gapEnd = find(line, BRACKET_GAP, gapStart)
+  return gapEnd ~= nil and gapEnd + 1 == starts[k]
 end
 
 -- "have mats + [link]": whether a sign follows the last token.

@@ -208,6 +208,12 @@ function WorstLines.cases(index)
     -- step 3: every "2h" is asked whether it is a time
     { "for_2h", fill("lf", "for 2h") },
     { "hours", fill("lf", "1h 2h") },
+    { "for_2h_of", fill("lf", "for 2h of") },
+    { "for_2h_with", fill("lf", "on for 2h with some of") },
+    -- 4.4 without a match, then with the bags put back (OwnBag): every bag is read twice
+    { "trade_bag", fill("lf", "trade bag") },
+    { "full_bag", fill("lf one", "my bag is full") },
+    { "bank_bag", fill("lf", "bags and bank") },
     -- 4.2: short-name hits, each with a rank word its recipe lacks, or with another profession named
     { "ranks", fill("lf", "superior blue iron") },
     { "rank_reach", fill("lf", "superior for my belt blue iron") },
@@ -241,6 +247,8 @@ function WorstLines.cases(index)
     { "slot_list", fill("lf 40 sp weapon", "and cloak") },
     -- 4.3: slot words that only say more about an ask, each looked at when the ask is hidden (EnchantAsk.Hide)
     { "ask_details", fill("lf 40 sp weapon", "1h") },
+    -- 4.4: slots that share recipes ("1h off-hand"), counted by word sets, beside an ask
+    { "ask_slots", "lf 40 sp weapon sew cloak gloves 1h off-hand ring" },
     { "gear_list", fill("lf", "armor shield helm") },
     { "enchanting_bag", fill("lf", "bag for enchanting i have") },
     { "misspelled", fill("lf", "cloack") },

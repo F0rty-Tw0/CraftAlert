@@ -206,6 +206,24 @@ local function testEnchantedPieces()
     "LF tailor for robe and cloak enchanted",
   }, "profession:" .. TAILOR, EVERYONE)
   expectAll(ns, { "LF cloth cloak, enchanted to meet you", "LF cloth cloak, back in 5, enchanted" }, "item:606", EVERYONE)
+  -- The customer would also take an enchanted one.
+  expectAll(ns, {
+    "LF cloth cloak enchanted is fine too",
+    "LF cloth cloak enchanted is ok",
+    "LF cloth cloak enchanted or not",
+    "LF cloth cloak enchanted or not, back in 5",
+    "LF cloth cloak enchanted fine too",
+    "LF cloth cloak enchanted is also ok",
+    "LF cloth cloak enchanted is great",
+    "LF cloth cloak enchanted or plain",
+  }, "item:606", EVERYONE)
+  expectAll(ns, {
+    "need cloak enchanted, is fine if i wait",
+    "need cloak enchanted is anyone on",
+    -- The piece is the customer's own.
+    "need my cloak enchanted is ok price 5g",
+    "need my cloak enchanted or not gonna raid",
+  }, "profession:" .. ENCH, EVERYONE)
 end
 
 -- "back", "head", "hand" and "ring" beside one piece, from a class that takes an armor word.

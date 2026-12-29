@@ -19,6 +19,8 @@ local PhraseMatch = ns.PhraseMatch or require("CraftAlert.Model.PhraseMatch")
 --     group's words come from its item, so membership is a per-group question);
 --   wordSets[word] = { set, ... }: the distinct groupWords sets holding word (a few dozen), so
 --     a line whose words no group has together is rejected without walking a list;
+--   setCounts[word] = { { [profession] = number of groups }, ... }: how many groups have each set of wordSets[word],
+--     so the union of words that share a recipe is counted without walking their lists;
 --   wordInfo[word] = { groupCount, prof, entries, byProf, profs, split }: step 4.4's decision
 --     for that word alone, and byProf[key] the same decision over one profession's entries
 --     only (absent when it has none), for a line that names a profession; byProf is nil when
@@ -79,7 +81,7 @@ local LIST_CHUNK = 64
 -- share its set.
 local function buildGroupWords(index, pause)
   local root = { set = {}, children = {} }
-  local nodeOf = {}
+  local nodeOf, profOf = {}, {}
   for word, list in pairs(index.wordIndex) do
     pause(#list)
     for _, entry in ipairs(list) do
@@ -95,11 +97,11 @@ local function buildGroupWords(index, pause)
           child = { set = set, children = {}, word = word }
           node.children[word] = child
         end
-        nodeOf[group] = child
+        nodeOf[group], profOf[group] = child, entry.prof
       end
     end
   end
-  local groupWords, wordSets, listed = {}, {}, {}
+  local groupWords, wordSets, setCounts, countsOf = {}, {}, {}, {}
   for group in pairs(index.wordlessGear) do
     groupWords[group] = NO_WORDS
   end
@@ -107,16 +109,23 @@ local function buildGroupWords(index, pause)
     pause()
     local set = node.set
     groupWords[group] = set
-    if not listed[set] then
-      listed[set] = true
+    local counts = countsOf[set]
+    if counts == nil then
+      counts = {}
+      countsOf[set] = counts
       for word in pairs(set) do
         local sets = wordSets[word] or {}
-        wordSets[word] = sets
+        wordSets[word], setCounts[word] = sets, setCounts[word] or {}
         sets[#sets + 1] = set
+        setCounts[word][#sets] = counts
       end
     end
+    local prof = profOf[group]
+    if prof ~= nil then
+      counts[prof] = (counts[prof] or 0) + 1
+    end
   end
-  index.groupWords, index.wordSets = groupWords, wordSets
+  index.groupWords, index.wordSets, index.setCounts = groupWords, wordSets, setCounts
 end
 
 -- Per-line marks on groupWords sets (setMark[set] == mark), so an intersection checks one
@@ -875,15 +884,41 @@ local function addSums(info)
   return info.groupCount
 end
 
+local countedSet = setmetatable({}, { __mode = "k" }) -- [word set] = unionStamp: counted for this union
+
+-- Counts the recipes of unionWords[1..n] once each into profSum, for the professions addSums met: words that share a
+-- recipe ("1h off-hand") also share its word set. → their count.
+local function countShared(index, n)
+  local wordSets, setCounts, total = index.wordSets, index.setCounts, 0
+  for k = 1, sumCount do
+    profSum[sumProfs[k]] = 0
+  end
+  for k = 1, n do
+    local sets, setCount = wordSets[unionWords[k]], setCounts[unionWords[k]]
+    for s = 1, #sets do
+      local set = sets[s]
+      if countedSet[set] ~= unionStamp then
+        countedSet[set] = unionStamp
+        local perProf = setCount[s]
+        for p = 1, sumCount do
+          local groups = perProf[sumProfs[p]] or 0
+          profSum[sumProfs[p]], total = profSum[sumProfs[p]] + groups, total + groups
+        end
+      end
+    end
+  end
+  return total
+end
+
 -- The union of the recipes of unionWords[1..n] (infos[word]: the word's info), narrowed as walkNamed
 -- narrows; why: unionWhy[1..whyCount]. The profession is picked from the words' precomputed recipe
--- counts, then only its entries are walked; a recipe counted twice (dropCovered, info.split) walks
--- the whole union instead. noItem: a profession lead for one recipe too. → whether it produced a
--- match.
+-- counts, then only its entries are walked; a recipe two words share (dropCovered) is counted by word sets, and
+-- one of several professions (info.split), or shared by pieces of an armor type, walks the whole union instead.
+-- noItem: a profession lead for one recipe too. → whether it produced a match.
 local function walkUnion(index, intentToken, infos, n, whyCount, from, to, noItem)
   local used, shared = dropCovered(index.wordSets, n)
   for name = from, namedCount > 0 and to or from do
-    local prof, lists, total, whole = namedCount > 0 and named[name] or nil, 0, 0, shared
+    local prof, lists, total, whole = namedCount > 0 and named[name] or nil, 0, 0, false
     unionStamp, sumCount = unionStamp + 1, 0
     for k = 1, used do
       local known = infos[unionWords[k]]
@@ -897,6 +932,9 @@ local function walkUnion(index, intentToken, infos, n, whyCount, from, to, noIte
         unionLists[lists] = prof and info.entries or known.list or index.wordIndex[unionWords[k]]
         total, whole = total + addSums(info), whole or info.split == true
       end
+    end
+    if shared and total > 0 then
+      whole = whole or infos ~= index.wordInfo or countShared(index, used) < 2 -- one recipe: Decide names it
     end
     if total == 1 then
       return Candidates.DecideWord(intentToken, unionInfos[1], unionWhy, whyCount) and (not noItem or Candidates.Unclaim())

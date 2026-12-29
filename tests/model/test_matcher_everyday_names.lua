@@ -84,6 +84,12 @@ local function testEverydayNeighbours()
     "LF chest all state my mats",
     "LF chest all state mats, back in 5",
     "LF chest all state mats back in 5",
+    "LF chest all state price",
+    "LF chest all state your mats",
+    "LF chest all state offering 5g",
+    "LF chest - all state",
+    "LF chest all starts price",
+    "LF chest all starts your price?",
   }) do
     expect(ns, line, "item:enchant chest - stats")
   end
@@ -101,6 +107,8 @@ local function testEverydayNeighbours()
     "LF enchanter status on chest",
     "LF enchanter will spend 5g on boots", -- not a typo of "speed" there
     "LF enchanter chest state mats",
+    "LF enchanter chest - state your price",
+    "LF enchanter chest, all state your price",
   }) do
     expect(ns, line, "profession:" .. ENCH)
   end
