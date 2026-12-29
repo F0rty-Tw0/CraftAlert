@@ -214,6 +214,8 @@ function WorstLines.cases(index)
     { "trade_bag", fill("lf", "trade bag") },
     { "full_bag", fill("lf one", "my bag is full") },
     { "bank_bag", fill("lf", "bags and bank") },
+    { "bag_mats", fill("lf crafter", "i have bag mats") },
+    { "bags_need", fill("lf", "my bags are full need 2") },
     -- 4.2: short-name hits, each with a rank word its recipe lacks, or with another profession named
     { "ranks", fill("lf", "superior blue iron") },
     { "rank_reach", fill("lf", "superior for my belt blue iron") },

@@ -131,13 +131,14 @@ return function()
     "LF someone for 2h with some agility",
     "anyone on for 2h agility?",
     "anyone here for 2h agility?",
+    "need tank for 2h +25 agi",
     "need tank for 2h agility, edge",
   })
   rows("item:enchant weapon - fiery weapon", { "need someone for 1h fiery", "need someone for 1h wep fiery" })
   rows("item:enchant 2h weapon - lesser impact", { "need someone for 2h impact", "need someone for 2h lesser impact" })
   -- Right behind "someone" a word of a recipe's name is enough, unless it is an everyday word.
   rows("item:heavy copper maul", { "LF someone for 2h copper", "LF someone for 2h copper, back in 5", "LF someone for 2h copper back in 5" })
-  rows("item:910", { "LF someone for 1h iron", "LF someone for 1h blade" })
+  rows("item:910", { "LF someone for 1h iron", "LF someone for 1h blade", "need someone for 1h blades, edge" })
   rows("stop:nomatch", {
     "need someone for 2h of farming",
     "need someone for 2h, copper is there",
@@ -147,6 +148,13 @@ return function()
     "need tank for 2h major, agility gear",
     "need tank for 2h with agility gear",
     "need tank for 2h with some agility pots",
+    -- What a tank or healer should bring.
+    "LF tank for 1h with 490 defense",
+    "LF tank for 1h (490 def), back in 5",
+    "LF tank for 1h - 490 defense",
+    "LF healer for 2h with 500 healing back in 5",
+    "need healer for 2h with spirit",
+    "need rdps for 2h with agility",
     "LF tank in 1h blades edge",
     "LF tank for 1h blades edge",
     "LF someone for 1h blades edge",

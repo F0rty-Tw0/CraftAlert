@@ -45,7 +45,7 @@ Player-friendly release notes for Craft Alert.
 - Fixed: raid ads such as "Need 3 tanks 3 healers" no longer alert because of an item in their loot rules, such as "1 bag HR".
 - A request for two armor pieces, such as "LFC plate boots helm", now alerts when you can craft at least one of them.
 - Fixed: "LF robe and bag" or "LF cloak and gloves" made no alert when Craft Alert knew the customer's class. It now alerts your tailor whatever class they play.
-- Fixed: "my gloves and cloak enchanted" now alerts your enchanter instead of your tailor, and "mats in my bags" is no request for a bag. Neither is "tip in bags", "got mats in bank and bags", "my bags have the mats" or "bags are full". "My bag is full, need a new one" and "anyone trading bags?" still alert your tailor.
+- Fixed: "my gloves and cloak enchanted" now alerts your enchanter instead of your tailor, and "mats in my bags" is no request for a bag. Neither is "tip in bags", "got mats in bank and bags", "my bags have the mats" or "bags are full". "My bag is full, need a new one", "bags are full, need 2" and "anyone trading bags?" still alert your tailor, and so does "LF crafter, i have bag mats".
 - Fixed: "back in 5", "ring me" or "head to you" behind a request such as "LF robe" no longer hides it.
 - Fixed: a request for two items by name, such as "LF Runecloth Boots and Runecloth Gloves", made no alert at all.
 - "LF bags", "LF cloaks", "LFC plate wrists" and other plurals now alert like the single word does.

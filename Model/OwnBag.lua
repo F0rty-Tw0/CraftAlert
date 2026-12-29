@@ -12,7 +12,7 @@ local Words = ns.CannotMakeWords or require("CraftAlert.Model.CannotMakeWords")
 local OwnBag = {}
 
 local tokens, BreakBefore, JoinedBefore = Tokenizer.tokens, Tokenizer.BreakBefore, Tokenizer.JoinedBefore
-local set, byte = Words.Set, string.byte
+local set, byte, find = Words.Set, string.byte, string.find
 
 local articles = set("a an the")
 -- "My bags" are the customer's own only behind one of the first, before one of the second or as the pay: "in my linen
@@ -33,13 +33,17 @@ local crafterWords = set("crafter maker tailor")
 -- "Have bags too", "i got bags": what the customer has, at the start of a thought or behind one of the second.
 local haveWords, writers = set("have got"), set("i we ive")
 -- "I have bag mats": what the customer has is for a bag to be made.
-local bagNeeds = set("mat mats material materials recipe recipes pattern patterns")
+local bagNeeds = set("mat mats material materials reagent reagents recipe recipes pattern patterns")
 -- What stands for the new bag in "my bag is full, need a new one", unless one of the second follows: "one more tank",
 -- "one sec", "a better group". "Need 14 slot" names it too.
 local newBag = set("one ones another bigger larger more some new better upgrade")
 local otherThings = set([[more sec secs second seconds min mins minute minutes moment time tank tanks healer healers heal heals
-  dps player players people person guy guys spot spots group party guild raid dungeon run help]])
+  dps player players people person guy guys spot spots group party guild raid dungeon run help lfm lfg]])
 local slotWords = set("slot slots slotter slotters")
+-- "Bags are full, need 2", "need upgrades": a new bag only behind one of the first, at the end of the thought or before
+-- one of the second, on a line that opens with the bag ("LFM ubrs, my bags are full, need 2") and has no link and none
+-- of otherThings, nor "LF2M" or "LF 2M".
+local askWords, politeWords = set("need want wtb lf"), set("pls plz please")
 
 -- Whether tokens[low..high] read as one thought: spaces, a hyphen, a "+" or a ":" between them.
 local function isJoined(low, high)
@@ -104,9 +108,20 @@ local function holdsMats(k, at)
   return BreakBefore(k) and (tokens[k + 2] == "all" or tokens[k + 2] == "the")
 end
 
+-- "I have bag mats", "bag-mats", "bag (mats)". Not "i have bags, mats ready" or "i have bags + mats": across a sign only
+-- a single "bag" goes with the mats.
+local function isForBag(k)
+  if not bagNeeds[tokens[k + 1]] then
+    return false
+  elseif not BreakBefore(k + 1) then
+    return true
+  end
+  return (tokens[k] == "bag" or tokens[k] == "BAG") and (isJoined(k, k + 1) or Tokenizer.BracketBefore(k + 1))
+end
+
 -- → "own" for a bag that is no wish, "full" for one that may be the reason to want a new one (OwnBag.WantsNew), "swap"
--- for one that is the wish when the line asks for nothing else ("anyone trading bags?", "need bag and bank slots"), or
--- nil.
+-- for one that is the wish when the line asks for nothing else ("anyone trading bags?", "need bag and bank slots"),
+-- "mats" for one that is it even beside a bare "LF crafter" ("i have bag mats"), or nil.
 function OwnBag.Kind(k)
   local at = bagMaterials[tokens[k - 1]] and k - 2 or k - 1
   if isFilled(k) then
@@ -122,7 +137,7 @@ function OwnBag.Kind(k)
   end
   at = (articles[tokens[at]] or tokens[at] == "my") and at - 1 or at
   if haveWords[tokens[at]] and (at == 1 or BreakBefore(at) or writers[tokens[at - 1]]) and isJoined(at, k) then
-    return not (bagNeeds[tokens[k + 1]] and not BreakBefore(k + 1)) and "swap" or nil
+    return isForBag(k) and "mats" or "swap"
   end
   at = tokens[at] == "with" and at - 1 or at
   local isPay = payWords[tokens[at]]
@@ -134,15 +149,22 @@ end
 
 -- Whether a word of the line stands for a new bag: "my bags are full, can someone make bigger ones".
 function OwnBag.WantsNew(count)
+  local opensWithBag = tokens[1] == "BAG" or tokens[1] == "BAGS" or tokens[2] == "BAG" or tokens[2] == "BAGS" -- as Matcher hides them
+  local isAsked, isOther = false, Tokenizer.itemCount + Tokenizer.linkNameCount + Tokenizer.skippedLinks > 0
   for k = 1, count do
     local token = tokens[k]
     if newBag[token] and (not otherThings[tokens[k + 1]] or BreakBefore(k + 1)) then
       return true
-    elseif slotWords[token] and k > 1 and byte(tokens[k - 1]) <= 57 then -- a number
+    elseif slotWords[token] and k > 1 and byte(tokens[k - 1]) <= 57 and tokens[k + 1] ~= "left" then -- a number
       return true
+    elseif byte(token) <= 57 and find(token, "^%d+slot") and tokens[k + 1] ~= "left" then
+      return true
+    elseif opensWithBag and askWords[tokens[k - 1]] and (token == "upgrades" or find(token, "^%d$")) and not BreakBefore(k) then
+      isAsked = isAsked or k == count or politeWords[tokens[k + 1]] or (BreakBefore(k + 1) and not Tokenizer.BracketBefore(k + 1))
     end
+    isOther = isOther or otherThings[token] ~= nil or find(token, "^lf%d+m?$") ~= nil or (tokens[k - 1] == "lf" and find(token, "^%d+m$") ~= nil)
   end
-  return false
+  return isAsked and not isOther
 end
 
 ns.OwnBag = OwnBag
