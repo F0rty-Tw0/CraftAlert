@@ -629,9 +629,12 @@ local function hideNonGear()
   end
 end
 
+local MAX_BAGS = 8 -- the bags read per line: no request has more, and this bounds the cost
+
 -- "LF plate helm, mats in my bags": takes the customer's own bags out of the token buffer, so step 4.4 reads no
 -- wanted piece in them. After step 4.2, where any bag is still the second word a short name needs.
 local function hideOwnBags()
+  local bags = 0
   for i = 1, tokenCount do
     local token = tokens[i]
     if token == "bag" or token == "bags" then
@@ -659,6 +662,7 @@ local function showWantedBag()
       end
     end
   end
+  return false
 end
 
 -- Step 4.1: the first item link whose ID is indexed.
@@ -708,19 +712,15 @@ local function whyAsk(slotFrom)
   end
   for k = EnchantAsk.first, EnchantAsk.last do
     if not tonumber(tokens[k]) then
-local MAX_BAGS = 8 -- the bags read per line: no request has more, and this bounds the cost
-
       Candidates.Why(tokens[k])
     end
   end
-  local bags = 0
 end
 
 -- Whether no rank word beside the ask rules the enchant of entries out.
 local function fitsRank(entries)
   local rank = PhraseMatch.RankNear(EnchantAsk.first, EnchantAsk.last)
   return not rank or Candidates.HasRank(index.ranksOf, entries[1].group, rank)
-  return false
 end
 
 -- Step 4.3 on Forever: a known enchant asked for by amount, stat and slot ("16sp bracer"), unless the line
@@ -837,6 +837,23 @@ local function isPiece(i)
   return isSlot and not Slang.everydaySlot[word]
 end
 
+-- "Cloak enchanted is fine too", "enchanted or not": an enchanted one would do as well, but the piece is the wish. Not
+-- "my cloak enchanted is ok": that piece is there already.
+local beWords, fineWords = CannotMakeWords.Set("is are"), CannotMakeWords.Set("fine ok okay good cool great")
+
+local function isAlsoFine(i)
+  local k = i + 1
+  if tokens[i - 2] == "my" then
+    return false
+  elseif tokens[k] == "or" then
+    return tokens[k + 1] == "not" or tokens[k + 1] == "plain"
+  end
+  local isSaid = beWords[tokens[k]]
+  k = isSaid and k + 1 or k
+  k = tokens[k] == "also" and k + 1 or k
+  return fineWords[tokens[k]] and (isSaid or tokens[k + 1] == "too") or false
+end
+
 -- Before step 4.4: "my gloves and cloak enchanted", "robe to be enchanted": a customer who has the pieces wants the
 -- enchanter, not the tailor of the cloak. The piece stands right before the word, with no punctuation between.
 -- "Cloak and enchanted runecloth bag" goes on to an item's name. Not in a line that names another profession.
@@ -845,7 +862,7 @@ local function matchEnchantedPiece()
   for i = 2, key and tokenCount or 0 do
     if tokens[i] == "enchanted" and not BreakBefore(i) then
       local after = not BreakBefore(i + 1) and tokens[i + 1] or nil
-      local isItem = after ~= nil and (enchantedMaterials[after] or isPiece(i + 1))
+      local isItem = after ~= nil and (enchantedMaterials[after] or isPiece(i + 1) or isAlsoFine(i))
       local isGoal = tokens[i - 2] == "to" and (tokens[i - 1] == "be" or tokens[i - 1] == "get")
       local at = isGoal and i - 3 or i - 1
       if not isItem and isPiece(at) and not (isGoal and BreakBefore(i - 2)) and not PhraseMatch.IsForeign(ENCHANTER, at, i) then
