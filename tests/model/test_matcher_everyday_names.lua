@@ -80,6 +80,10 @@ local function testEverydayNeighbours()
     "LF chest stays thx back in 5",
     "LF chest state i have mats",
     "LF chest state have mats",
+    "LF chest all state mats",
+    "LF chest all state my mats",
+    "LF chest all state mats, back in 5",
+    "LF chest all state mats back in 5",
   }) do
     expect(ns, line, "item:enchant chest - stats")
   end
@@ -107,6 +111,9 @@ local function testEverydayNeighbours()
     "LF someone to craft chest state my mats",
     "LF plate chest state will pay",
     "LF chest state for tailor",
+    "LF chest state mats",
+    "LF chest, all state mats",
+    "LF chest all, state mats",
     "LF chest starts now",
     "LF chest starts in 5",
     "LF chest starts back in 5",

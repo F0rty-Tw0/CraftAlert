@@ -154,8 +154,8 @@ end
 -- "+4 starts on chest", "chest all starts": whether an everyday word at tokens[i] is "stats" after all, by the chest
 -- beside it. Not across punctuation, and behind the chest only where the thought ends or a profession, a price or
 -- one of behindStats follows: "for chest state your price", "chest starts now". More words may follow "starts" and
--- "stays" (behindStarts), as "chest state mats" asks which mats to bring. Only the chest, as "spend" beside boots is
--- no "speed".
+-- "stays" (behindStarts), as "chest state mats" asks which mats to bring; "chest all state mats" does not. Only the
+-- chest, as "spend" beside boots is no "speed".
 local statsTypos = { state = true, starts = true, stays = true }
 local chestLinks = { to = true, on = true, onto = true, my = true, ["for"] = true, the = true, a = true }
 local behindStats = { pls = true, plz = true, please = true, pst = true, have = true, i = true }
@@ -182,7 +182,7 @@ local function isChestStats(tokens, i, count)
     local after = tokens[i + 1]
     return i == count
       or behindStats[after]
-      or (behindStarts[after] and tokens[i] ~= "state")
+      or (behindStarts[after] and (tokens[i] ~= "state" or slot == i - 2))
       or BreakBefore(i + 1)
       or find(after, "^%d+[gs]$") ~= nil
       or ProfessionKeyFor(after, false) ~= nil
