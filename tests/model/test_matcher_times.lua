@@ -147,6 +147,7 @@ return function()
     "need tank for 2h with agility gear",
     "need tank for 2h with some agility pots",
     "LF tank in 1h blades edge",
+    "LF tank for 1h blades edge",
   })
   rows("item:920", { "need someone for 2h spear" }) -- no two-hander but the mace is known
   rows("item:enchant weapon - fiery weapon", { "LF fiery for 2h" })
