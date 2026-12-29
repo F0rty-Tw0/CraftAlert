@@ -116,6 +116,11 @@ local function testOwn(ns)
     "my bags are full, need 2 ore",
     "bags are full, LFM ubrs, need 2",
     "bags are full, all i need? 2",
+    "my bags are full, LF2M ubrs, need 2",
+    "my bags are full, need 1, LF1M strat",
+    "bags are full, WTB 5 |cffffffff|Hitem:999::::|h[Strange Dust]|h|r",
+    "bags are full, WTB 5 [Strange Dust]",
+    "bags are full, need 2 |Hquest:12:60|h[Lost Supplies]|h",
     "LF healer, 1slot left, my bags are full",
     "LF healer, 1 slot left, my bags are full",
     "LF shield, i have bag mats",
@@ -124,7 +129,16 @@ local function testOwn(ns)
   end
   -- A bare "LF crafter" leads for the sender's armor before a bag that is no more than pay or talk.
   local hasLead = bare ~= "stop:nomatch" -- retail has none
-  for _, talk in ipairs(hasLead and { "will trade bags", "my bags are full, one sec", "my bags have the mats", "i have bags, mats ready" } or {}) do
+  local bareTalk = {
+    "will trade bags",
+    "my bags are full, one sec",
+    "my bags have the mats",
+    "i have bags, mats ready",
+    "i have bags + mats",
+    "i have bags - mats ready",
+    "my bags are full, need 2",
+  }
+  for _, talk in ipairs(hasLead and bareTalk or {}) do
     expect(ns, "LF crafter, " .. talk, bare, nil, WARRIOR)
   end
   -- Right behind a short name the bag is no slot word that rules the name out.

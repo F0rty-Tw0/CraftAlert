@@ -41,8 +41,8 @@ local otherThings = set([[more sec secs second seconds min mins minute minutes m
   dps player players people person guy guys spot spots group party guild raid dungeon run help lfm lfg]])
 local slotWords = set("slot slots slotter slotters")
 -- "Bags are full, need 2", "need upgrades": a new bag only behind one of the first, at the end of the thought or before
--- one of the second, on a line that opens with the bag ("LFM ubrs, my bags are full, need 2") and has none of
--- otherThings.
+-- one of the second, on a line that opens with the bag ("LFM ubrs, my bags are full, need 2") and has no link and none
+-- of otherThings, nor "LF2M".
 local askWords, politeWords = set("need want wtb lf"), set("pls plz please")
 
 -- Whether tokens[low..high] read as one thought: spaces, a hyphen, a "+" or a ":" between them.
@@ -108,9 +108,15 @@ local function holdsMats(k, at)
   return BreakBefore(k) and (tokens[k + 2] == "all" or tokens[k + 2] == "the")
 end
 
--- "I have bag mats", "bag-mats", "bag (mats)". Not "i have bags, mats ready".
+-- "I have bag mats", "bag-mats", "bag (mats)". Not "i have bags, mats ready" or "i have bags + mats": across a sign only
+-- a single "bag" goes with the mats.
 local function isForBag(k)
-  return bagNeeds[tokens[k + 1]] and (isJoined(k, k + 1) or Tokenizer.BracketBefore(k + 1)) or false
+  if not bagNeeds[tokens[k + 1]] then
+    return false
+  elseif not BreakBefore(k + 1) then
+    return true
+  end
+  return (tokens[k] == "bag" or tokens[k] == "BAG") and (isJoined(k, k + 1) or Tokenizer.BracketBefore(k + 1))
 end
 
 -- → "own" for a bag that is no wish, "full" for one that may be the reason to want a new one (OwnBag.WantsNew), "swap"
@@ -144,7 +150,7 @@ end
 -- Whether a word of the line stands for a new bag: "my bags are full, can someone make bigger ones".
 function OwnBag.WantsNew(count)
   local opensWithBag = tokens[1] == "BAG" or tokens[1] == "BAGS" or tokens[2] == "BAG" or tokens[2] == "BAGS" -- as Matcher hides them
-  local isAsked, isOther = false, false
+  local isAsked, isOther = false, Tokenizer.itemCount + Tokenizer.linkNameCount + Tokenizer.skippedLinks > 0
   for k = 1, count do
     local token = tokens[k]
     if newBag[token] and (not otherThings[tokens[k + 1]] or BreakBefore(k + 1)) then
@@ -154,9 +160,9 @@ function OwnBag.WantsNew(count)
     elseif byte(token) <= 57 and find(token, "^%d+slot") and tokens[k + 1] ~= "left" then
       return true
     elseif opensWithBag and askWords[tokens[k - 1]] and (token == "upgrades" or find(token, "^%d$")) and not BreakBefore(k) then
-      isAsked = isAsked or k == count or politeWords[tokens[k + 1]] or BreakBefore(k + 1)
+      isAsked = isAsked or k == count or politeWords[tokens[k + 1]] or (BreakBefore(k + 1) and not Tokenizer.BracketBefore(k + 1))
     end
-    isOther = isOther or otherThings[token] ~= nil
+    isOther = isOther or otherThings[token] ~= nil or find(token, "^lf%d+m?$") ~= nil
   end
   return isAsked and not isOther
 end
