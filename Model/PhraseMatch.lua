@@ -903,6 +903,46 @@ function PhraseMatch.Run(newIndex, count, intentToken, afterNames)
   return "match"
 end
 
+-- Whether the words from tokens[i] on spell the phrase of record.
+local function isSpelled(record, i)
+  local phrase, at = record.phrase, 1
+  for k = i, i + record.wordCount - 1 do
+    local token = tokens[k]
+    if token == nil or find(phrase, token, at, true) ~= at then
+      return false
+    end
+    at = at + #token + 1
+  end
+  return at == #phrase + 2
+end
+
+-- Whether a recipe's name or short name starts at tokens[i], also before Run has read the line: one phraseKeys lookup
+-- per word count, as in phrasesAt. "Of" and "big" only start or end parts of names.
+function PhraseMatch.StartsName(newIndex, i)
+  local id = newIndex.phraseIds[tokens[i]]
+  local range = id and newIndex.phraseWordRange[id] or 0
+  local most, length, second = range % KEY_WORDS, -1, 0
+  local fewest = (range - most) / KEY_WORDS
+  for wordCount = 1, most do
+    local token = tokens[i + wordCount - 1]
+    length = token and length + 1 + #token or KEY_LENGTHS
+    if length >= KEY_LENGTHS then
+      return false -- the line ends, or no filed phrase is as long
+    end
+    second = wordCount == 2 and #token or second
+    if wordCount >= fewest then
+      local key = id * ID_UNIT + length * LENGTH_UNIT + wordCount * WORDS_UNIT + second * KEY_BYTES + byte(token, #token)
+      local found = newIndex.phraseKeys[key]
+      for n = 1, found and (found.phrase and 1 or #found) or 0 do
+        if isSpelled(found.phrase and found or found[n], i) then
+          return true
+        end
+      end
+    end
+  end
+  return false
+end
+
 -- Whether the last Run found no recipe but the name of one the player does not listen to.
 function PhraseMatch.OnlyBlocked()
   return blockedEnd > 0 and hitCount == 0
