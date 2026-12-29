@@ -290,6 +290,15 @@ return function()
   Assert.same(helmOutcomes("forever"), { alert, "lead: new", "read: prof=164", "stop: cannotMake" })
   Assert.same(helmOutcomes("retail"), { alert, "lead: new", "read: prof=164", alert, "lead: updated" })
 
+  -- The fixture with a smith, a tailor and an enchanter: a bag and a one-handed weapon are known by their item data.
+  local function crafterOf(text)
+    local lines = table.concat(Sim.Run({ "--flavor", "forever", "--db", "tools/sim_fixture_crafters.lua", text }), " / ")
+    return string.match(lines, "match: item group=%d+ prof=%d+") or string.match(lines, "stop: %a+")
+  end
+  Assert.equal(crafterOf("LF bag"), "match: item group=190010 prof=197")
+  Assert.equal(crafterOf("WTB 1h sword"), "match: item group=190011 prof=164")
+  Assert.equal(crafterOf("LF tank, my bags are full"), "stop: nomatch")
+
   -- Newest expansion default: the window read mutes the older line of the seeded profession
   -- (8001, 8002 on line 2540) and leaves the newest line (9010 on 2872) on; chat stays silent.
   local seeded = Sim.Run({ "--db", "tools/sim_fixture_newest.lua", "--event", "TRADE_SKILL_SHOW" })

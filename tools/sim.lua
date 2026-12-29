@@ -25,13 +25,15 @@ local CLICK_BUTTONS = { left = true, shift = true, ctrl = true, right = true }
 local TRADE_ZONE_CHANNEL_ID = 2
 local TRADE_CHANNEL_NAME = "2. Trade - City"
 local TRADE_BASE_NAME = "Trade - City"
--- Item data of the fixture items (tools/sim_fixture.lua) for GetItemInfoInstant:
+-- Item data of the fixture items (tools/sim_fixture.lua, tools/sim_fixture_crafters.lua) for GetItemInfoInstant:
 -- itemID -> { equipLoc, classID, subclassID }.
 local SIM_ITEMS = {
   [190001] = { "INVTYPE_WAIST", 4, 4 }, -- Sim Plate Belt: plate belt
   [190003] = { "", 7, 0 }, -- Sim Iron Reagent: trade goods
   [190004] = { "INVTYPE_HEAD", 4, 4 }, -- Sim Plate Helm: plate head
   [190005] = { "", 7, 0 }, -- Sim Iron Bar: trade goods
+  [190010] = { "INVTYPE_BAG", 1, 0 }, -- Sim Cloth Bag
+  [190011] = { "INVTYPE_WEAPON", 2, 7 }, -- Sim Iron Sword: one-handed sword
 }
 -- Bind types the client reports once an item is loaded (0 none, 2 bind on equip).
 local SIM_BIND = { [190004] = 2, [190005] = 0 }
