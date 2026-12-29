@@ -8,7 +8,7 @@ Player-friendly release notes for Craft Alert.
 - Fixed: on WoW: Forever and Classic, "WTB Lionheart Helm" or "WTB black dragonscale helm" no longer alerts your tailor because of the word "helm". Items your crafters can make still alert. "Need mats for lionheart helm" no longer alerts either.
 - "LF fiery", "LF fiery hammer" and "LF fiery x2 swords" now alert like "LF fiery weapon" when you know Fiery Weapon. "LF fiery belt" is still about a belt.
 - Misspelled words seen in chat are now read correctly, such as "cloack", "shiled", "iint" and "greaater": "LF +5agi cloack" alerts with Cloak - Agility.
-- Fixed: on WoW: Forever, one character could be saved twice, once with a realm and once without. A recipe you muted could still alert through the older copy, the greeting then called your own character "my alt", and the export under Linked accounts left out the character you play. The copies are merged at your next login: recipes, mutes and your main crafter are kept.
+- Fixed: on WoW: Forever, one character could be saved twice, once with a realm and once without. A recipe you muted could still alert through the older copy, the greeting then called your own character "my alt", and the export under Linked accounts left out the character you play. The copies are merged at your next login: recipes, mutes and your main crafter are kept, and the character listens when either copy did.
 - Fixed: a recipe you muted, or one Craft Alert leaves out, no longer alerts as another item with a similar name: "WTB Runecloth Bag" offered an Enchanted Runecloth Bag.
 - Fixed: times such as "raid in 1h" or "back in 2h" no longer count as weapon requests.
 - Fixed: on WoW: Forever, an enchant asked for by its amount and slot, such as "LF 16sp bracer", "LF 70 armor cloak" or "LF 65sp 2h", now alerts your enchanter with that enchant. It used to alert your tailor, or nobody. "16+ sp" and "9agil" are read too, "65 spellpower 2h" names the right enchant, and "lvl 40 healing gloves" is no enchant.
@@ -44,6 +44,7 @@ Player-friendly release notes for Craft Alert.
 - Fixed: raid ads such as "Need 3 tanks 3 healers" no longer alert because of an item in their loot rules, such as "1 bag HR".
 - A request for two armor pieces, such as "LFC plate boots helm", now alerts when you can craft at least one of them.
 - Fixed: "LF robe and bag" or "LF cloak and gloves" made no alert when Craft Alert knew the customer's class. It now alerts your tailor whatever class they play.
+- Fixed: "my gloves and cloak enchanted" now alerts your enchanter instead of your tailor, and "mats in my bags" is no request for a bag.
 - Fixed: "back in 5", "ring me" or "head to you" behind a request such as "LF robe" no longer hides it.
 - Fixed: a request for two items by name, such as "LF Runecloth Boots and Runecloth Gloves", made no alert at all.
 - "LF bags", "LF cloaks", "LFC plate wrists" and other plurals now alert like the single word does.
