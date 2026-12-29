@@ -182,6 +182,8 @@ Slang.misspelled = {
   erchant = "enchant",
   enchater = "enchanter",
   encanther = "enchanter",
+  enchantr = "enchanter",
+  encahnter = "enchanter",
 }
 
 ns.Slang = Slang

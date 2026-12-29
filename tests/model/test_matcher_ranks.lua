@@ -110,6 +110,64 @@ local function testStatSlot()
   expect(ns, "LF enchanter superior strength bracer", "profession:" .. ENCH)
 end
 
+-- Step 4.3 goes on after a stat + slot pair of a rank nobody has: the line may ask for two enchants, and one of
+-- them is known. A stat goes with the slot beside it.
+local function testSecondPair()
+  local ns = Fixture.load()
+  local db = Fixture.db(ns)
+  local enchants = db.characters["Ench-Realm"].recipes
+  enchants[21] = { name = "Enchant Bracer - Superior Agility", prof = ENCH }
+  enchants[22] = { name = "Enchant Bracer - Superior Intellect", prof = ENCH }
+  enchants[23] = { name = "Enchant Cloak - Lesser Agility", prof = ENCH }
+  enchants[24] = { name = "Enchant Bracer - Lesser Strength", prof = ENCH }
+  enchants[25] = { name = "Enchant Gloves - Greater Strength", prof = ENCH }
+  enchants[26] = { name = "Enchant Shield - Greater Stamina", prof = ENCH }
+  ns.Matcher.SetIndex(Fixture.index(ns, db))
+  local function rows(outcome, lines)
+    for _, line in ipairs(lines) do
+      expect(ns, line, outcome)
+    end
+  end
+  rows("item:enchant bracer - superior intellect", {
+    "LF greater agility bracer and superior intellect bracer",
+    "LF greater agility bracer and 9 int bracer",
+    "LF greater agility bracer, 9int bracer",
+    "LF superior agility cloak + superior int to my bracers",
+    "LF bracer greater agility, superior intellect",
+    "LF greater agility bracer and superior intellect bracer, back in 5",
+    "LF greater agility bracer and superior intellect bracer back in 5",
+  })
+  rows("item:enchant bracer - superior agility", {
+    "LF subtlety cloak and superior agility bracers",
+    "LF cloak and agility bracers",
+    "LF cloak, bracers - superior agility",
+    "LF cloak + agility bracers",
+    "LF cloak, bracers +15 agility",
+    "LF cloak and 15 agi bracers",
+    "LF cloak, superior agility bracers, head to org",
+    "LF cloak superior agility bracers head to org",
+  })
+  rows("item:enchant cloak - lesser agility", {
+    "LF agility cloak and bracers",
+    "LF bracers, agility to cloak",
+  })
+  rows("item:enchant gloves - greater strength", {
+    "LF superior strength bracers and greater strength gloves",
+    "LF superior strength bracers, greater strength on gloves",
+    "LF greater strength bracers and gloves", -- one rank for both
+  })
+  rows("item:enchant shield - greater stamina", { "LF greater agility bracer, greater stamina shield" })
+  rows("item:enchant bracer - lesser strength", { "LF bracer greater strength or lesser strength" })
+  -- No pair of the rank asked for: no other rank is offered.
+  rows("stop:nomatch", {
+    "LF greater agility bracer",
+    "LF greater agility bracer, back in 5",
+    "LF greater agility bracer back in 5",
+    "LF greater agility bracer and superior agility cloak",
+    "LF superior strength bracers and superior strength gloves",
+  })
+end
+
 -- A rank word of another piece, or one across punctuation, says nothing about the hit.
 local function testOtherPiece()
   local ns = Fixture.load()
@@ -212,6 +270,7 @@ return function()
   testTwoEnchants()
   testKept()
   testStatSlot()
+  testSecondPair()
   testOtherPiece()
   testNextRequest()
   testInAdvance()

@@ -15,6 +15,7 @@ local TypoPass = ns.TypoPass or require("CraftAlert.Model.TypoPass")
 local Candidates = ns.MatchCandidates or require("CraftAlert.Model.MatchCandidates")
 local WordGroups = ns.WordGroups or require("CraftAlert.Model.WordGroups")
 local CannotMakeWords = ns.CannotMakeWords or require("CraftAlert.Model.CannotMakeWords")
+local Amounts = ns.CannotMakeAmounts or require("CraftAlert.Model.CannotMakeAmounts")
 local CannotMake = ns.CannotMake or require("CraftAlert.Model.CannotMake")
 local Talk = ns.CannotMakeTalk or require("CraftAlert.Model.CannotMakeTalk")
 local EnchantAsk = ns.EnchantAsk or require("CraftAlert.Model.EnchantAsk")
@@ -37,7 +38,9 @@ local type, tonumber, pairs, ipairs = type, tonumber, pairs, ipairs
 local issecretvalue = FlavorCompat.issecretvalue
 local Normalize = PlayerName.Normalize
 local Scan, Tokenize = Tokenizer.Scan, Tokenizer.Tokenize
-local tokens, itemIDs, BreakBefore = Tokenizer.tokens, Tokenizer.itemIDs, Tokenizer.BreakBefore
+local tokens, itemIDs = Tokenizer.tokens, Tokenizer.itemIDs
+local BreakBefore, JoinedBefore = Tokenizer.BreakBefore, Tokenizer.JoinedBefore
+local NumberThenStat, canon, rankWords = Amounts.NumberThenStat, CannotMakeWords.canon, Constants.rankWords
 
 local result = Candidates.result
 ---@type table
@@ -46,16 +49,22 @@ local tokenCount = 0
 local intentToken = nil
 local hasHours = false -- whether the line holds "1h" or "2h" (intentStop sets it, for hideTimes)
 local hasNonGear = false -- whether the line holds "sleeping bag" or "silk cloth" (intentStop sets it)
+local hasBag = false -- whether the line holds "bag" or "bags" (intentStop sets it, for hideOwnBags)
+local hasOwnBag = false -- whether hideOwnBags took one out of the token buffer
 local hasItemName = false -- whether the line holds a word of ItemNames (intentStop sets it)
 local hasFiery = false -- whether the line holds "fiery" (intentStop sets it)
+local hasEnchanted = false -- whether the line holds "enchanted" (intentStop sets it)
 local hasEnchantment = false -- whether the line holds "enchantment" (intentStop sets it)
 local lineGuid = nil -- the sender GUID of the line in flight; nil for MatchUngated (the Settings Test page)
 
 Matcher.lastStop = "nomatch"
 
+local ENCHANTER = { {} } -- stands for an enchant nobody here knows (PhraseMatch.IsForeign)
+
 -- Stores the index and hands its intent list to the Tokenizer (an Index.OnRebuilt callback).
 function Matcher.SetIndex(newIndex)
   index = newIndex
+  ENCHANTER[1].prof = newIndex.enchantingKey
   Tokenizer.Configure(newIndex.intentList)
   Candidates.Reset(newIndex.professionOrder)
   PhraseMatch.Reset()
@@ -78,9 +87,9 @@ local timeTokens = { ["1h"] = "1H", ["2h"] = "2H" }
 -- "bag" after "sleeping" and "cloth" after its material -> what they become, in the same way (hideNonGear).
 local nonGearTokens = { bag = "BAG", bags = "BAGS", cloth = "CLOTH" }
 local clothMaterials = CannotMakeWords.Set("linen wool woolen silk mageweave rune fel moon netherweave frostweave")
--- The tokens intentStop reads an ad shape from, or that may be a time, no gear, "fiery", "enchantment", the name
--- of an item or a misspelled word.
-local noticedWords = CannotMakeWords.Set("crafting pst craft work 1h 2h bag bags cloth fiery enchantment enchantments")
+-- The tokens intentStop reads an ad shape from, or that may be a time, no gear, "fiery", "enchanted", "enchantment",
+-- the name of an item or a misspelled word.
+local noticedWords = CannotMakeWords.Set("crafting pst craft work 1h 2h bag bags cloth fiery enchanted enchantment enchantments")
 local enchantmentWords = { enchantment = true, enchantments = true }
 local misspelled = Slang.misspelled
 for _, words in ipairs({ ItemNames.words, misspelled }) do
@@ -334,6 +343,7 @@ local function intentStop(lower)
   local blocked, crafting, pst, ad, canCraft, buyer = false, false, false, false, false, false
   local intent, playersIntent = nil, nil
   hasHours, hasNonGear, hasItemName, hasFiery, hasEnchantment, isOffer = false, false, false, false, false, nil
+  hasBag, hasOwnBag, hasEnchanted = false, false, false
   local corrections = 0
   for i = 1, tokenCount do
     local token = tokens[i]
@@ -352,6 +362,7 @@ local function intentStop(lower)
         hasHours = true
       elseif nonGearTokens[token] then
         hasNonGear = hasNonGear or isNonGear(i)
+        hasBag = hasBag or token ~= "cloth"
       elseif misspelled[token] then
         if corrections < MAX_CORRECTIONS then
           corrections = corrections + 1
@@ -359,6 +370,8 @@ local function intentStop(lower)
         end
       elseif token == "fiery" then
         hasFiery = true
+      elseif token == "enchanted" then
+        hasEnchanted = true
       elseif enchantmentWords[token] then
         hasEnchantment = true
       elseif token == "crafting" then
@@ -395,7 +408,7 @@ local function intentStop(lower)
 end
 
 -- "in 2h", "2h ago": a time, unless a weapon noun follows ("any point in 2h maces"). "for 2h" is
--- a time only where nothing says what the weapon is wanted for (wantsHand).
+-- a time only where nothing says what the weapon is wanted for (wantsHand, namesWish).
 local timeBefore = { ["in"] = true, after = true, within = true, about = true, last = true, next = true, ["for"] = true }
 local timeAfter = { left = true, ago = true, later = true }
 -- The nouns "1h" and "2h" describe. No other slot word: those after a time are everyday words
@@ -403,15 +416,16 @@ local timeAfter = { left = true, ago = true, later = true }
 local weaponNouns = Slang.weaponNouns
 
 -- Whether the line holds a crafting cue word or "weapon" ("LF crafter with a recipe for 2h"): nil
--- until the first ask, so a line of many "for 2h" is scanned once.
+-- until the first ask, so a line of many "for 2h" is scanned once (wantsHand reads it without a call).
 local lineCue = nil
 
 local function hasCue()
   if lineCue == nil then
     lineCue = false
+    local cueWords = WordGroups.cueWords
     for i = 1, tokenCount do
       local token = tokens[i]
-      if WordGroups.cueWords[token] or token == "weapon" or token == "weapons" then
+      if cueWords[token] or token == "weapon" or token == "weapons" then
         lineCue = true
         break
       end
@@ -428,11 +442,35 @@ local amountAsks = 0
 local function wantsHand(i)
   local before = tokens[i - 1]
   local isNamed = before and (before == "looking" or StatSlot.statWords[before] or index.phraseIds[before])
-  if isNamed or hasCue() then
+  if isNamed or lineCue or (lineCue == nil and hasCue()) then
     return true
   end
   amountAsks = amountAsks + 1
   return index.readsAmounts and amountAsks <= MAX_AMOUNT_ASKS and EnchantAsk.EndsAt(i - 1)
+end
+
+-- The words that say what a weapon is wanted for: a stat, spell power or a rank. No everyday slot word is one.
+local wishWords = { spell = true }
+for _, words in ipairs({ StatSlot.statWords, rankWords }) do
+  for word in pairs(words) do
+    wishWords[word] = true
+  end
+end
+for word, name in pairs(canon) do
+  wishWords[word] = wishWords[word] or name == "spell power" or nil
+end
+
+-- "Need someone for 2h agility", "for 2h 25 agi": whether the words behind the "1h" or "2h" at tokens[i] say what
+-- the weapon is wanted for: a stat, a rank, an amount or a recipe's word. Not across punctuation, but for the
+-- sign of an amount, and no everyday word ("for 2h, back in 5", "for 2h back in 5").
+local function namesWish(i)
+  local after = tokens[i + 1]
+  if after == nil then
+    return false
+  elseif wishWords[after] or index.phraseIds[after] then
+    return not Slang.everydaySlot[after] and not BreakBefore(i + 1)
+  end
+  return byte(after) <= 57 and JoinedBefore(i + 1) and NumberThenStat(i + 1) ~= nil -- from a digit on
 end
 
 -- The first token of the time phrase that ends at tokens[i]: over "1-" or "1h-" ("in 1-2h"; the
@@ -468,7 +506,7 @@ local function isTime(i)
   if not timeBefore[before] or BreakBefore(first) or (weaponNouns[after] and not BreakBefore(i + 1)) then
     return false
   end
-  return before ~= "for" or not wantsHand(first - 1)
+  return before ~= "for" or not (namesWish(i) or wantsHand(first - 1))
 end
 
 -- Takes the times out of the token buffer, so every step below reads the line without them.
@@ -532,6 +570,17 @@ local function hideNonGear()
   end
 end
 
+-- "LF plate helm, mats in my bags": takes the customer's own bags out of the token buffer, so step 4.4 reads no
+-- wanted piece in them. After step 4.2, where any bag is still the second word a short name needs.
+local function hideOwnBags()
+  for i = 1, tokenCount do
+    local token = tokens[i]
+    if (token == "bag" or token == "bags") and EnchantAsk.IsOwnBag(i) then
+      tokens[i], hasOwnBag = nonGearTokens[token], true
+    end
+  end
+end
+
 -- Step 4.1: the first item link whose ID is indexed.
 local function matchItemLink()
   for k = 1, Tokenizer.itemCount do
@@ -548,15 +597,21 @@ end
 
 -- Step 4.3: stat + slot names the best enchant, or the best of the rank next to the stat ("greater
 -- stamina to chest"). Like an alias it is only a part of the name, so another profession named in
--- the line beats it ("LF tailor +8 stam to chest").
-local function matchStatSlot()
-  local list, slot, statAt = StatSlot.Find(index, tokens, tokenCount)
-  if list == nil or PhraseMatch.IsForeign(list, statAt, statAt) then
+-- the line beats it ("LF tailor +8 stam to chest"). A pair of a rank nobody has offers no other rank, but the
+-- line may hold another pair: "greater agility bracer and superior intellect bracer".
+local function takesEnchant(list, statAt)
+  if PhraseMatch.IsForeign(list, statAt, statAt) then
     return false
+  elseif Candidates.FromBest(list, PhraseMatch.RankNear(statAt, statAt), index.ranksOf) then
+    return true
   end
-  local rank = PhraseMatch.RankNear(statAt, statAt)
-  if not Candidates.FromBest(list, rank, index.ranksOf) then
-    PhraseMatch.RefuseSlot(statAt, statAt)
+  PhraseMatch.RefuseSlot(statAt, statAt)
+  return false
+end
+
+local function matchStatSlot()
+  local slot, statAt = StatSlot.Find(index, tokens, tokenCount, takesEnchant)
+  if slot == nil then
     return false
   end
   Candidates.Item(intentToken)
@@ -564,8 +619,6 @@ local function matchStatSlot()
   Candidates.Why(tokens[statAt])
   return true
 end
-
-local ENCHANTER = { { prof = CannotMakeWords.ENCHANTING } } -- stands for an enchant nobody here knows (IsForeign)
 
 -- The tokens of the ask EnchantAsk.Find found: the slot from token slotFrom on, then the stat without a
 -- bare number.
@@ -669,7 +722,7 @@ local NO_RECORDS = {}
 -- a hit, which (like a wordIndex or enchant slot word) lets kind-c aliases and one-word full
 -- names count; so does a lone hit step 4.2 set aside, which then counts too (§6.2 item 1).
 local function matchTypos(hasPhrase)
-  local companion = hasPhrase or PhraseMatch.HasCompanionWord()
+  local companion = hasPhrase or hasOwnBag or PhraseMatch.HasCompanionWord()
   if TypoPass.Run(index, tokens, tokenCount, companion, PhraseMatch.setAside) == 0 then
     return false
   end
@@ -689,6 +742,37 @@ end
 local function matchFiery()
   local record, at = FieryName.Find(index, tokenCount)
   return record ~= nil and takeRecord(record, at)
+end
+
+-- What an item called "Enchanted ..." is made of, beside the slot words ("enchanted runecloth bag").
+local enchantedMaterials = CannotMakeWords.Set("linen wool woolen silk mageweave runecloth netherweave frostweave thorium leather elementium")
+
+-- Whether the word at tokens[i] is a piece of gear. No armor type, and no everyday word (Slang.everydaySlot, the
+-- slot words small talk uses): "mats on hand", "back in 5".
+local function isPiece(i)
+  local word = tokens[i]
+  local isSlot = Slang.wordSet[word] and index.armorTags[word] ~= "type" or CannotMakeWords.slotClass[word]
+  return isSlot and not Slang.everydaySlot[word]
+end
+
+-- Before step 4.4: "my gloves and cloak enchanted", "robe to be enchanted": a customer who has the pieces wants the
+-- enchanter, not the tailor of the cloak. The piece stands right before the word, with no punctuation between.
+-- "Cloak and enchanted runecloth bag" goes on to an item's name. Not in a line that names another profession.
+local function matchEnchantedPiece()
+  local key = index.professionWordAlerts and index.professionWords.enchanter
+  for i = 2, key and tokenCount or 0 do
+    if tokens[i] == "enchanted" and not BreakBefore(i) then
+      local after = not BreakBefore(i + 1) and tokens[i + 1] or nil
+      local isItem = after ~= nil and (enchantedMaterials[after] or isPiece(i + 1))
+      local isGoal = tokens[i - 2] == "to" and (tokens[i - 1] == "be" or tokens[i - 1] == "get")
+      local at = isGoal and i - 3 or i - 1
+      if not isItem and isPiece(at) and not (isGoal and BreakBefore(i - 2)) and not PhraseMatch.IsForeign(ENCHANTER, at, i) then
+        Candidates.Profession(intentToken, key, tokens[i])
+        return true
+      end
+    end
+  end
+  return false
 end
 
 -- Before step 4.4: "enchantment bag" is what chat calls the Big Bag of Enchantment. No alias, since those also
@@ -891,6 +975,9 @@ local function matchTokens()
   end
   local afterNames = hasNonGear and hideNonGear or nil
   local phrases = PhraseMatch.Run(index, tokenCount, intentToken, afterNames)
+  if hasBag then
+    hideOwnBags()
+  end
   local ask, known = EnchantAsk.Find(index, tokenCount)
   -- "LF 65 spellpower 2h": a short name that only says the stat of an ask ("Greater Spellpower") yields to it,
   -- unless that name may be the enchant asked for.
@@ -921,6 +1008,9 @@ local function matchTokens()
   if hasEnchantment and not hasSet and matchEnchantmentBag() then
     return true
   end
+  if hasEnchanted and not hasSet and matchEnchantedPiece() then
+    return true
+  end
   if matchWords(hasSet) or matchTypos(hasSet) or matchProfessionWord(hasSet) then
     return true
   end
@@ -932,8 +1022,8 @@ local function matchTokens()
   return matchBagBesideGear() or matchBlockedAlias() or matchLfCrafter(hasSet)
 end
 
--- Puts back the words that a first read of the line hid (HideRefusedSlots, hideNonGear), which the next one hides
--- again where it must. A time stays hidden.
+-- Puts back the words that a first read of the line hid (HideRefusedSlots, hideNonGear, hideOwnBags), which the
+-- next one hides again where it must. A time stays hidden.
 local function showHidden()
   for i = 1, tokenCount do
     local shown = strLower(tokens[i])
@@ -960,7 +1050,7 @@ local function matchLine()
     return isMatch
   end
   local leadProf = isMatch and not wasItem and result.prof or nil
-  hasNonGear, hasFiery, hasEnchantment = true, true, true
+  hasNonGear, hasBag, hasFiery, hasEnchanted, hasEnchantment = true, true, true, true, true
   showHidden()
   local isCutMatch = matchTokens()
   if not isMatch or PhraseMatch.OnlyBlocked() then

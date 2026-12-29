@@ -50,6 +50,15 @@ return function()
     "need tank, 1h left, hand over the gold",
     "need tank 2h later hand over the gold",
     "need tank in 2h, weapon broke", -- a weapon noun after punctuation is another thought
+    "need tank for 2h, agility gear helps", -- so is a stat word, and a time stays one without a want behind it
+    "need tank for 2h, greater good and all",
+    "need tank for 2h 5g",
+    "need tank for 2h at most",
+    "need tank for 2h back in 5",
+    "need tank for 2h, back in 5",
+    "need tank for 2h head to org",
+    "raid in 1h agility pots ready, need tank",
+    "back in 2h agility gear on, need tank",
     -- Steps 4.2 and 4.3.
     "anyone seen fiery, back in 2h",
     "need agility gear, raid in 2h",
@@ -90,6 +99,18 @@ return function()
   rows("item:910", { "LF 1h sword", "LF 1h", "looking for 1h", "LF sword for 1h", "LF sword, raid in 2h" })
   rows("item:910", { "LF 1h left hand", "LF 1h left-hand" }) -- the left hand, not an hour left
   rows("item:enchant 2h weapon - agility", { "LF agility for 2h", "LF 25 agi for 2h", "LF agility for like 2h" })
+  -- What the weapon is wanted for may stand behind it.
+  rows("item:enchant 2h weapon - agility", {
+    "need someone for 2h agility",
+    "LF someone for 2h agi, have mats",
+    "anyone for 2h agility?",
+    "anyone around for 2h agility back in 5",
+    "anyone around for 2h agility, back in 5",
+    "LF someone for 2h 25 agi",
+    "LF someone for 2h +25 agility",
+    "LF someone for 2h 25agi",
+  })
+  rows("item:enchant weapon - fiery weapon", { "need someone for 1h fiery" })
   rows("item:enchant weapon - fiery weapon", { "LF fiery for 2h" })
   rows("profession:" .. BS, { "LF BS, back in 2h" })
   Fixture.items[920] = nil

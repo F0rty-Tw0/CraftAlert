@@ -29,6 +29,7 @@ local filler = Talk.filler
 
 local ENCHANTING = Words.ENCHANTING
 local MAX_SLOTS = 8 -- the slot words read per line: a longer list is no clear want, and this bounds the cost
+local MAX_DETAILS = 16 -- the words of a line Hide asks isDetail about
 local MIN_AMOUNT = 3 -- "2 healing gloves" may be two pairs, so a smaller number needs an enchant that gives it
 
 -- The slots each stat has enchants for, known here or not, on Forever or in the original game: customers
@@ -138,6 +139,9 @@ local bagWords = set("bag bags")
 -- bag", "my bags are full". Any other may be one to be made: "get my bag made", "craft me my bags".
 local bagHolders, bagStates = set("in on from inside"), set("is are r full")
 local bagMaterials = set("linen wool woolen silk mageweave runecloth netherweave frostweave mooncloth felcloth")
+-- "Mats in bags", "got it all in the bag": what is kept in a bag. "Interested in bags" and "skilled in bags" want one.
+local keptThere = set("mats mat materials material reagents reagent shards stuff everything all it them ready already are is")
+local payFill = set("gold silver money coin coins cash") -- "bags of gold for tip"
 -- "Tip a bag", "pay with my bags": the bag is the pay.
 local payWords = set("pay paying tip tipping trade trading give giving")
 -- "Will pay a bag crafter" is no pay in bags.
@@ -495,8 +499,9 @@ local function isBlind(index, class)
   if lookup == nil then
     return index.professionWords.enchanter ~= nil
   end
-  for _, slot in ipairs(offers[class]) do
-    if lookup.blind[slot] then
+  local slots = offers[class]
+  for n = 1, #slots do
+    if lookup.blind[slots[n]] then
       return true
     end
   end
@@ -563,10 +568,12 @@ local function isClear(index, class, stat, n, isAfter)
 end
 
 local function noteTokens(first, last)
+  local n = askTokenCount
   for k = first, last do
-    askTokenCount = askTokenCount + 1
-    askTokens[askTokenCount] = k
+    n = n + 1
+    askTokens[n] = k
   end
+  askTokenCount = n
 end
 
 -- With an armor type right behind it ("gloves 20 sp cloth") the ask may be gear, so Hide leaves it.
@@ -578,8 +585,11 @@ local function noteAsk(index, stat, class)
   end
   noteTokens(EnchantAsk.first, EnchantAsk.last)
   noteTokens(EnchantAsk.slotFirst, EnchantAsk.slotLast)
-  askCount = askCount + 1
-  askSlots[askCount] = slotsOf[stat] or NO_SLOTS -- none for one school's damage
+  local slots = slotsOf[stat] or NO_SLOTS -- none for one school's damage
+  if askCount == 0 or askSlots[askCount] ~= slots then
+    askCount = askCount + 1
+    askSlots[askCount] = slots
+  end
   isForWeapon = isForWeapon or slotName(class) == "weapon"
 end
 
@@ -592,13 +602,15 @@ function EnchantAsk.Find(index, count)
   if not index.readsAmounts then
     return nil
   end
+  local line, words = tokens, slotWords
   local slots, isNear, best = 0, false, nil
   local nearFirst, nearLast, nearSlot, nearSlotLast
+  local clearClass = nil -- the class isBlind was asked about last: a line of one slot repeated asks once
   askTokenCount, askCount, isForWeapon, gearFirst, gearLast = 0, 0, false, 0, 0
   EnchantAsk.isDoubtful = false
   for k = 1, count do
-    local token = tokens[k]
-    if slotWords[token] then
+    local token = line[k]
+    if words[token] then
       slots = slots + 1
       local class, slotLast = slotAt(k)
       local first, last, stat, n, isAfter = nil, nil, nil, nil, nil
@@ -627,7 +639,10 @@ function EnchantAsk.Find(index, count)
           if entries and n == nil then
             return "exact", entries
           end
-          EnchantAsk.isDoubtful = EnchantAsk.isDoubtful or isBlind(index, class)
+          if class ~= clearClass then
+            clearClass = class
+            EnchantAsk.isDoubtful = EnchantAsk.isDoubtful or isBlind(index, class)
+          end
           if not isNear or (entries and not best) then
             isNear, best = true, entries
             nearFirst, nearLast, nearSlot, nearSlotLast = first, last, k, slotLast
@@ -648,9 +663,9 @@ end
 
 -- Not lowercase, so no step knows the word, and as long, so token positions hold.
 local function hide(k)
-  hiddenCount = hiddenCount + 1
-  hiddenAt[hiddenCount], hiddenWord[hiddenCount] = k, tokens[k]
-  tokens[k] = upper(tokens[k])
+  local n, word = hiddenCount + 1, tokens[k]
+  hiddenAt[n], hiddenWord[n], hiddenCount = k, word, n
+  tokens[k] = upper(word)
 end
 
 -- Whether the stat of an ask has an enchant for the slot class: "LF 20 sp gloves and bracer" may ask for two.
@@ -684,11 +699,14 @@ local function isEnchantSlot(class, first, last)
   return slots ~= nil and slots[slot] == true and isJoined(last, k)
 end
 
--- Whether the bag at tokens[k] is the customer's own or their pay: "in my linen bag", "my bags are full", "bags
--- full of mats", "tip a bag", "pay with runecloth bags". Not "bags full mats": all the mats for them.
+-- Whether the bag at tokens[k] is the customer's own or their pay: "in my linen bag", "mats in bags", "my bags are
+-- full", "bags full of mats", "bags of gold", "tip a bag", "pay with runecloth bags". Not "bags full mats": all the
+-- mats for them. Matcher asks it for every line, Hide for a line with an ask.
 local function isOwnBag(k)
   local after, isFull = tokens[k + 1], tokens[k + 1] == "full"
   if isFull and tokens[k + 2] == "of" and isJoined(k, k + 2) then
+    return true
+  elseif after == "of" and payFill[tokens[k + 2]] and isJoined(k, k + 2) then
     return true
   end
   local at = bagMaterials[tokens[k - 1]] and k - 2 or k - 1
@@ -699,9 +717,13 @@ local function isOwnBag(k)
     end
   end
   at = (articles[tokens[at]] or tokens[at] == "my") and at - 1 or at
+  if tokens[at] == "in" and keptThere[tokens[at - 1]] and isJoined(at - 1, k) then
+    return true
+  end
   at = tokens[at] == "with" and at - 1 or at
   return payWords[tokens[at]] ~= nil and isJoined(at, k) and not (crafterWords[after] and not BreakBefore(k + 1))
 end
+EnchantAsk.IsOwnBag = isOwnBag
 
 -- Whether the piece or bag at tokens[k] is one the customer has: "for my robe", "on my cloth gloves", "mats
 -- in bag", or, where an ask is for that slot, "on a robe". "Craft my robe" asks for one.
@@ -824,7 +846,8 @@ end
 -- Takes the asks of the last Find out of the token buffer, with the words that say more about them, so the
 -- steps for gear read only what else the line asks for ("LF 30sp weapon and bag"). Show puts them back.
 -- hasLead: whether the enchanter gets the line when nothing else is left; without that, a word that may be
--- gear stays, so no line falls silent for it.
+-- gear stays, so no line falls silent for it. So does each one before the last MAX_DETAILS: no request has more,
+-- and this bounds the cost.
 function EnchantAsk.Hide(index, count, hasLead)
   hiddenCount, listedCount, listEdge = 0, 0, count
   hasMaker = hasLead and findMaker(count)
@@ -832,20 +855,26 @@ function EnchantAsk.Hide(index, count, hasLead)
     hide(askTokens[n])
   end
   local tags = index.armorTags
+  local line, slots, bags, nouns, details = tokens, slotWords, bagWords, weaponNouns, 0
   for k = count, 1, -1 do -- backwards: an armor type goes with the piece behind it ("on my cloth gloves")
-    local token = tokens[k]
+    local token = line[k]
     -- The lookups spare a call for every other word of a long line.
-    if (tags[token] or slotWords[token] or bagWords[token] or weaponNouns[token]) and (k < gearFirst or k > gearLast) then
+    if (tags[token] or slots[token] or bags[token] or nouns[token]) and (k < gearFirst or k > gearLast) then
+      details = details + 1
       if isDetail(tags, k, hasLead) then
         hide(k)
+      end
+      if details == MAX_DETAILS then
+        break
       end
     end
   end
 end
 
 function EnchantAsk.Show()
+  local line, places, words = tokens, hiddenAt, hiddenWord
   for n = hiddenCount, 1, -1 do -- backwards: a token two asks share was hidden twice
-    tokens[hiddenAt[n]] = hiddenWord[n]
+    line[places[n]] = words[n]
   end
   hiddenCount = 0
 end

@@ -179,6 +179,35 @@ local function testBesideKeepsOutcome()
   expectAll(ns, { "LF cloth back", "LF cloth cloak" }, "item:606", EVERYONE)
 end
 
+-- "My gloves and cloak enchanted": the customer has the pieces and wants an enchanter, whatever their class.
+local function testEnchantedPieces()
+  local ns = Fixture.load()
+  clothes(ns)
+  expectAll(ns, {
+    "need my gloves and cloak enchanted",
+    "need my gloves and cloak enchanted, back in 5",
+    "need my gloves and cloak enchanted back in 5",
+    "need robe and bag enchanted",
+    "need robe and bags enchanted, will head to you",
+    "need robe and bags enchanted will head to you",
+    "LF someone to get my robe and cloak enchanted, have mats",
+    "need gloves and cloak to be enchanted",
+    "need my cloak enchanted",
+    "need my robe enchanted pls",
+    "LF enchantr for gloves and cloak",
+    "LF encahnter for robe and cloak, ring me",
+  }, "profession:" .. ENCH, EVERYONE)
+  -- "Enchanted" starts an item's name, or belongs to another thought.
+  expectAll(ns, {
+    "LF cloak, enchanted runecloth bag",
+    "LF cloak and enchanted runecloth bag",
+    "LF cloak enchanted runecloth bag",
+    "LF robe and enchanted mageweave bag",
+    "LF tailor for robe and cloak enchanted",
+  }, "profession:" .. TAILOR, EVERYONE)
+  expectAll(ns, { "LF cloth cloak, enchanted to meet you", "LF cloth cloak, back in 5, enchanted" }, "item:606", EVERYONE)
+end
+
 -- "back", "head", "hand" and "ring" beside one piece, from a class that takes an armor word.
 local function testEverydayWordsInferred()
   local ns = Fixture.load()
@@ -210,6 +239,7 @@ return function()
   testBesideBagOrCloak()
   testBesideUnknownCloak()
   testBesideKeepsOutcome()
+  testEnchantedPieces()
   testEverydayWordsInferred()
   Wow.reset()
 end
