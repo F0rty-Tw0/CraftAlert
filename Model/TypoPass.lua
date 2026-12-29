@@ -154,8 +154,8 @@ end
 -- "+4 starts on chest", "chest all starts": whether an everyday word at tokens[i] is "stats" after all, by the chest
 -- beside it. Not across punctuation, and behind the chest only where the thought ends or a profession, a price or
 -- one of behindStats follows: "for chest state your price", "chest starts now". More words may follow "starts" and
--- "stays" (behindStarts), as "chest state mats" asks which mats to bring; "chest all state mats" does not. Only the
--- chest, as "spend" beside boots is no "speed".
+-- "stays" (behindStarts), as "chest state mats" asks which mats to bring. "Chest all state" and "chest - all state" are
+-- the stats whatever follows. Only the chest, as "spend" beside boots is no "speed".
 local statsTypos = { state = true, starts = true, stays = true }
 local chestLinks = { to = true, on = true, onto = true, my = true, ["for"] = true, the = true, a = true }
 local behindStats = { pls = true, plz = true, please = true, pst = true, have = true, i = true }
@@ -170,6 +170,8 @@ local behindStarts = {
   asap = true,
   thx = true,
   ty = true,
+  price = true,
+  your = true,
 }
 local MAX_LINKS = 3
 
@@ -177,12 +179,14 @@ local function isChestStats(tokens, i, count)
   if not statsTypos[tokens[i]] then
     return false
   end
-  local slot = tokens[i - 1] == "all" and not BreakBefore(i) and i - 2 or i - 1
-  if tokens[slot] == "chest" and not BreakBefore(slot + 1) then
+  local isAll = tokens[i - 1] == "all" and not BreakBefore(i)
+  local slot = isAll and i - 2 or i - 1
+  if tokens[slot] == "chest" and not BreakBefore(slot + 1, isAll) then
     local after = tokens[i + 1]
     return i == count
+      or (isAll and tokens[i] == "state")
       or behindStats[after]
-      or (behindStarts[after] and (tokens[i] ~= "state" or slot == i - 2))
+      or (behindStarts[after] and tokens[i] ~= "state")
       or BreakBefore(i + 1)
       or find(after, "^%d+[gs]$") ~= nil
       or ProfessionKeyFor(after, false) ~= nil
