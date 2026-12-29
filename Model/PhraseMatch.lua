@@ -221,14 +221,16 @@ local function isOwnCharacter(i)
     return false
   end
   local k = i - 1
-  while tokens[k] and (ownFillers[tokens[k]] or tonumber(tokens[k])) do
+  local word = tokens[k]
+  while word and (ownFillers[word] or tonumber(word)) do
     k = k - 1
+    word = tokens[k]
   end
   if tokens[i] == "ench" and (after == "on" or index.enchantSlotWords[after]) and not BreakBefore(i + 1, true) then
     return false
   end
   local isAlt = after == "alt" or after == "alts"
-  return (tokens[k] == "my" or (isAlt and tokens[k] == "for" and tokens[k - 1] ~= "looking")) and not anyBreak(k, i)
+  return (word == "my" or (isAlt and word == "for" and tokens[k - 1] ~= "looking")) and not anyBreak(k, i)
 end
 
 -- Whether the profession word at tokens[i] is the "enchantment" or "enchanting" that says which bag is wanted,
@@ -296,10 +298,10 @@ end
 local ownAt = {}
 
 local function readNamed()
-  local professionKeys = index.professionKeys
+  local professionKeys, words = index.professionKeys, tokens
   namedCount = 0
   for i = 1, tokenCount do
-    local key = professionKeys[tokens[i]]
+    local key = professionKeys[words[i]]
     if key ~= nil and isOwnCharacter(i) then
       ownAt[i] = dropRun
     elseif key ~= nil and isOfBag(i) then
@@ -634,17 +636,18 @@ local function phrasesAt(i, token, id, found)
     local moreWords = i < tokenCount and oneWord + #right * KEY_BYTES or oneWord
     local lengthUnit, wordsUnit = LENGTH_UNIT, WORDS_UNIT
     local limit = at + KEY_LENGTHS - 1
+    local text, positions, keys = padded, tokenAt, phraseKeys
     for wordCount = most, fewest, -1 do
-      local stop = tokenAt[i + wordCount] - 2 -- last byte of the span
+      local stop = positions[i + wordCount] - 2 -- last byte of the span
       local keyed = nil
       if stop < limit then -- else longer than any filed phrase (and the key would spill into the next id)
         local base = wordCount == 1 and oneWord or moreWords
-        keyed = phraseKeys[base + wordCount * wordsUnit + stop * lengthUnit + byte(padded, stop)]
+        keyed = keys[base + wordCount * wordsUnit + stop * lengthUnit + byte(text, stop)]
       end
       local phrase = keyed and keyed.phrase
       if phrase then -- tryRecord inline: most shapes hold one record, and most lookups hit
         local new = wordCount > hitLength or (wordCount == hitLength and hitStamp[keyed] ~= hitRun) -- isNew inline
-        if new and find(padded, phrase, at, true) == at then
+        if new and find(text, phrase, at, true) == at then
           addHit(keyed, wordCount, phrase, nil, i)
         end
       elseif keyed then
@@ -752,10 +755,11 @@ end
 function PhraseMatch.HasCompanionWord()
   local wordIndex, enchantSlotWords = index.wordIndex, index.enchantSlotWords
   local handDiffers = isCompanion(wordIndex, enchantSlotWords, "offhand") ~= isCompanion(wordIndex, enchantSlotWords, "hand")
+  local words = tokens
   for i = 1, tokenCount do
-    local token = tokens[i]
+    local token = words[i]
     if handDiffers and token == "hand" then
-      token = HandWord(tokens, i, BreakBefore) or token
+      token = HandWord(words, i, BreakBefore) or token
     end
     if ((wordIndex[token] and not wordGroupsOnly[token]) or enchantSlotWords[token]) and i ~= misfitAt then
       return true
@@ -828,11 +832,12 @@ end
 local function fillSpans()
   padded = " " .. Tokenizer.Normalized() .. " "
   local at = 2 -- position of token 1 in padded
+  local words, positions = tokens, tokenAt
   for i = 1, tokenCount do
-    tokenAt[i] = at
-    at = at + #tokens[i] + 1
+    positions[i] = at
+    at = at + #words[i] + 1
   end
-  tokenAt[tokenCount + 1] = at
+  positions[tokenCount + 1] = at
 end
 
 -- Step 4.2 on the tokenized line (Tokenizer buffers). → "match", "set" (several recipes,

@@ -631,10 +631,10 @@ function WordGroups.NamedWant(index, tokens, count)
   if lineCount > 0 or namedCount > 0 then
     return true
   end
-  local wordIndex, extraSlang = index.wordIndex, index.extraSlang
+  local wordIndex, slang, extraSlang = index.wordIndex, slangWords, index.extraSlang
   for i = 1, count do
     local token = tokens[i]
-    if (token == "ring" or token == "rings" or not everydaySlot[token]) and (wordIndex[token] or slangWords[token] or extraSlang[token]) then
+    if (wordIndex[token] or slang[token] or extraSlang[token]) and (token == "ring" or token == "rings" or not everydaySlot[token]) then
       return true
     end
   end

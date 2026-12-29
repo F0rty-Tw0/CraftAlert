@@ -239,6 +239,8 @@ function WorstLines.cases(index)
     -- 4.3: "def" that may be "definitely", a list of slots read back for a make word, "armor" in a list of gear
     { "will_def", fill("lf bracer", "will def") },
     { "slot_list", fill("lf 40 sp weapon", "and cloak") },
+    -- 4.3: slot words that only say more about an ask, each looked at when the ask is hidden (EnchantAsk.Hide)
+    { "ask_details", fill("lf 40 sp weapon", "1h") },
     { "gear_list", fill("lf", "armor shield helm") },
     { "enchanting_bag", fill("lf", "bag for enchanting i have") },
     { "misspelled", fill("lf", "cloack") },

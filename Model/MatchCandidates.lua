@@ -20,7 +20,8 @@ MatchCandidates.count = 0
 
 local candidates = {}
 local count = 0
-local groupFirst, groupCount = {}, 0
+-- groupCount: nil when the candidates have changed since GroupCount.
+local groupFirst, groupCount = {}, nil
 local stampOf, groupStamp, profStamp, profCount, profRank = {}, {}, {}, {}, {}
 local stamp = 0
 local entryCount, whyCount = 0, 0
@@ -34,7 +35,7 @@ function MatchCandidates.Reset(professionOrder)
     profRank[key] = i
   end
   candidates, groupFirst = {}, {}
-  count, groupCount = 0, 0
+  count, groupCount = 0, nil
   MatchCandidates.count = 0
   for k = 1, lastEntryCount do
     result.entries[k] = nil
@@ -66,7 +67,7 @@ function MatchCandidates.FromList(list)
   for k = 1, #list do
     addUnique(list[k], current)
   end
-  MatchCandidates.count = count
+  MatchCandidates.count, groupCount = count, nil
 end
 
 -- Whether a recipe's name (key: its group), or one of a phrase record's recipes, has the rank
@@ -107,12 +108,15 @@ function MatchCandidates.FromRecords(index, records, n, slots, ranks)
   for r = 1, n do
     local entries, slot, rank = records[r].entries, slots[r], ranks[r]
     for k = 1, #entries do
-      if not (slot or rank) or entryKept(index, entries[k], slot, rank) then
-        addUnique(entries[k], current)
+      local entry = entries[k] -- addUnique, inline: a few short names stand for a hundred entries
+      if stampOf[entry] ~= current and (not (slot or rank) or entryKept(index, entry, slot, rank)) then
+        stampOf[entry] = current
+        count = count + 1
+        candidates[count] = entry
       end
     end
   end
-  MatchCandidates.count = count
+  MatchCandidates.count, groupCount = count, nil
 end
 
 -- The entries of lists[1..n], each once (§6.3 step 4.4: slot words of different slots).
@@ -130,7 +134,7 @@ function MatchCandidates.FromLists(lists, n)
       end
     end
   end
-  MatchCandidates.count = count
+  MatchCandidates.count, groupCount = count, nil
 end
 
 -- The entries of the best enchant: a statSlotIndex list is sorted best first. rank: the best one
@@ -148,7 +152,7 @@ function MatchCandidates.FromBest(list, rank, ranksOf)
       candidates[count] = entry
     end
   end
-  MatchCandidates.count = count
+  MatchCandidates.count, groupCount = count, nil
   return count > 0
 end
 
@@ -169,7 +173,7 @@ function MatchCandidates.KeepWord(groupWords, word, soft)
     return false
   end
   count = kept
-  MatchCandidates.count = count
+  MatchCandidates.count, groupCount = kept, nil
   return true
 end
 
@@ -188,7 +192,7 @@ function MatchCandidates.KeepProf(prof, soft)
     return false
   end
   count = kept
-  MatchCandidates.count = count
+  MatchCandidates.count, groupCount = kept, nil
   return true
 end
 
@@ -210,7 +214,7 @@ function MatchCandidates.KeepPieces(groupWords, armorType, pieces, n)
     return false
   end
   count = kept
-  MatchCandidates.count = count
+  MatchCandidates.count, groupCount = kept, nil
   return true
 end
 
@@ -225,20 +229,27 @@ function MatchCandidates.FromListMarked(list, groupWords, marks, mark)
     end
   end
   count = kept
-  MatchCandidates.count = kept
+  MatchCandidates.count, groupCount = kept, nil
 end
 
 -- → the number of distinct recipes among the candidates.
 function MatchCandidates.GroupCount()
+  if groupCount then
+    return groupCount
+  end
   local current = nextStamp()
   local groups = 0
+  local entries, stamps, last = candidates, groupStamp, nil -- locals: a short name can stand for dozens of recipes
   for k = 1, count do
-    local entry = candidates[k]
+    local entry = entries[k]
     local group = entry.group
-    if groupStamp[group] ~= current then
-      groupStamp[group] = current
-      groups = groups + 1
-      groupFirst[groups] = entry
+    if group ~= last then -- the entries of one recipe mostly stand together
+      last = group
+      if stamps[group] ~= current then
+        stamps[group] = current
+        groups = groups + 1
+        groupFirst[groups] = entry
+      end
     end
   end
   groupCount = groups
@@ -298,14 +309,15 @@ end
 local countedProfs = {}
 local function bestProfession(firstOfGroup, n, rank)
   local current, profs = nextStamp(), 0
+  local counts = profCount
   for g = 1, n do
     local prof = firstOfGroup[g].prof
     if prof ~= nil then
       if profStamp[prof] ~= current then
-        profStamp[prof], profCount[prof], profs = current, 0, profs + 1
+        profStamp[prof], counts[prof], profs = current, 0, profs + 1
         countedProfs[profs] = prof
       end
-      profCount[prof] = profCount[prof] + 1
+      counts[prof] = counts[prof] + 1
     end
   end
   return MatchCandidates.BestCounted(countedProfs, profs, profCount, rank)
