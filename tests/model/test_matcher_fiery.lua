@@ -188,7 +188,7 @@ local function testNoGarbage()
   local ns = Fixture.load("forever")
   Fixture.itemIndex(ns)
   local function read()
-    for _ = 1, 100 do
+    for _ = 1, 1000 do -- many: a table that grows once must not decide it
       ns.Matcher.Match("trade", "LF fiery", "Someone-Elsewhere", "guid")
     end
   end
@@ -199,7 +199,7 @@ local function testNoGarbage()
   read()
   local growth = collectgarbage("count") - before
   collectgarbage("restart")
-  Assert.truthy(growth < 1, "KB for 100 lines: " .. growth)
+  Assert.truthy(growth < 10, "KB for 1000 lines: " .. growth) -- one table per line would be 60
 end
 
 return function()
