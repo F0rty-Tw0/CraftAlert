@@ -17,6 +17,7 @@ local FieryName = {}
 
 local find = string.find
 local tokens, BreakBefore = Tokenizer.tokens, Tokenizer.BreakBefore
+local NO_RECORDS = {}
 local slotClass = CannotMakeWords.slotClass
 
 local weaponClass = { weapon = true, ["1h"] = true, ["2h"] = true, blade = true, offhand = true }
@@ -97,7 +98,7 @@ function FieryName.Find(index, count)
   if at == nil or not (isFree(index, at - 1, -1) and isFree(index, at + 1, 1)) then
     return nil
   end
-  for _, record in ipairs(index.nameIndex.fiery or {}) do
+  for _, record in ipairs(index.nameIndex.fiery or NO_RECORDS) do
     if record.phrase == "fiery weapon" and not PhraseMatch.IsForeign(record.entries, at, at) then
       return record, at
     end

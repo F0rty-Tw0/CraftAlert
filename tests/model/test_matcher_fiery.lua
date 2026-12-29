@@ -183,10 +183,30 @@ local function testUnknown()
   end
 end
 
+-- A line with "fiery" costs no table, also where nobody knows a recipe of that name.
+local function testNoGarbage()
+  local ns = Fixture.load("forever")
+  Fixture.itemIndex(ns)
+  local function read()
+    for _ = 1, 100 do
+      ns.Matcher.Match("trade", "LF fiery", "Someone-Elsewhere", "guid")
+    end
+  end
+  read()
+  collectgarbage("collect")
+  collectgarbage("stop")
+  local before = collectgarbage("count")
+  read()
+  local growth = collectgarbage("count") - before
+  collectgarbage("restart")
+  Assert.truthy(growth < 1, "KB for 100 lines: " .. growth)
+end
+
 return function()
   testBareWord()
   testOtherFieryThings()
   testUnknown()
+  testNoGarbage()
   Fixture.items[6201], Fixture.items[6202] = nil, nil
   Wow.reset()
 end
