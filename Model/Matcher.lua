@@ -495,7 +495,8 @@ local readyGear = CannotMakeWords.Set("gear pot pots potion potions flask flasks
 -- "Need someone for 2h agility", "for 2h 25 agi", "for 2h with agility", "for 2h (agility)": whether the words behind
 -- the "1h" or "2h" at tokens[i] say what the weapon is wanted for; who: the word before "for". Not across punctuation
 -- but a hyphen, a "+", a ":" and an opening bracket, no everyday word ("for 2h, back in 5", "for 2h back in 5") and not
--- "with agility gear". The lookups come first, as most words behind a time are neither a wish nor a number.
+-- "with agility gear" or what a tank should bring ("LF tank for 1h with 490 defense"). The lookups come first, as most
+-- words behind a time are neither a wish nor a number.
 local function namesWish(i, who)
   local k = i + 1
   local isWith = tokens[k] == "with" and not BreakBefore(k)
@@ -507,6 +508,8 @@ local function namesWish(i, who)
   if not isWord and (after == nil or byte(after) > 57) then -- no number
     return false
   elseif BreakBefore(k, true) and not JoinedBefore(k) and not Tokenizer.BracketBefore(k) then
+    return false
+  elseif roles[who] and (isWith or (BreakBefore(k) and not JoinedBefore(k))) then
     return false
   elseif not isWord then
     return NumberThenStat(k) ~= nil
