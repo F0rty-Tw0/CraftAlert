@@ -97,12 +97,13 @@ local function testOwn(ns)
     "LF someone, got mats in bank and bags",
     "LF shield, will trade bags", -- what is asked for has no crafter here, and the bag is still pay
     "LF tank, 2 slots left, will be back, bags of gold for tip",
+    "LF raid for upgrades, my bags are full",
   }) do
     expect(ns, line, "stop:nomatch")
   end
   -- A bare "LF crafter" leads for the sender's armor before a bag that is no more than pay or talk.
   local hasLead = bare ~= "stop:nomatch" -- retail has none
-  for _, talk in ipairs(hasLead and { "will trade bags", "my bags are full, one sec", "my bags have the mats" } or {}) do
+  for _, talk in ipairs(hasLead and { "will trade bags", "my bags are full, one sec", "my bags have the mats", "i have bags, mats ready" } or {}) do
     expect(ns, "LF crafter, " .. talk, bare, nil, WARRIOR)
   end
   -- Right behind a short name the bag is no slot word that rules the name out.
@@ -161,7 +162,6 @@ local function testWanted(ns)
     "bags are full, need 14 slot",
     "bags are full WTB 16 slotter",
     "bags are full lf new",
-    "bags are full need upgrades",
     "my bags are full, need new",
     "my bags are full, need better, back in 5",
     "bags are full who can make some",
@@ -183,6 +183,7 @@ local function testWanted(ns)
     "LF crafter i have the bag mats, back in 5",
     "LF crafter, have mooncloth bag materials",
     "LF crafter, i got bag pattern",
+    "LF crafter, i have the bag recipe",
   }) do
     expect(ns, line, "profession:" .. TAILOR, nil, WARRIOR)
   end

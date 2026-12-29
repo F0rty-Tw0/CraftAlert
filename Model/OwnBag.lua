@@ -36,7 +36,7 @@ local haveWords, writers = set("have got"), set("i we ive")
 local bagNeeds = set("mat mats material materials recipe recipes pattern patterns")
 -- What stands for the new bag in "my bag is full, need a new one", unless one of the second follows: "one more tank",
 -- "one sec", "a better group". "Need 14 slot" names it too.
-local newBag = set("one ones another bigger larger more some new better upgrade upgrades")
+local newBag = set("one ones another bigger larger more some new better upgrade")
 local otherThings = set([[more sec secs second seconds min mins minute minutes moment time tank tanks healer healers heal heals
   dps player players people person guy guys spot spots group party guild raid dungeon run help]])
 local slotWords = set("slot slots slotter slotters")
