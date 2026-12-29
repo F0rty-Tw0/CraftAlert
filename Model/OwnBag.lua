@@ -32,9 +32,11 @@ local payWords, swapWords = set("pay paying tip tipping"), set("trade trading gi
 local crafterWords = set("crafter maker tailor")
 -- "Have bags too", "i got bags": what the customer has, at the start of a thought or behind one of the second.
 local haveWords, writers = set("have got"), set("i we ive")
+-- "I have bag mats": what the customer has is for a bag to be made.
+local bagNeeds = set("mat mats material materials recipe recipes pattern patterns")
 -- What stands for the new bag in "my bag is full, need a new one", unless one of the second follows: "one more tank",
 -- "one sec", "a better group". "Need 14 slot" names it too.
-local newBag = set("one ones another bigger larger more some new better upgrade")
+local newBag = set("one ones another bigger larger more some new better upgrade upgrades")
 local otherThings = set([[more sec secs second seconds min mins minute minutes moment time tank tanks healer healers heal heals
   dps player players people person guy guys spot spots group party guild raid dungeon run help]])
 local slotWords = set("slot slots slotter slotters")
@@ -120,7 +122,7 @@ function OwnBag.Kind(k)
   end
   at = (articles[tokens[at]] or tokens[at] == "my") and at - 1 or at
   if haveWords[tokens[at]] and (at == 1 or BreakBefore(at) or writers[tokens[at - 1]]) and isJoined(at, k) then
-    return "swap"
+    return not (bagNeeds[tokens[k + 1]] and not BreakBefore(k + 1)) and "swap" or nil
   end
   at = tokens[at] == "with" and at - 1 or at
   local isPay = payWords[tokens[at]]

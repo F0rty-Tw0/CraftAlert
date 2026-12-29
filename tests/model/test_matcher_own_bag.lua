@@ -161,6 +161,7 @@ local function testWanted(ns)
     "bags are full, need 14 slot",
     "bags are full WTB 16 slotter",
     "bags are full lf new",
+    "bags are full need upgrades",
     "my bags are full, need new",
     "my bags are full, need better, back in 5",
     "bags are full who can make some",
@@ -175,6 +176,15 @@ local function testWanted(ns)
     "LF someone to craft bags and bank",
   }) do
     expect(ns, line, "profession:" .. TAILOR)
+  end
+  -- What the customer has is for the bag, so the line is no bare "LF crafter" for a warrior's plate.
+  for _, line in ipairs({
+    "LF crafter, i have bag mats",
+    "LF crafter i have the bag mats, back in 5",
+    "LF crafter, have mooncloth bag materials",
+    "LF crafter, i got bag pattern",
+  }) do
+    expect(ns, line, "profession:" .. TAILOR, nil, WARRIOR)
   end
 end
 
